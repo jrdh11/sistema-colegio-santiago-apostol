@@ -15,6 +15,7 @@ from apps.pagos.mensual_policy import puede_autorizar_parcialidad
 from apps.pagos.policy import puede_solicitar_parcialidad
 from apps.pagos.anulacion_models import NotificacionAnulacion
 from apps.pagos.anulacion_policy import puede_autorizar_anulacion, puede_solicitar_anulacion
+from apps.pagos.caja_policy import puede_consultar_caja
 
 
 def dashboard_context(request):
@@ -38,6 +39,7 @@ def dashboard_context(request):
         "puede_ver_anulaciones": bool(
             puede_autorizar_anulacion(request.user) or puede_solicitar_anulacion(request.user)
         ),
+        "puede_ver_caja": puede_consultar_caja(request.user),
         "notificaciones_no_leidas": Notificacion.objects.filter(
             destinatario=request.user, leida=False,
         ).count() + NotificacionMensualidad.objects.filter(

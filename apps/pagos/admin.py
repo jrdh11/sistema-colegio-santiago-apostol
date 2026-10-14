@@ -28,3 +28,4 @@ class PagoInscripcionAdmin(TechnicalSuperuserAdminMixin, admin.ModelAdmin):
 
 from . import mensual_admin  # noqa: E402,F401
 from . import anulacion_admin  # noqa: E402,F401
+from . import caja_admin  # noqa: E402,F401

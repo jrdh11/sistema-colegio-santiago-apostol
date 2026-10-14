@@ -22,6 +22,7 @@ from apps.usuarios.personal_services import cambiar_estado_personal, habilitar_c
 
 from .models import PagoInscripcion
 from .services import confirmar_pago, resumen_inscripcion
+from .testing import asegurar_jornada_pruebas
 
 
 class CobrosInscripcionTests(RegistroHTTPBase):
@@ -34,6 +35,10 @@ class CobrosInscripcionTests(RegistroHTTPBase):
             cuenta.groups.add(Group.objects.get(name=rol))
             setattr(cls, atributo, cuenta)
         habilitar_caja_personal(actor=cls.direccion, objetivo_pk=cls.caja.pk, habilitada=True)
+
+    def setUp(self):
+        super().setUp()
+        self.jornada_pruebas = asegurar_jornada_pruebas(actor=self.direccion)
 
     def cobrar(self, registro, monto, token=None, **extra):
         return confirmar_pago(

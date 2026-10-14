@@ -1,0 +1,27 @@
+"""La Caja General combina personal habilitado con autoridad real de Dirección."""
+
+from apps.core.permissions import has_institutional_permission, is_active_authenticated
+
+from .policy import puede_registrar_cobro, puede_registrar_mensualidad
+
+
+def es_direccion_caja(actor):
+    return has_institutional_permission(actor, "usuarios.consultar_caja_general")
+
+
+def puede_abrir_caja(actor):
+    return bool(is_active_authenticated(actor) and (
+        es_direccion_caja(actor) or puede_registrar_cobro(actor) or puede_registrar_mensualidad(actor)
+    ))
+
+
+def puede_consultar_caja(actor):
+    return puede_abrir_caja(actor)
+
+
+def puede_arqueo(actor):
+    return puede_abrir_caja(actor)
+
+
+def puede_aprobar_cierre(actor):
+    return bool(es_direccion_caja(actor) and has_institutional_permission(actor, "usuarios.aprobar_cierre_caja"))

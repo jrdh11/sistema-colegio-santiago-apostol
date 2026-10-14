@@ -7,6 +7,7 @@ from . import views
 app_name = "pagos"
 
 urlpatterns = [
+    path("", include("apps.pagos.caja_urls")),
     path("", include("apps.pagos.anulacion_urls")),
     path("", include("apps.pagos.mensual_urls")),
     path("inscripcion/<int:pk>/abono/", views.registrar_abono, name="registrar_abono"),

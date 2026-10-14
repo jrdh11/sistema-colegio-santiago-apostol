@@ -1,0 +1,7 @@
+{% extends "pagos/caja/base.html" %}
+{% block title %}Movimientos de Caja General{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Movimientos de caja</h2></div></header>
+<form method="get" class="enrollment-panel caja-filters">{% if jornada %}<input type="hidden" name="jornada" value="{{ jornada.pk }}">{% endif %}<div class="enrollment-form-grid">{% for field in filtros %}{% include "inscripciones/includes/campo.html" %}{% endfor %}</div><div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-secondary" type="submit">Filtrar</button><a class="enrollment-link" href="{% url 'pagos:caja_movimientos' %}">Limpiar filtros</a></div>{% if filtros.non_field_errors %}<div class="enrollment-field-error" role="alert">{{ filtros.non_field_errors }}</div>{% endif %}</form>
+<section class="enrollment-panel enrollment-records">{% include "pagos/caja/includes/movimientos.html" with movimientos=page_obj %}{% include "inscripciones/includes/paginacion.html" %}</section>
+{% endblock %}

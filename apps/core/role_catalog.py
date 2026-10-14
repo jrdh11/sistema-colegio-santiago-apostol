@@ -38,6 +38,8 @@ PERMISSION_DEFINITIONS = (
     PermissionDefinition("aprobar_mensualidad_parcial", "Aprobar mensualidad parcial", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("solicitar_anulacion_pago", "Solicitar anulación de pagos", "pagos"),
     PermissionDefinition("autorizar_anulacion_pago", "Autorizar anulación de pagos", "pagos", frozenset({DIRECTION})),
+    PermissionDefinition("consultar_caja_general", "Consultar caja general", "pagos", frozenset({DIRECTION})),
+    PermissionDefinition("aprobar_cierre_caja", "Aprobar cierre de caja", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("consultar_personal_autorizado", "Consultar personal autorizado", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("habilitar_acceso_docentes", "Habilitar acceso de docentes a módulos permitidos", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("crear_personal_institucional", "Crear cuentas institucionales autorizadas", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
@@ -53,6 +55,7 @@ ROLE_PERMISSIONS = MappingProxyType({
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_pagos", "aprobar_mensualidad_parcial",
         "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+        "consultar_caja_general", "aprobar_cierre_caja",
         "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     }),
     ACADEMIC_COORDINATION: frozenset({

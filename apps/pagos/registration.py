@@ -29,6 +29,9 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto, confi
     fotografia_nueva = None
     try:
         with transaction.atomic(durable=True):
+            from .caja_services import bloquear_caja_institucional
+
+            bloquear_caja_institucional()
             if connection.vendor == "sqlite":
                 # Adquiere el bloqueo de escritor incluso cuando todavía no
                 # existe una inscripción con este token.

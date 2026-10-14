@@ -349,6 +349,9 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
         elif autorizacion_id is not None:
             error_autorizacion = ValidationError("Un pago completo no debe consumir una autorización parcial.")
         if error_autorizacion is None:
+            from .caja_services import jornada_para_cobro, registrar_movimiento_cobro
+
+            jornada = jornada_para_cobro(actor=actor, fecha=fecha)
             pago = PagoMensualidad.objects.create(
                 mensualidad=cuenta, inscripcion=inscripcion, tarifa_id=inscripcion.tarifa_id,
                 autorizacion=autorizada, monto=importe, recibido_por=actor,
@@ -356,6 +359,7 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
                 importe_mensualidad=resumen["importe"], total_abonado_anterior=resumen["total_pagado"],
                 saldo_restante=saldo - importe, moneda=cuenta.moneda,
             )
+            registrar_movimiento_cobro(pago=pago, jornada=jornada)
             if autorizada is not None:
                 cantidad = models.QuerySet(model=SolicitudParcialMensualidad).filter(pk=autorizada.pk, estado="APROBADA").update(
                     estado=autorizada.Estado.UTILIZADA, fecha_uso=fecha, fecha_cierre=fecha,

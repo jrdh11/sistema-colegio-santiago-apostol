@@ -7,7 +7,8 @@ y el catálogo académico y tarifario 2027. El primer módulo funcional permite
 preinscripciones, consulta de expedientes, correcciones autorizadas y cobros de
 inscripción y mensualidades en efectivo, con formalización, autorizaciones,
 auditoría, comprobantes internos y anulaciones mediante reversiones autorizadas.
-Los reportes de caja quedan pendientes; no se registran devoluciones físicas de efectivo.
+La caja institucional única incorpora apertura, arqueo, cierre de Dirección y
+reportes. No se registran devoluciones físicas de efectivo.
 
 ## Tecnologías
 
@@ -31,7 +32,7 @@ apps/
   correcciones/         Solicitudes, autorizaciones, auditoría y avisos internos
   estudiantes/          Expedientes reutilizables, encargados y fotografías privadas
   inscripciones/        Preinscripciones, formularios, listados y fichas de consulta
-  pagos/                Inscripción, mensualidades, parcialidades y comprobantes
+  pagos/                Cobros, autorizaciones, reversiones y caja única compartida
   usuarios/             Usuario, autenticación, cuentas institucionales y admin técnico
 config/                  Configuración, URLs, WSGI, ASGI y pruebas del entorno
 docs/                    Reportes de las etapas CSA
@@ -105,7 +106,7 @@ En una instalación nueva o cuando existan migraciones pendientes:
 .\.venv\Scripts\python.exe manage.py configurar_oferta_2027
 ```
 
-La base existente del proyecto contiene 31 migraciones, los catálogos de 2027
+La base existente del proyecto contiene 32 migraciones, los catálogos de 2027
 y un superusuario creado manualmente. No debe eliminarse ni recrearse.
 La base no viaja en Git; una copia nueva comienza con su propia SQLite.
 
@@ -137,8 +138,8 @@ Las pruebas usan una base aislada y configuración ficticia; no crean usuarios e
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
 Los archivos Python de `apps/*/migrations/` deben versionarse.
 
-La suite conserva las 279 pruebas anteriores y añade ocho escenarios de
-anulaciones: 287 pruebas en total. El año escolar del panel está fijado en
+La suite conserva las 287 pruebas anteriores y añade ocho escenarios de
+caja compartida: 295 pruebas en total. El año escolar del panel está fijado en
 2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
 para sus futuras vistas se encuentran en `apps/core/modules.py` y
 `apps/core/permissions.py`; únicamente Inscripciones está habilitado, con acceso
@@ -146,7 +147,7 @@ según los permisos del usuario.
 
 ## Roles institucionales
 
-`apps/core/role_catalog.py` declara los 17 permisos, sus autoridades y la matriz
+`apps/core/role_catalog.py` declara los 19 permisos, sus autoridades y la matriz
 de Dirección, Coordinación Académica, Secretaría y Docente. Los permisos se
 asocian al ContentType existente de `usuarios.Usuario`; no hay migraciones nuevas.
 
@@ -163,7 +164,7 @@ No crea usuarios, no asigna grupos a cuentas ni cambia flags o contraseñas.
 La matriz de estos grupos se mantiene en el catálogo; una edición manual de sus
 permisos gestionados se reconciliará en la siguiente ejecución.
 
-Dirección recibe 12 permisos, Coordinación 9, Secretaría 4 y Docente 0. Los
+Dirección recibe 14 permisos, Coordinación 9, Secretaría 4 y Docente 0. Los
 usuarios activos autenticados que ya cambiaron su contraseña temporal conservan
 acceso al dashboard. Los permisos de
 cobro y solicitudes financieras requieren asignación individual explícita al
@@ -190,7 +191,8 @@ La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
 `84d62b7` conserva el login y dashboard de CSA-02.1; `8e6566e` conserva roles,
 identidad visual y login flotante del estado estable de CSA-02. `d3ea723` conserva
 el catálogo académico y tarifas de CSA-03.1. `85ce363` conserva el código estable
-acumulado de CSA-04 y CSA-05.1. CSA-05.2 y CSA-05.3 quedan sin commit para revisión.
+acumulado de CSA-04 y CSA-05.1. `6fb27f6` conserva mensualidades y anulaciones de
+CSA-05.2 y CSA-05.3. CSA-05.4 queda sin commit para revisión.
 Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
@@ -403,8 +405,9 @@ tardío del mismo ciclo quedan sin habilitar para cobro hasta definir esa polít
 no representan exoneración ni deuda exigible. Las cuentas no guardan saldos
 actuales duplicados: se derivan de sus movimientos confirmados.
 
-El módulo general Pagos sigue deshabilitado en el dashboard. No hay reportes de
-caja, pagos en línea ni facturas fiscales. Antes de cambiar el motor
+El módulo general Pagos sigue deshabilitado en el dashboard. Caja tiene acceso
+propio en la navegación autorizada. No hay pagos en línea ni facturas fiscales.
+Antes de cambiar el motor
 de base de datos deberán revisarse bloqueos, aislamiento y reintentos concurrentes.
 
 Reporte y verificaciones: [CSA-05.2](docs/CSA-05.2-mensualidades.md).
@@ -440,6 +443,40 @@ Las notificaciones se integran en la bandeja privada existente. Los tokens,
 restricciones únicas y bloqueos transaccionales impiden ejecutar dos veces.
 No se ofrecen reversiones parciales ni edición o eliminación de movimientos.
 La regularización de casos con mensualidades vigentes exige un procedimiento
-institucional futuro; las devoluciones y los reportes de caja siguen pendientes.
+institucional futuro; las devoluciones físicas siguen pendientes.
 
 Reporte, respaldo y resultados: [CSA-05.3](docs/CSA-05.3-anulaciones.md).
+
+## Caja institucional única
+
+**Caja** abre `/pagos/caja/`. Dirección puede consultar todos los movimientos,
+abrir y aprobar el cierre. Secretaría necesita una habilitación auditada de
+cobro vigente para abrir, contar y consultar sus operaciones; puede ver los
+totales compartidos necesarios para el arqueo. El superusuario técnico conserva
+consulta en Admin, sin autoridad institucional automática de cierre.
+
+Antes de cobrar debe existir una jornada abierta de la fecha local actual. El
+fondo inicial es efectivo existente declarado expresamente, sin arrastre del
+día anterior. Cada pago nuevo y su entrada física se confirman atómicamente.
+Sin caja abierta continúa disponible **Guardar preinscripción**, sin pago.
+
+El conteo pasa la caja a **EN ARQUEO** y detiene nuevos cobros. Cada corrección
+del conteo conserva una versión nueva. Dirección revisa el último arqueo y
+aprueba el cierre; no puede aprobar su propio conteo. Diferencias e importes por
+conciliar exigen confirmación y justificación. Cerrar fuera de la fecha operativa
+requiere motivo; una segunda apertura del mismo día solo la autoriza Dirección
+con justificación, creando otra jornada. Los cierres permanecen inmutables.
+
+El efectivo esperado es fondo inicial más entradas físicas. Una anulación
+administrativa reduce los cobros académicos netos y queda pendiente de
+conciliación; conserva el ingreso físico. No representa una salida de efectivo.
+Una reversión posterior al cierre se muestra como incidencia de la jornada
+original, conservando su reporte cerrado y su arqueo. El desglose por cajero
+no atribuye automáticamente diferencias de la caja compartida a una persona.
+
+Los reportes por fecha o intervalo son imprimibles. No hay retiros, depósitos,
+devoluciones, movimientos libres ni cajas individuales. Una jornada abierta al
+cambiar de fecha bloquea nuevos cobros hasta resolverla. No se abren jornadas
+reales automáticamente ni se crean movimientos de ejemplo.
+
+Reporte, respaldo y verificaciones: [CSA-05.4](docs/CSA-05.4-control-caja.md).

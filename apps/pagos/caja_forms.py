@@ -1,0 +1,120 @@
+"""Entrada cerrada de apertura, conteo físico y aprobación de cierre."""
+
+from decimal import Decimal
+
+from django import forms
+
+from .mensual_forms import FormularioMensual
+from .forms import _estilizar
+
+
+def campo_importe(etiqueta):
+    return forms.DecimalField(
+        label=etiqueta, max_digits=10, decimal_places=2, min_value=Decimal("0.00"),
+        widget=forms.NumberInput(attrs={"min": "0.00", "step": "0.01", "inputmode": "decimal"}),
+    )
+
+
+class AperturaCajaForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    fondo_inicial = campo_importe("Fondo inicial en efectivo")
+    confirmado = forms.BooleanField(label="Confirmo el fondo inicial y la apertura", required=True)
+    confirmar_excepcional = forms.BooleanField(label="Autorizo una nueva jornada en esta misma fecha", required=False)
+    motivo_excepcional = forms.CharField(
+        label="Motivo excepcional", max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("confirmar_excepcional") and not datos.get("motivo_excepcional"):
+            self.add_error("motivo_excepcional", "Indica el motivo para abrir otra jornada del mismo día.")
+        return datos
+
+
+class ArqueoCajaForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    total_contado = campo_importe("Efectivo contado")
+    observaciones = forms.CharField(
+        label="Observaciones del arqueo", max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    confirmado = forms.BooleanField(label="Confirmo el conteo físico de la caja", required=True)
+
+    def __init__(self, *args, esperado=None, **kwargs):
+        self.esperado = esperado
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        datos = super().clean()
+        contado = datos.get("total_contado")
+        if contado is not None and self.esperado is not None and contado != self.esperado and not datos.get("observaciones"):
+            self.add_error("observaciones", "Justifica la diferencia entre el efectivo contado y el esperado.")
+        return datos
+
+
+class CierreCajaForm(FormularioMensual):
+    arqueo_revisado = forms.UUIDField(widget=forms.HiddenInput)
+    confirmado = forms.BooleanField(label="Confirmo el cierre definitivo de esta jornada", required=True)
+    confirmar_incidencias = forms.BooleanField(label="Confirmo la revisión de las diferencias y los importes por conciliar", required=False)
+    observaciones = forms.CharField(
+        label="Observaciones del cierre", max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    motivo_fuera_fecha = forms.CharField(
+        label="Motivo del cierre fuera de la fecha operativa", max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, incidencias=False, fuera_fecha=False, **kwargs):
+        self.incidencias = incidencias
+        self.fuera_fecha = fuera_fecha
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        datos = super().clean()
+        if self.incidencias:
+            if not datos.get("confirmar_incidencias"):
+                self.add_error("confirmar_incidencias", "Confirma que revisaste las diferencias y los importes por conciliar.")
+            if not datos.get("observaciones"):
+                self.add_error("observaciones", "Justifica el cierre con diferencias o importes por conciliar.")
+        if self.fuera_fecha and not datos.get("motivo_fuera_fecha"):
+            self.add_error("motivo_fuera_fecha", "Indica por qué la jornada se cierra fuera de su fecha operativa.")
+        return datos
+
+
+class FiltrosCajaForm(FormularioMensual):
+    desde = forms.DateField(label="Desde", widget=forms.DateInput(attrs={"type": "date"}), required=False)
+    hasta = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type": "date"}), required=False)
+    cajero = forms.ChoiceField(label="Cajero", choices=(), required=False)
+    tipo = forms.ChoiceField(
+        label="Tipo", required=False,
+        choices=(("", "Todos"), ("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad")),
+    )
+    estado = forms.ChoiceField(
+        label="Estado administrativo", required=False,
+        choices=(("", "Todos"), ("CONFIRMADO", "Confirmado"), ("ANULADO", "Anulado")),
+    )
+
+    def __init__(self, *args, cajeros=(), direccion=False, **kwargs):
+        forms.Form.__init__(self, *args, **kwargs)
+        choices = [(str(cuenta.pk), cuenta.get_full_name() or cuenta.username) for cuenta in cajeros]
+        self.fields["cajero"].choices = ([("", "Todos")] if direccion else []) + choices
+        _estilizar(self)
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("desde") and datos.get("hasta") and datos["desde"] > datos["hasta"]:
+            self.add_error("hasta", "La fecha final no puede ser anterior a la fecha inicial.")
+        return datos
+
+
+class RangoCajaForm(FormularioMensual):
+    desde = forms.DateField(label="Desde", widget=forms.DateInput(attrs={"type": "date"}))
+    hasta = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("desde") and datos.get("hasta") and datos["desde"] > datos["hasta"]:
+            self.add_error("hasta", "La fecha final no puede ser anterior a la fecha inicial.")
+        return datos

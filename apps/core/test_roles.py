@@ -40,6 +40,7 @@ EXPECTED_MATRIX = {
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_pagos", "aprobar_mensualidad_parcial",
         "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+        "consultar_caja_general", "aprobar_cierre_caja",
         "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     },
     ACADEMIC_COORDINATION: {
@@ -95,7 +96,7 @@ class ConfigurarRolesTests(TestCase):
     def test_creacion_idempotente_de_cuatro_grupos_y_catorce_permisos(self):
         configure()
         self.assertEqual(Group.objects.count(), 4)
-        self.assertEqual(Permission.objects.filter(codename__in=PERMISSIONS).count(), 17)
+        self.assertEqual(Permission.objects.filter(codename__in=PERMISSIONS).count(), 19)
         before = authorization_snapshot()
         self.assertIn("Sin cambios pendientes", configure())
         self.assertEqual(authorization_snapshot(), before)

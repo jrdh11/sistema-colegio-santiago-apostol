@@ -51,11 +51,14 @@ def _id_inscripcion(inscripcion):
 
 
 def _bloquear_escritura_sqlite(inscripcion_id):
-    """Obtiene el bloqueo de escritor antes de cualquier lectura del saldo.
+    """Orden común: caja institucional, actor y después inscripción.
 
     SQLite omite SELECT FOR UPDATE. La escritura sin cambio hace que un segundo
     cobro espere o falle antes de leer una obligación que otro está abonando.
     """
+    from .caja_services import bloquear_caja_institucional
+
+    bloquear_caja_institucional()
     if connection.vendor == "sqlite":
         models.QuerySet(model=Inscripcion).filter(pk=inscripcion_id).update(estado=F("estado"))
 
@@ -131,6 +134,9 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
             if actual.moneda != "GTQ" or actual.tarifa.oferta_id != actual.oferta_id:
                 raise ValidationError("La obligación histórica no es compatible con la inscripción.")
             fecha = timezone.now()
+            from .caja_services import jornada_para_cobro, registrar_movimiento_cobro
+
+            jornada = jornada_para_cobro(actor=actor, fecha=fecha)
             pago = PagoInscripcion.objects.create(
                 inscripcion=actual, tarifa_id=actual.tarifa_id, monto=importe,
                 recibido_por=actor, token_operacion=token, observaciones=observaciones,
@@ -154,6 +160,7 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
             elif actual.fecha_formalizacion is None or actual.formalizado_por_id is None or resumen["total_pagado"] == CERO:
                 raise ValidationError("La matrícula no tiene una formalización financiera válida.")
             pago.inscripcion = actual
+            registrar_movimiento_cobro(pago=pago, jornada=jornada)
             return pago, True
     except OperationalError as error:
         if connection.vendor == "sqlite" and "locked" in str(error).lower():

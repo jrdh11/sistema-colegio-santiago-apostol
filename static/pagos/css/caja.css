@@ -1,0 +1,37 @@
+/* Caja General: importes físicos y conciliación administrativa diferenciados. */
+.caja-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin: 0; }
+.caja-summary > div { min-width: 0; }
+.caja-summary dt { color: var(--csa-muted); font-size: .8125rem; font-weight: 400; margin-bottom: .375rem; }
+.caja-summary dd { color: var(--csa-midnight); font-size: 1.125rem; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.caja-summary-main dd { font-size: 1.375rem; }
+.caja-summary dd.caja-last-operation { font-size: .9375rem; font-weight: 400; }
+.caja-print-title { display: none; }
+.caja-reconciliation { padding-top: 1.25rem; margin-top: 1.25rem; border-top: 1px solid var(--csa-border); }
+.caja-summary-note { margin: 1rem 0 0; }
+.caja-notice { padding: .875rem 1rem; border-left: 3px solid var(--csa-yellow); color: var(--csa-midnight); background: var(--csa-surface-muted); border-radius: var(--csa-radius-small); font-size: .9375rem; overflow-wrap: anywhere; }
+.caja-form-actions { margin-top: 1.5rem; }
+.caja-form-section { border-top: 1px solid var(--csa-border); margin-top: 1.25rem; padding-top: 1.25rem; }
+.caja-confirmation { margin-top: 1.25rem; }
+.caja-opening-person { display: block; margin-top: .375rem; color: var(--csa-muted); font-size: .875rem; overflow-wrap: anywhere; }
+.caja-count-state { display: block; margin-top: .25rem; font-weight: 400; }
+.caja-filters .enrollment-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.caja-report { max-width: 70rem; margin: 1.25rem auto; }
+.caja-report > .receipt-heading { padding: 1.5rem; }
+.caja-report .receipt-heading h2 { margin-bottom: .5rem; }
+.caja-incidences { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .75rem; }
+.caja-incidences li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; border-top: 1px solid var(--csa-border); padding-top: .75rem; }
+@media (max-width: 767.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  .caja-print-title { display: block; margin: .5rem 0; color: var(--csa-midnight); font-size: 1.25rem; }
+  .caja-report { max-width: none; margin: 0; }
+  .caja-report > .enrollment-panel { border: 0; padding: 0 0 1rem; margin-bottom: 1rem; break-inside: avoid; }
+  .caja-report .enrollment-table, .caja-report .enrollment-table tbody, .caja-report .enrollment-table tr { display: table; width: 100%; }
+  .caja-report .enrollment-table { display: table; }
+  .caja-report .enrollment-table thead { display: table-header-group; position: static; width: auto; height: auto; clip-path: none; }
+  .caja-report .enrollment-table tbody { display: table-row-group; }
+  .caja-report .enrollment-table tr { display: table-row; }
+  .caja-report .enrollment-table th, .caja-report .enrollment-table td { display: table-cell; width: auto; padding: .5rem; }
+  .caja-report .enrollment-table td::before { display: none; }
+  .caja-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

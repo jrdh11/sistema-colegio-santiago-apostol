@@ -30,6 +30,7 @@ from .mensual_services import (
 from .models import PagoInscripcion
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 from .services import confirmar_pago
+from .testing import asegurar_jornada_pruebas, cerrar_jornada_vacia_pruebas
 
 
 class MensualidadesTests(RegistroHTTPBase):
@@ -44,6 +45,10 @@ class MensualidadesTests(RegistroHTTPBase):
         habilitar_caja_personal(
             actor=cls.direccion, objetivo_pk=cls.caja.pk, habilitada=True, tipo_cobro="MENSUALIDAD",
         )
+
+    def setUp(self):
+        super().setUp()
+        self.jornada_pruebas = asegurar_jornada_pruebas(actor=self.direccion)
 
     def formalizar(self):
         registro = self.registrar()
@@ -81,7 +86,11 @@ class MensualidadesTests(RegistroHTTPBase):
         self.assertEqual(registro.estado, "PREINSCRITO")
         self.assertFalse(PagoInscripcion.objects.exists())
         fecha_ingreso = timezone.make_aware(datetime(2027, 6, 15, 12), timezone.get_current_timezone())
+        cerrar_jornada_vacia_pruebas(
+            jornada=self.jornada_pruebas, contador=self.caja, autoridad=self.direccion,
+        )
         with patch("django.utils.timezone.now", return_value=fecha_ingreso):
+            self.jornada_pruebas = asegurar_jornada_pruebas(actor=self.direccion)
             confirmar_pago(actor=self.caja, inscripcion=registro, monto="1", confirmado=True, token_operacion=uuid.uuid4())
         cuentas = generar_mensualidades(actor=self.direccion, inscripcion=registro)
         self.assertEqual([cuenta.mes for cuenta in cuentas], list(range(1, 11)))
@@ -89,7 +98,7 @@ class MensualidadesTests(RegistroHTTPBase):
         self.assertEqual(Mensualidad.objects.count(), 10)
         self.assertTrue(all(cuenta.fecha_vencimiento is None for cuenta in cuentas))
         self.assertTrue(all(fila["estado_financiero"] == "PROGRAMADA" for fila in resumenes_inscripcion(registro)))
-        with self.assertRaises(ValidationError):
+        with patch("django.utils.timezone.now", return_value=fecha_ingreso), self.assertRaises(ValidationError):
             self.cobrar(cuentas[0], "140.00")
 
     def test_tarifa_historica_pago_completo_anticipado_y_comprobante_privado(self):
@@ -263,7 +272,7 @@ class MensualidadesTests(RegistroHTTPBase):
             self.assertFalse(controller.has_change_permission(request))
             self.assertFalse(controller.has_delete_permission(request))
         self.assertEqual(self.direccion.user_permissions.count(), 0)
-        self.assertEqual(len(self.direccion.get_group_permissions()), 12)
+        self.assertEqual(len(self.direccion.get_group_permissions()), 14)
 
     def test_correcciones_personales_conservan_obligacion_y_academicas_siguen_bloqueadas(self):
         registro = self.formalizar()
