@@ -2,8 +2,8 @@
 
 Proyecto CSA: plataforma Django destinada a evolucionar hacia la gestión integral
 del colegio. Actualmente incluye el modelo personalizado `usuarios.Usuario`,
-autenticación institucional, dashboard responsivo, grupos, permisos y Django Admin.
-Los módulos académicos todavía no se han implementado.
+autenticación institucional, dashboard responsivo, grupos, permisos, Django Admin
+y el catálogo académico y tarifario 2027. Inscripciones y pagos quedan pendientes.
 
 ## Tecnologías
 
@@ -21,6 +21,7 @@ dependencias de Django y los datos de zonas horarias necesarios en Windows.
 
 ```text
 apps/
+  academico/            Catálogos, oferta por ciclo y tarifas versionadas
   core/                 Dashboard, catálogo de módulos y controles de acceso
   usuarios/             Modelo Usuario, administración, pruebas y migraciones
 config/                  Configuración, URLs, WSGI, ASGI y pruebas del entorno
@@ -91,10 +92,12 @@ En una instalación nueva o cuando existan migraciones pendientes:
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py configurar_roles --dry-run
 .\.venv\Scripts\python.exe manage.py configurar_roles
+.\.venv\Scripts\python.exe manage.py configurar_oferta_2027 --dry-run
+.\.venv\Scripts\python.exe manage.py configurar_oferta_2027
 ```
 
-La base existente del proyecto ya contiene las 19 migraciones de la etapa
-CSA-01.6 y un superusuario creado manualmente. No debe eliminarse ni recrearse.
+La base existente del proyecto contiene 20 migraciones, los catálogos de 2027
+y un superusuario creado manualmente. No debe eliminarse ni recrearse.
 La base no viaja en Git; una copia nueva comienza con su propia SQLite.
 
 Iniciar el servidor:
@@ -123,10 +126,10 @@ virtual. La contraseña se introduce de forma interactiva y no se versiona.
 Las pruebas usan una base aislada y configuración ficticia; no crean usuarios en
 `db.sqlite3`. Después de un cambio deliberado en modelos, generar y revisar las
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
-Los archivos Python de `apps/usuarios/migrations/` deben versionarse.
+Los archivos Python de `apps/*/migrations/` deben versionarse.
 
-La suite cuenta con 84 pruebas, incluyendo autenticación, CSRF, redirecciones,
-logout, dashboard, roles institucionales y permisos nativos. El año escolar del panel está fijado en
+La suite cuenta con 136 pruebas, incluyendo autenticación, CSRF, redirecciones,
+logout, dashboard, roles, permisos, catálogos y tarifas. El año escolar del panel está fijado en
 2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
 para sus futuras vistas se encuentran en `apps/core/modules.py` y
 `apps/core/permissions.py`; todos los módulos permanecen deshabilitados.
@@ -172,8 +175,9 @@ Los grupos institucionales no conceden `is_staff` ni `is_superuser`.
 ## Control de versiones
 
 La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
-`84d62b7` conserva el login y dashboard de CSA-02.1. Los cambios de CSA-02.2 quedan
-pendientes de revisión, sin un commit adicional.
+`84d62b7` conserva el login y dashboard de CSA-02.1; `8e6566e` conserva roles,
+identidad visual y login flotante del estado estable de CSA-02. Los cambios de
+CSA-03.1 quedan pendientes de revisión, sin un commit adicional.
 Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
@@ -192,3 +196,29 @@ Reportes: [CSA-01.6](docs/CSA-01.6-configuracion-inicial.md),
 [CSA-02.1](docs/CSA-02.1-login-dashboard.md).
 
 Política institucional: [CSA-02.2](docs/CSA-02.2-roles-permisos.md).
+
+## Catálogo académico y tarifas 2027
+
+`apps/academico/catalogo_2027.py` declara los datos oficiales. El comando
+`configurar_oferta_2027 --dry-run` consulta el plan sin escribir. La ejecución
+real es atómica e idempotente; cualquier diferencia existente bloquea la carga
+sin reemplazar tarifas, reactivar ofertas o alterar usuarios y grupos.
+
+El ciclo tiene 23 ofertas disponibles y 23 tarifas GTQ de inscripción y
+mensualidad. Diseño Gráfico y Mecánica Automotriz se conservan como carreras
+autorizadas, sin ofertas ni tarifas 2027. La selección futura debe consultar
+`OfertaAcademica.objects.disponibles()` y exigir una `tarifa_vigente` antes de
+crear obligaciones. Los meses de mensualidad son enero a octubre.
+
+Las tarifas tienen revisiones históricas e importes inmutables. Los futuros pagos
+deberán copiar los valores aplicables; referenciar una tarifa no sustituye esa
+copia. No hay alumnos, inscripciones, obligaciones ni cobros implementados.
+
+La administración académica está reservada al superusuario técnico; las tarifas
+son de consulta y el borrado académico está bloqueado. Las escrituras deben usar
+modelos validados y servicios, evitando `bulk_create`, `bulk_update`, `update`
+y modificaciones directas a tablas intermedias que omitan las validaciones.
+
+Antes de aplicar migraciones a SQLite, crear un respaldo consistente con
+`sqlite3.Connection.backup()` y verificar su integridad. `backups/` está excluido
+de Git. Detalles y resultados: [CSA-03.1](docs/CSA-03.1-catalogo-academico-tarifario.md).

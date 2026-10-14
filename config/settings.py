@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     # Aplicaciones del Colegio Santiago Apóstol
     "apps.usuarios.apps.UsuariosConfig",
     "apps.core.apps.CoreConfig",
+    "apps.academico.apps.AcademicoConfig",
 ]
 
 MIDDLEWARE = [
