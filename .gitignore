@@ -1,0 +1,60 @@
+# Python y entornos virtuales
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Base de datos local y archivos auxiliares de SQLite
+db.sqlite3
+db.sqlite3-*
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+/backups/
+
+# Variables de entorno y secretos locales
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Fotografías y documentos privados cargados por usuarios
+/media/
+
+# Archivos estáticos recopilados para despliegue
+/staticfiles/
+
+# Herramientas, cobertura y cachés locales
+.idea/
+.vscode/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Archivos temporales, copias locales y registros
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+/tmp/
+/temp/
+/logs/
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Las migraciones de apps/*/migrations/ deben versionarse en Git.

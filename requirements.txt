@@ -1,0 +1,7 @@
+# Dependencias instaladas de CSA; Python 3.12.10.
+# tzdata proporciona America/Guatemala en Windows.
+Django==5.2.18
+python-dotenv==1.2.4
+asgiref==3.12.1
+sqlparse==0.6.0
+tzdata==2026.5
