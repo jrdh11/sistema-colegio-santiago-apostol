@@ -1,12 +1,14 @@
 """Operaciones de inscripción y comprobantes internos privados."""
 
-from django.urls import path
+from django.urls import include, path
 
 from . import views
 
 app_name = "pagos"
 
 urlpatterns = [
+    path("", include("apps.pagos.anulacion_urls")),
+    path("", include("apps.pagos.mensual_urls")),
     path("inscripcion/<int:pk>/abono/", views.registrar_abono, name="registrar_abono"),
     path("inscripcion/<int:pk>/", views.historial, name="historial"),
     path("comprobante/<uuid:identificador>/", views.comprobante, name="comprobante"),

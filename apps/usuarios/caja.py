@@ -1,4 +1,4 @@
-"""Evidencia inmutable de la habilitación limitada para cobros de inscripción."""
+"""Habilitaciones independientes e inmutables de las dos operaciones de caja."""
 
 import uuid
 
@@ -14,6 +14,13 @@ PERMISOS_CAJA = frozenset({
 CODIGOS_PERMISOS_CAJA = frozenset(
     identificador.split(".", 1)[1] for identificador in PERMISOS_CAJA
 )
+CODIGOS_PERMISOS_MENSUALIDAD = frozenset({
+    "consultar_pagos", "registrar_cobro_mensualidad", "solicitar_mensualidad_parcial",
+})
+CODIGO_PERMISO_ANULACION = "solicitar_anulacion_pago"
+CODIGOS_PERMISOS_CAJA_TODOS = (
+    CODIGOS_PERMISOS_CAJA | CODIGOS_PERMISOS_MENSUALIDAD | {CODIGO_PERMISO_ANULACION}
+)
 
 
 class HabilitacionCajaQuerySet(models.QuerySet):
@@ -28,6 +35,10 @@ class HabilitacionCajaQuerySet(models.QuerySet):
 
 
 class HabilitacionCaja(models.Model):
+    class TipoCobro(models.TextChoices):
+        INSCRIPCION = "INSCRIPCION", "Inscripción"
+        MENSUALIDAD = "MENSUALIDAD", "Mensualidades"
+
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     usuario = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
@@ -38,6 +49,11 @@ class HabilitacionCaja(models.Model):
         related_name="autorizaciones_caja", editable=False,
     )
     habilitada = models.BooleanField(editable=False)
+    tipo_cobro = models.CharField(
+        max_length=12, choices=TipoCobro.choices,
+        default=TipoCobro.INSCRIPCION, editable=False,
+    )
+    permite_anulaciones = models.BooleanField(default=False, editable=False)
     fecha = models.DateTimeField(auto_now_add=True)
 
     objects = HabilitacionCajaQuerySet.as_manager()
@@ -52,8 +68,19 @@ class HabilitacionCaja(models.Model):
                 condition=~Q(usuario=F("autorizado_por")),
                 name="usuarios_caja_sin_autoasignar",
             ),
+            models.CheckConstraint(
+                condition=Q(tipo_cobro__in=("INSCRIPCION", "MENSUALIDAD")),
+                name="usuarios_caja_tipo_valido",
+            ),
+            models.CheckConstraint(
+                condition=Q(habilitada=True) | Q(permite_anulaciones=False),
+                name="usuarios_caja_anula_si_activa",
+            ),
         ]
-        indexes = [models.Index(fields=("usuario", "id"), name="usuarios_caja_usuario_idx")]
+        indexes = [
+            models.Index(fields=("usuario", "id"), name="usuarios_caja_usuario_idx"),
+            models.Index(fields=("usuario", "tipo_cobro", "id"), name="usuarios_caja_tipo_idx"),
+        ]
 
     def clean(self):
         super().clean()
@@ -65,6 +92,8 @@ class HabilitacionCaja(models.Model):
             raise ValidationError("La habilitación requiere cuenta y autoridad.")
         if self.usuario_id == self.autorizado_por_id:
             raise ValidationError("No puedes habilitar tu propia cuenta para caja.")
+        if self.permite_anulaciones and not self.habilitada:
+            raise ValidationError("Las anulaciones requieren la habilitación de caja vigente.")
         if autoridad_personal(self.autorizado_por) != DIRECTION:
             raise ValidationError("La habilitación de caja requiere Dirección.")
         cuenta = self.usuario
@@ -79,13 +108,41 @@ class HabilitacionCaja(models.Model):
         raise ValidationError("La evidencia de habilitación de caja no se elimina.")
 
 
-def ultima_habilitacion_caja(cuenta):
+def codigos_permisos_caja(tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION):
+    if tipo_cobro == HabilitacionCaja.TipoCobro.INSCRIPCION:
+        return CODIGOS_PERMISOS_CAJA
+    if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD:
+        return CODIGOS_PERMISOS_MENSUALIDAD
+    raise ValidationError("El tipo de autorización de caja no es válido.")
+
+
+def ultima_habilitacion_caja(cuenta, tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION):
+    codigos_permisos_caja(tipo_cobro)
     if not getattr(cuenta, "pk", None):
         return None
-    return HabilitacionCaja.objects.filter(usuario_id=cuenta.pk).first()
+    return HabilitacionCaja.objects.filter(usuario_id=cuenta.pk, tipo_cobro=tipo_cobro).first()
 
 
-def tiene_habilitacion_caja(cuenta):
+def tipos_caja_vigentes(cuenta):
+    """La última decisión de cada operación gobierna solo esa habilitación."""
+    return frozenset(
+        tipo for tipo in HabilitacionCaja.TipoCobro.values
+        if (ultima := ultima_habilitacion_caja(cuenta, tipo)) and ultima.habilitada
+    )
+
+
+def codigos_caja_autorizados(cuenta):
+    decisiones = [
+        ultima for tipo in HabilitacionCaja.TipoCobro.values
+        if (ultima := ultima_habilitacion_caja(cuenta, tipo)) and ultima.habilitada
+    ]
+    codigos = frozenset().union(*(codigos_permisos_caja(ultima.tipo_cobro) for ultima in decisiones))
+    if any(ultima.permite_anulaciones for ultima in decisiones):
+        codigos |= {CODIGO_PERMISO_ANULACION}
+    return codigos
+
+
+def tiene_habilitacion_caja(cuenta, tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION):
     """Comprueba evidencia vigente y asignación real, sin bypass de superusuario."""
     if not getattr(cuenta, "pk", None) or cuenta.is_staff or cuenta.is_superuser:
         return False
@@ -95,8 +152,29 @@ def tiene_habilitacion_caja(cuenta):
     permisos = set(cuenta.user_permissions.values_list(
         "content_type__app_label", "content_type__model", "codename",
     ))
-    permitidos = {("usuarios", "usuario", codigo) for codigo in CODIGOS_PERMISOS_CAJA}
+    tipos = tipos_caja_vigentes(cuenta)
+    if tipo_cobro not in tipos:
+        return False
+    codigos = codigos_caja_autorizados(cuenta)
+    permitidos = {("usuarios", "usuario", codigo) for codigo in codigos}
     if permisos != permitidos:
         return False
-    ultima = ultima_habilitacion_caja(cuenta)
-    return bool(ultima and ultima.habilitada)
+    return True
+
+
+def tiene_habilitacion_anulacion(cuenta, tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION):
+    """Solicitar/ejecutar no autoriza: requiere delegación explícita del tipo."""
+    if (
+        not getattr(cuenta, "is_active", False)
+        or getattr(cuenta, "debe_cambiar_password", False)
+        or not tiene_habilitacion_caja(cuenta, tipo_cobro)
+    ):
+        return False
+    ultima = ultima_habilitacion_caja(cuenta, tipo_cobro)
+    return bool(
+        ultima and ultima.habilitada and ultima.permite_anulaciones
+        and cuenta.user_permissions.filter(
+            content_type__app_label="usuarios", content_type__model="usuario",
+            codename=CODIGO_PERMISO_ANULACION,
+        ).exists()
+    )

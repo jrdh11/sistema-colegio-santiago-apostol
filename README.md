@@ -5,8 +5,9 @@ del colegio. Actualmente incluye el modelo personalizado `usuarios.Usuario`,
 autenticación institucional, dashboard responsivo, grupos, permisos, Django Admin
 y el catálogo académico y tarifario 2027. El primer módulo funcional permite
 preinscripciones, consulta de expedientes, correcciones autorizadas y cobros de
-inscripción en efectivo con formalización, auditoría y comprobantes internos.
-Mensualidades, anulaciones y reportes de caja quedan pendientes.
+inscripción y mensualidades en efectivo, con formalización, autorizaciones,
+auditoría, comprobantes internos y anulaciones mediante reversiones autorizadas.
+Los reportes de caja quedan pendientes; no se registran devoluciones físicas de efectivo.
 
 ## Tecnologías
 
@@ -30,7 +31,7 @@ apps/
   correcciones/         Solicitudes, autorizaciones, auditoría y avisos internos
   estudiantes/          Expedientes reutilizables, encargados y fotografías privadas
   inscripciones/        Preinscripciones, formularios, listados y fichas de consulta
-  pagos/                Cobros de inscripción, saldos derivados y comprobantes
+  pagos/                Inscripción, mensualidades, parcialidades y comprobantes
   usuarios/             Usuario, autenticación, cuentas institucionales y admin técnico
 config/                  Configuración, URLs, WSGI, ASGI y pruebas del entorno
 docs/                    Reportes de las etapas CSA
@@ -104,7 +105,7 @@ En una instalación nueva o cuando existan migraciones pendientes:
 .\.venv\Scripts\python.exe manage.py configurar_oferta_2027
 ```
 
-La base existente del proyecto contiene 27 migraciones, los catálogos de 2027
+La base existente del proyecto contiene 31 migraciones, los catálogos de 2027
 y un superusuario creado manualmente. No debe eliminarse ni recrearse.
 La base no viaja en Git; una copia nueva comienza con su propia SQLite.
 
@@ -136,8 +137,8 @@ Las pruebas usan una base aislada y configuración ficticia; no crean usuarios e
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
 Los archivos Python de `apps/*/migrations/` deben versionarse.
 
-La suite conserva las 263 pruebas anteriores y añade ocho escenarios de
-cobros de inscripción: 271 pruebas en total. El año escolar del panel está fijado en
+La suite conserva las 279 pruebas anteriores y añade ocho escenarios de
+anulaciones: 287 pruebas en total. El año escolar del panel está fijado en
 2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
 para sus futuras vistas se encuentran en `apps/core/modules.py` y
 `apps/core/permissions.py`; únicamente Inscripciones está habilitado, con acceso
@@ -172,8 +173,8 @@ Las futuras vistas deben usar `module_access_required` y, para cada operación,
 `institutional_permission_required`. Las autorizaciones financieras requieren
 pertenecer a Dirección y una asignación real del permiso específico, incluso
 para un superusuario técnico. `can_authorize_correction` impide autoaprobar
-correcciones. Los cobros de inscripción están implementados; mensualidades y
-anulaciones permanecen pendientes.
+correcciones. Los cobros de inscripción y mensualidades están implementados;
+las anulaciones requieren autorización institucional y ejecución separadas.
 
 La validación de delegación está en `apps/core/teacher_access.py`: Coordinación
 o Dirección solo podrán habilitar consultas académicas permitidas a otro docente
@@ -188,8 +189,8 @@ Los grupos institucionales no conceden `is_staff` ni `is_superuser`.
 La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
 `84d62b7` conserva el login y dashboard de CSA-02.1; `8e6566e` conserva roles,
 identidad visual y login flotante del estado estable de CSA-02. `d3ea723` conserva
-el catálogo académico y tarifas de CSA-03.1. Los cambios de CSA-04 y CSA-05.1 quedan
-pendientes de revisión, sin un commit adicional.
+el catálogo académico y tarifas de CSA-03.1. `85ce363` conserva el código estable
+acumulado de CSA-04 y CSA-05.1. CSA-05.2 y CSA-05.3 quedan sin commit para revisión.
 Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
@@ -226,7 +227,7 @@ Las tarifas tienen revisiones históricas e importes inmutables. Los futuros pag
 deberán copiar los valores aplicables; referenciar una tarifa no sustituye esa
 copia. Las preinscripciones conservan una copia de los importes de su tarifa.
 Los cobros de inscripción utilizan la obligación histórica copiada en la ficha.
-No hay obligaciones de mensualidad ni cobros de otros conceptos implementados.
+Las obligaciones mensuales también conservan el importe histórico de la inscripción.
 
 La administración académica está reservada al superusuario técnico; las tarifas
 son de consulta y el borrado académico está bloqueado. Las escrituras deben usar
@@ -363,9 +364,82 @@ cobrar hasta resolverla; después del pago, cambiar oferta requiere un futuro
 proceso financiero. Las correcciones personales autorizadas siguen disponibles.
 La tarjeta general Pagos del dashboard continúa deshabilitada.
 
-Auditoría previa: 93 permisos definidos, 85 relaciones directas usuario–permiso y
-25 relaciones grupo–permiso. Las 85 relaciones pertenecen a una cuenta ordinaria
-con facultades amplias; requieren revisión autorizada y se conservaron intactas.
-Después de migrar hay 97 permisos definidos, con esas mismas asignaciones.
+La auditoría de CSA-05.1 detectó 85 relaciones directas excesivas de una cuenta
+ordinaria. Su retiro autorizado en CSA-05.1.2 conservó las 12 capacidades de su
+grupo Dirección. CSA-05.2 verificó cero permisos individuales y mantiene las
+25 relaciones grupo–permiso y los 97 objetos Permission existentes.
 
 Reporte, respaldo y resultados: [CSA-05.1](docs/CSA-05.1-cobros-inscripcion.md).
+
+## Mensualidades y autorizaciones
+
+La primera formalización prepara diez obligaciones, enero a octubre, dentro de
+la misma transacción del pago de inscripción. No registra efectivo mensual.
+Una matrícula antigua formalizada puede prepararse mediante una acción POST
+autorizada desde su ficha; consultar la ficha nunca crea registros.
+
+Dirección habilita **Caja de mensualidades** de forma independiente en el detalle
+de una cuenta ordinaria de Secretaría. Concede únicamente consulta de pagos,
+cobro de mensualidad y solicitud de parcialidad. Revocar una caja conserva la
+otra y su permiso compartido; no habilita anulaciones, flags ni aprobaciones.
+
+Desde la ficha se consultan importe histórico, abonado y saldo por mes. Caja
+puede recibir el saldo completo, incluso anticipadamente, con confirmación expresa
+de efectivo. Para un monto inferior al saldo debe solicitar autorización indicando
+importe y motivo. Dirección aprueba con una vigencia explícita o rechaza con
+motivo. No puede resolver una solicitud propia y el superusuario técnico sin rol
+no tiene autoridad institucional. Aprobar no recibe dinero.
+
+La autorización sirve una vez, para el mismo cajero, mensualidad, importe y saldo
+originales. Cada abono parcial posterior requiere otra autorización. Caducidad,
+cambios de saldo y duplicados se comprueban dentro de la transacción del cobro.
+Los comprobantes son internos, imprimibles y no constituyen facturas fiscales.
+La bandeja está en `/pagos/parcialidades/`; los avisos privados se integran en
+la navegación y en `/correcciones/notificaciones/`.
+
+Sin fecha de vencimiento, una cuenta sin pagos permanece **Programada**. No se
+declaran multas ni vencimientos automáticos. Los meses anteriores a un ingreso
+tardío del mismo ciclo quedan sin habilitar para cobro hasta definir esa política;
+no representan exoneración ni deuda exigible. Las cuentas no guardan saldos
+actuales duplicados: se derivan de sus movimientos confirmados.
+
+El módulo general Pagos sigue deshabilitado en el dashboard. No hay reportes de
+caja, pagos en línea ni facturas fiscales. Antes de cambiar el motor
+de base de datos deberán revisarse bloqueos, aislamiento y reintentos concurrentes.
+
+Reporte y verificaciones: [CSA-05.2](docs/CSA-05.2-mensualidades.md).
+
+## Anulaciones autorizadas de pagos
+
+Dirección puede permitir **Solicitar y ejecutar anulaciones autorizadas** al
+guardar cada autorización de caja de Secretaría. La delegación se registra por
+separado para inscripción y mensualidades, deshabilitada por defecto. Solo agrega
+el permiso institucional de solicitud; nunca concede la aprobación, flags técnicos
+o permisos arbitrarios. No se modifica la habilitación de cuentas reales al migrar.
+
+Desde un historial, caja solicita anular un pago indicando el motivo. Dirección
+resuelve en `/pagos/anulaciones/`, sin autoaprobar. La aprobación no anula el
+movimiento: el solicitante ejecuta posteriormente, con sesión, habilitación y
+autorización vigentes. La reversión toma exactamente el importe del pago original.
+Se conserva el cobro y se añade un movimiento compensatorio inmutable, con
+constancia interna imprimible. El comprobante original muestra **Anulado** y su
+referencia de reversión. No se registra una devolución física de efectivo.
+
+Los saldos excluyen los cobros revertidos; una mensualidad vuelve a disponer del
+saldo correspondiente y las parcialidades obsoletas quedan invalidadas. Una
+autorización parcial utilizada conserva su evidencia y nunca vuelve a habilitarse.
+
+Si se revierte el último pago válido de inscripción y no quedan pagos mensuales
+válidos, un servicio limitado devuelve la matrícula a Preinscrito. La reversión
+conserva fecha y responsable de la formalización anterior; la fecha original de
+preinscripción permanece intacta. Las obligaciones y sus historiales se conservan
+en consulta, con nuevos cobros mensuales bloqueados hasta formalizar nuevamente.
+Si quedan pagos mensuales válidos, esa última anulación se bloquea.
+
+Las notificaciones se integran en la bandeja privada existente. Los tokens,
+restricciones únicas y bloqueos transaccionales impiden ejecutar dos veces.
+No se ofrecen reversiones parciales ni edición o eliminación de movimientos.
+La regularización de casos con mensualidades vigentes exige un procedimiento
+institucional futuro; las devoluciones y los reportes de caja siguen pendientes.
+
+Reporte, respaldo y resultados: [CSA-05.3](docs/CSA-05.3-anulaciones.md).

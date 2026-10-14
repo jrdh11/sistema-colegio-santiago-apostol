@@ -3,6 +3,7 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db.models import CharField, F, Value
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -12,6 +13,10 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from apps.core.context import dashboard_context
 from apps.core.permissions import active_login_required, has_institutional_permission, institutional_permission_required
 from apps.inscripciones.models import Inscripcion
+from apps.pagos.mensual_models import NotificacionMensualidad, SolicitudParcialMensualidad
+from apps.pagos.mensual_policy import puede_ver_solicitud as puede_ver_parcialidad
+from apps.pagos.anulacion_models import NotificacionAnulacion, SolicitudAnulacionPago
+from apps.pagos.anulacion_policy import puede_ver_solicitud as puede_ver_anulacion
 
 from .catalog import CAMPOS_CORREGIBLES
 from .forms import ObservacionesForm, RechazoForm, SolicitudCorreccionForm, nombre_campo, presentar_valor
@@ -226,14 +231,39 @@ def historial(request, pk):
 @never_cache
 @require_GET
 def notificaciones(request):
-    avisos = Notificacion.objects.filter(destinatario=request.user).select_related(
-        "solicitud__solicitante", "solicitud__inscripcion",
-    )
-    page_obj = Paginator(avisos, 25).get_page(request.GET.get("page"))
+    campos = ("pk", "mensaje", "fecha", "leida", "solicitud_uuid", "origen")
+    avisos = Notificacion.objects.filter(destinatario=request.user).order_by().annotate(
+        solicitud_uuid=F("solicitud__identificador"), origen=Value("correccion", output_field=CharField()),
+    ).values(*campos)
+    mensuales = NotificacionMensualidad.objects.filter(destinatario=request.user).order_by().annotate(
+        solicitud_uuid=F("solicitud__identificador"), origen=Value("mensualidad", output_field=CharField()),
+    ).values(*campos)
+    avisos_anulacion = NotificacionAnulacion.objects.filter(destinatario=request.user).order_by().annotate(
+        solicitud_uuid=F("solicitud__identificador"), origen=Value("anulacion", output_field=CharField()),
+    ).values(*campos)
+    page_obj = Paginator(avisos.union(mensuales, avisos_anulacion, all=True).order_by("-fecha", "-pk", "origen"), 25).get_page(request.GET.get("page"))
+    ids_correcciones = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "correccion"]
+    ids_mensuales = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "mensualidad"]
+    ids_anulaciones = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "anulacion"]
+    correcciones = SolicitudCorreccion.objects.filter(identificador__in=ids_correcciones).in_bulk(field_name="identificador")
+    parcialidades = SolicitudParcialMensualidad.objects.filter(identificador__in=ids_mensuales).in_bulk(field_name="identificador")
+    anulaciones = SolicitudAnulacionPago.objects.filter(identificador__in=ids_anulaciones).in_bulk(field_name="identificador")
+    fuentes = {
+        "correccion": (correcciones, puede_ver_solicitud, "correcciones:detalle", "correcciones:leer_notificacion"),
+        "mensualidad": (parcialidades, puede_ver_parcialidad, "pagos:parcialidad_detalle", "pagos:mensualidad_notificacion_leer"),
+        "anulacion": (anulaciones, puede_ver_anulacion, "pagos:anulacion_detalle", "pagos:anulacion_notificacion_leer"),
+    }
     for aviso in page_obj:
-        aviso.url_solicitud = reverse("correcciones:detalle", kwargs={
-            "identificador": aviso.solicitud.identificador,
-        }) if puede_ver_solicitud(request.user, aviso.solicitud) else None
+        registros, consultar, ruta_detalle, ruta_leer = fuentes[aviso["origen"]]
+        solicitud = registros.get(aviso["solicitud_uuid"])
+        aviso["url_solicitud"] = reverse(
+            ruta_detalle,
+            kwargs={"identificador": solicitud.identificador},
+        ) if solicitud is not None and consultar(request.user, solicitud) else None
+        aviso["url_leer"] = reverse(
+            ruta_leer,
+            kwargs={"pk": aviso["pk"]},
+        )
     return render(request, "correcciones/notificaciones.html", _context(
         request, modulo_actual="notificaciones", page_obj=page_obj,
         pagination_query=_pagination_query(request),

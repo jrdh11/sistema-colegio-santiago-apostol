@@ -7,7 +7,10 @@ from django.db.models import Count, OuterRef, Q, Subquery
 from apps.core.permissions import has_institutional_permission, is_active_authenticated
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
 
-from .caja import CODIGOS_PERMISOS_CAJA, HabilitacionCaja, ultima_habilitacion_caja
+from .caja import (
+    CODIGO_PERMISO_ANULACION, CODIGOS_PERMISOS_CAJA_TODOS, CODIGOS_PERMISOS_MENSUALIDAD,
+    HabilitacionCaja, codigos_caja_autorizados,
+)
 
 
 OPERACIONES_PERSONAL = {
@@ -45,15 +48,14 @@ def rol_personal(objetivo):
         "content_type__app_label", "content_type__model", "codename",
     ))
     if permisos:
-        permitidos = {("usuarios", "usuario", codigo) for codigo in CODIGOS_PERMISOS_CAJA}
-        ultima = ultima_habilitacion_caja(objetivo)
-        if grupos[0] != SECRETARIAT or not permisos <= permitidos or not ultima or not ultima.habilitada:
+        permitidos = {("usuarios", "usuario", codigo) for codigo in codigos_caja_autorizados(objetivo)}
+        if grupos[0] != SECRETARIAT or not permisos <= permitidos:
             return None
     return grupos[0]
 
 
 def puede_habilitar_caja(actor, objetivo=None):
-    """Dirección delega exclusivamente cobro de inscripción a Secretaría ordinaria."""
+    """Dirección delega cada operación de caja a Secretaría ordinaria."""
     if autoridad_personal(actor) != DIRECTION:
         return False
     if not (
@@ -115,12 +117,50 @@ def personal_autorizado(actor):
                 filter=~Q(
                     user_permissions__content_type__app_label="usuarios",
                     user_permissions__content_type__model="usuario",
-                    user_permissions__codename__in=CODIGOS_PERMISOS_CAJA,
+                    user_permissions__codename__in=CODIGOS_PERMISOS_CAJA_TODOS,
                 ),
             ),
-            caja_vigente=Subquery(
-                HabilitacionCaja.objects.filter(usuario_id=OuterRef("pk"))
+            permisos_inscripcion=Count(
+                "user_permissions", distinct=True,
+                filter=Q(user_permissions__content_type__app_label="usuarios",
+                         user_permissions__content_type__model="usuario",
+                         user_permissions__codename="registrar_cobro_inscripcion"),
+            ),
+            permisos_mensualidad=Count(
+                "user_permissions", distinct=True,
+                filter=Q(user_permissions__content_type__app_label="usuarios",
+                         user_permissions__content_type__model="usuario",
+                         user_permissions__codename__in=CODIGOS_PERMISOS_MENSUALIDAD - {"consultar_pagos"}),
+            ),
+            permisos_anulacion=Count(
+                "user_permissions", distinct=True,
+                filter=Q(user_permissions__content_type__app_label="usuarios",
+                         user_permissions__content_type__model="usuario",
+                         user_permissions__codename=CODIGO_PERMISO_ANULACION),
+            ),
+            caja_inscripcion_vigente=Subquery(
+                HabilitacionCaja.objects.filter(
+                    usuario_id=OuterRef("pk"), tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION,
+                )
                 .order_by("-pk").values("habilitada")[:1],
+            ),
+            caja_mensualidad_vigente=Subquery(
+                HabilitacionCaja.objects.filter(
+                    usuario_id=OuterRef("pk"), tipo_cobro=HabilitacionCaja.TipoCobro.MENSUALIDAD,
+                )
+                .order_by("-pk").values("habilitada")[:1],
+            ),
+            caja_inscripcion_anulaciones=Subquery(
+                HabilitacionCaja.objects.filter(
+                    usuario_id=OuterRef("pk"), tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION,
+                )
+                .order_by("-pk").values("permite_anulaciones")[:1],
+            ),
+            caja_mensualidad_anulaciones=Subquery(
+                HabilitacionCaja.objects.filter(
+                    usuario_id=OuterRef("pk"), tipo_cobro=HabilitacionCaja.TipoCobro.MENSUALIDAD,
+                )
+                .order_by("-pk").values("permite_anulaciones")[:1],
             ),
         )
         .filter(
@@ -129,7 +169,17 @@ def personal_autorizado(actor):
         )
         .filter(
             Q(total_permisos_directos=0)
-            | Q(permisos_fuera_caja=0, caja_vigente=True, groups__name=SECRETARIAT),
+            | (
+                Q(permisos_fuera_caja=0, groups__name=SECRETARIAT)
+                & (Q(caja_inscripcion_vigente=True) | Q(caja_mensualidad_vigente=True))
+                & (Q(permisos_inscripcion=0) | Q(caja_inscripcion_vigente=True))
+                & (Q(permisos_mensualidad=0) | Q(caja_mensualidad_vigente=True))
+                & (
+                    Q(permisos_anulacion=0)
+                    | Q(caja_inscripcion_vigente=True, caja_inscripcion_anulaciones=True)
+                    | Q(caja_mensualidad_vigente=True, caja_mensualidad_anulaciones=True)
+                )
+            ),
         )
         .exclude(pk=actor.pk)
         .prefetch_related("groups")

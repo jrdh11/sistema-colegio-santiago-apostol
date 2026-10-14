@@ -1,0 +1,5 @@
+{% extends "pagos/base.html" %}
+{% load static %}
+{% block title %}Anulaciones{% endblock %}
+{% block topbar_title %}Anulaciones{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'pagos/js/anulaciones.js' %}" defer></script>{% endblock %}

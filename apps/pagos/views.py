@@ -15,6 +15,7 @@ from apps.core.permissions import active_login_required, has_institutional_permi
 from apps.inscripciones.models import Inscripcion
 
 from .forms import AbonoForm
+from .anulacion_context import preparar_pago, preparar_pagos
 from .models import PagoInscripcion
 from .policy import puede_consultar_pagos, puede_registrar_cobro
 from .services import confirmar_pago, resumen_inscripcion
@@ -111,8 +112,9 @@ def historial(request, pk):
     if not puede_consultar_pagos(request.user) or not has_institutional_permission(request.user, "usuarios.consultar_inscripciones"):
         raise PermissionDenied
     inscripcion = _inscripcion(pk)
-    registros = PagoInscripcion.objects.filter(inscripcion=inscripcion).select_related("recibido_por").order_by("-fecha_confirmacion", "-pk")
+    registros = PagoInscripcion.objects.filter(inscripcion=inscripcion).select_related("recibido_por", "reversion").order_by("-fecha_confirmacion", "-pk")
     pagina = Paginator(registros, 25).get_page(request.GET.get("page"))
+    pagina.object_list = preparar_pagos(request.user, pagina.object_list)
     return render(request, "pagos/historial.html", _context(
         request, inscripcion=inscripcion, resumen=resumen_inscripcion(inscripcion), page_obj=pagina,
         puede_cobrar=puede_registrar_cobro(request.user),
@@ -128,9 +130,10 @@ def comprobante(request, identificador):
     pago = get_object_or_404(
         PagoInscripcion.objects.select_related(
             "inscripcion__estudiante", "inscripcion__ciclo_escolar", "inscripcion__oferta__nivel",
-            "inscripcion__oferta__carrera", "inscripcion__oferta__grado", "recibido_por",
+            "inscripcion__oferta__carrera", "inscripcion__oferta__grado", "recibido_por", "reversion",
         ), identificador=identificador,
     )
+    preparar_pago(request.user, pago)
     return render(request, "pagos/comprobante.html", _context(
         request, pago=pago, inscripcion=pago.inscripcion,
         puede_consultar_inscripciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),

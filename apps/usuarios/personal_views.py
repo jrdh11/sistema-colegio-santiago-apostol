@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.context import dashboard_context
 from apps.core.permissions import active_login_required
 
-from .caja import tiene_habilitacion_caja, ultima_habilitacion_caja
+from .caja import HabilitacionCaja, tiene_habilitacion_caja, ultima_habilitacion_caja
 from .personal_forms import ConfirmarCajaForm, ConfirmarCredencialesForm, CrearPersonalForm, EstadoPersonalForm
 from .personal_policy import (
     exigir_administracion_personal, exigir_habilitacion_caja, personal_autorizado,
@@ -47,17 +47,29 @@ def _cuenta(request, pk, operacion):
     return cuenta
 
 
-def _detalle_context(request, cuenta, form_estado=None, form_caja=None):
+def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caja_mensualidad=None):
     caja_habilitada = tiene_habilitacion_caja(cuenta)
+    caja_mensualidad_habilitada = tiene_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
+    ultima_caja = ultima_habilitacion_caja(cuenta)
+    ultima_mensualidad = ultima_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
     return _context(
         request, cuenta=cuenta, rol_cuenta=rol_personal(cuenta),
         form_estado=form_estado or EstadoPersonalForm(actor=request.user, cuenta=cuenta),
         puede_gestionar_estado=puede_administrar_personal(request.user, "estado", cuenta),
         puede_restablecer=puede_administrar_personal(request.user, "credenciales", cuenta),
         caja_habilitada=caja_habilitada,
-        ultima_autorizacion_caja=ultima_habilitacion_caja(cuenta),
+        ultima_autorizacion_caja=ultima_caja,
         puede_habilitar_caja=puede_habilitar_caja(request.user, cuenta),
-        form_caja=form_caja or ConfirmarCajaForm(habilitada=caja_habilitada),
+        form_caja=form_caja or ConfirmarCajaForm(
+            habilitada=caja_habilitada,
+            permite_anulaciones=bool(ultima_caja and ultima_caja.habilitada and ultima_caja.permite_anulaciones),
+        ),
+        caja_mensualidad_habilitada=caja_mensualidad_habilitada,
+        ultima_autorizacion_caja_mensualidad=ultima_mensualidad,
+        form_caja_mensualidad=form_caja_mensualidad or ConfirmarCajaForm(
+            habilitada=caja_mensualidad_habilitada, tipo_cobro=HabilitacionCaja.TipoCobro.MENSUALIDAD,
+            permite_anulaciones=bool(ultima_mensualidad and ultima_mensualidad.habilitada and ultima_mensualidad.permite_anulaciones),
+        ),
     )
 
 
@@ -157,23 +169,41 @@ def restablecer(request, pk):
 @require_http_methods(("POST",))
 @sensitive_post_parameters()
 def caja(request, pk):
+    return _cambiar_caja(request, pk, HabilitacionCaja.TipoCobro.INSCRIPCION)
+
+
+def _cambiar_caja(request, pk, tipo_cobro):
     cuenta = _cuenta(request, pk, "consultar")
     exigir_habilitacion_caja(request.user, cuenta)
-    form = ConfirmarCajaForm(request.POST, habilitada=tiene_habilitacion_caja(cuenta))
+    form = ConfirmarCajaForm(
+        request.POST, habilitada=tiene_habilitacion_caja(cuenta, tipo_cobro), tipo_cobro=tipo_cobro,
+    )
     if form.is_valid():
         try:
             habilitar_caja_personal(
                 actor=request.user, objetivo_pk=cuenta.pk,
                 habilitada=form.cleaned_data["habilitada"],
+                tipo_cobro=tipo_cobro,
+                permitir_anulaciones=form.cleaned_data["permitir_anulaciones"],
             )
         except ValidationError as error:
             form.add_error(None, error.messages)
         else:
+            nombre = "mensualidades" if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD else "inscripción"
             messages.success(request, (
-                "Cobro de inscripción habilitado." if form.cleaned_data["habilitada"]
-                else "Autorización de cobro de inscripción revocada."
+                f"Autorización de caja de {nombre} guardada." if form.cleaned_data["habilitada"]
+                else f"Autorización de cobro de {nombre} revocada."
             ))
             return redirect("personal:detalle", pk=cuenta.pk)
+    formulario = "form_caja_mensualidad" if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD else "form_caja"
     return render(request, "usuarios/personal/detalle.html", _detalle_context(
-        request, cuenta, form_caja=form,
+        request, cuenta, **{formulario: form},
     ), status=400)
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("POST",))
+@sensitive_post_parameters()
+def caja_mensualidad(request, pk):
+    return _cambiar_caja(request, pk, HabilitacionCaja.TipoCobro.MENSUALIDAD)

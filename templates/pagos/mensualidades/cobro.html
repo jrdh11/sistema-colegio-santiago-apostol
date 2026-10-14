@@ -1,0 +1,15 @@
+{% extends "pagos/mensualidades/base.html" %}
+{% block title %}Cobro de {{ mensualidad.get_mes_display|lower }}{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Volver al expediente</a><h2>{% if solicitud %}Abono parcial autorizado{% else %}Pago completo de mensualidad{% endif %}</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ mensualidad.get_mes_display }} {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
+<section class="enrollment-panel">{% include "pagos/mensualidades/includes/resumen.html" %}</section>
+{% if form %}
+{% include "pagos/mensualidades/includes/errores.html" %}
+<form method="post" class="enrollment-panel payment-form" data-monthly-submit>
+  {% csrf_token %}{{ form.token_operacion }}
+  <div class="enrollment-form-grid"><div class="enrollment-field"><span class="form-label" id="monthly-amount-label">Efectivo por recibir</span><output class="enrollment-readonly fee-value" aria-labelledby="monthly-amount-label">Q{{ monto_cobro|floatformat:"2u" }}</output></div><div class="enrollment-field"><span class="form-label" id="monthly-balance-label">Saldo resultante</span><output class="enrollment-readonly" aria-labelledby="monthly-balance-label">Q{{ saldo_resultante|floatformat:"2u" }}</output></div><div class="enrollment-field"><span class="form-label" id="monthly-method-label">Método</span><output class="enrollment-readonly" aria-labelledby="monthly-method-label">Efectivo</output></div>{% if solicitud %}<div class="enrollment-field"><span class="form-label" id="monthly-expiry-label">Autorización válida hasta</span><output class="enrollment-readonly" aria-labelledby="monthly-expiry-label">{{ solicitud.vigente_hasta|date:"d/m/Y H:i" }}</output></div>{% endif %}{% include "inscripciones/includes/campo.html" with field=form.observaciones wide=True %}</div>
+  <label class="enrollment-check payment-confirmation" for="{{ form.confirmar_cobro.id_for_label }}">{{ form.confirmar_cobro }}<span>Confirmo que recibí el efectivo.</span></label>{% if form.confirmar_cobro.errors %}<div id="confirmar_cobro-errors" class="enrollment-field-error">{{ form.confirmar_cobro.errors }}</div>{% endif %}
+  <div class="enrollment-actions"><button type="submit" class="enrollment-button enrollment-button-primary">Confirmar cobro</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Cancelar</a></div>
+</form>
+{% else %}<p class="enrollment-empty">{% if inscripcion.estado != 'INSCRITO' %}La inscripción requiere formalización antes de recibir mensualidades.{% elif solicitud %}La autorización no está disponible para cobrar.{% elif not resumen.habilitada %}Esta mensualidad aún no está habilitada.{% else %}Esta mensualidad no tiene saldo pendiente.{% endif %}</p>{% endif %}
+{% endblock %}

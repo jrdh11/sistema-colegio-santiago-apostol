@@ -10,7 +10,10 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, OperationalError, connection, transaction
 from django.views.decorators.debug import sensitive_variables
 
-from .caja import CODIGOS_PERMISOS_CAJA, HabilitacionCaja, ultima_habilitacion_caja
+from .caja import (
+    CODIGO_PERMISO_ANULACION, HabilitacionCaja, codigos_permisos_caja,
+    ultima_habilitacion_caja,
+)
 from .personal_policy import exigir_administracion_personal, exigir_habilitacion_caja
 
 
@@ -109,34 +112,68 @@ def restablecer_credenciales_personal(*, actor, objetivo_pk):
         return cuenta, password
 
 
-def habilitar_caja_personal(*, actor, objetivo_pk, habilitada):
-    """Concede/revoca únicamente el par de caja y conserva cada decisión de Dirección."""
+def habilitar_caja_personal(
+    *, actor, objetivo_pk, habilitada, tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION,
+    permitir_anulaciones=None,
+):
+    """Concede/revoca solo una operación, preservando los permisos compartidos."""
     if not isinstance(habilitada, bool):
         raise ValidationError("La autorización de caja no es válida.")
+    if permitir_anulaciones is not None and not isinstance(permitir_anulaciones, bool):
+        raise ValidationError("La autorización de anulaciones no es válida.")
+    if permitir_anulaciones is True and not habilitada:
+        raise ValidationError("Las anulaciones requieren la habilitación de caja vigente.")
+    codigos = codigos_permisos_caja(tipo_cobro)
     with _transaccion_personal():
         actor = _actor_bloqueado(actor)
         cuenta = get_user_model().objects.select_for_update().get(pk=objetivo_pk)
         exigir_habilitacion_caja(actor, cuenta)
         if habilitada and not cuenta.is_active:
-            raise ValidationError("Activa la cuenta antes de habilitar el cobro de inscripción.")
-        permisos = list(Permission.objects.filter(
+            raise ValidationError("Activa la cuenta antes de habilitar una operación de caja.")
+        decisiones = {
+            tipo: ultima_habilitacion_caja(cuenta, tipo)
+            for tipo in HabilitacionCaja.TipoCobro.values
+        }
+        ultima = decisiones[tipo_cobro]
+        permite_anulaciones = bool(
+            habilitada and (
+                permitir_anulaciones if permitir_anulaciones is not None
+                else ultima and ultima.habilitada and ultima.permite_anulaciones
+            )
+        )
+        codigos_consultados = codigos | {CODIGO_PERMISO_ANULACION}
+        permisos = {permiso.codename: permiso for permiso in Permission.objects.filter(
             content_type__app_label="usuarios", content_type__model="usuario",
-            codename__in=CODIGOS_PERMISOS_CAJA,
-        ))
-        if len(permisos) != len(CODIGOS_PERMISOS_CAJA):
+            codename__in=codigos_consultados,
+        )}
+        if len(permisos) != len(codigos_consultados):
             raise ValidationError("Los permisos de caja no están configurados. Consulta con la administración técnica.")
-        ultima = ultima_habilitacion_caja(cuenta)
         ids_actuales = set(cuenta.user_permissions.values_list("pk", flat=True))
-        ids_permisos = {permiso.pk for permiso in permisos}
-        if habilitada and ultima and ultima.habilitada and ids_actuales == ids_permisos:
+        otras_decisiones = [
+            decision for tipo, decision in decisiones.items()
+            if tipo != tipo_cobro and decision and decision.habilitada
+        ]
+        otros_codigos = frozenset().union(*(
+            codigos_permisos_caja(decision.tipo_cobro) for decision in otras_decisiones
+        ))
+        agregar = set(codigos) if habilitada else set()
+        retirar = set() if habilitada else set(codigos - otros_codigos)
+        if permite_anulaciones:
+            agregar.add(CODIGO_PERMISO_ANULACION)
+        elif not any(decision.permite_anulaciones for decision in otras_decisiones):
+            retirar.add(CODIGO_PERMISO_ANULACION)
+        ids_agregar = {permisos[codigo].pk for codigo in agregar}
+        ids_retirar = {permisos[codigo].pk for codigo in retirar}
+        decision_igual = (
+            ultima.habilitada == habilitada and ultima.permite_anulaciones == permite_anulaciones
+            if ultima else not habilitada and not permite_anulaciones
+        )
+        if decision_igual and ids_agregar <= ids_actuales and not ids_actuales & ids_retirar:
             return cuenta, ultima
-        if not habilitada and not ids_actuales and (ultima is None or not ultima.habilitada):
-            return cuenta, ultima
-        if habilitada:
-            cuenta.user_permissions.add(*permisos)
-        else:
-            cuenta.user_permissions.remove(*permisos)
+        cuenta.user_permissions.add(*ids_agregar)
+        cuenta.user_permissions.remove(*ids_retirar)
         evidencia = HabilitacionCaja.objects.create(
-            usuario=cuenta, autorizado_por=actor, habilitada=habilitada,
+            usuario=cuenta, autorizado_por=actor, habilitada=habilitada, tipo_cobro=tipo_cobro,
+            permite_anulaciones=permite_anulaciones,
         )
         return cuenta, evidencia

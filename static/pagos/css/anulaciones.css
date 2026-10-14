@@ -1,0 +1,21 @@
+/* Auditoría y movimientos compensatorios; sin alterar las pantallas de acceso. */
+.annulment-audit { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--csa-border); }
+.annulment-form-actions { margin-top: 1.5rem; }
+.annulment-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.annulment-filter .form-label { margin: 0; }
+.annulment-filter .form-select { flex: 0 1 16rem; width: auto; }
+.annulment-resolution-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.annulment-resolution-grid > section { min-width: 0; }
+.annulment-status-banner { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem; border: 1px solid var(--csa-border); border-left: 3px solid var(--csa-yellow); border-radius: var(--csa-radius-small); padding: 1rem; margin-bottom: 1.5rem; color: var(--csa-midnight); }
+.annulment-status-banner > span { color: var(--csa-muted); font-size: .875rem; }
+.payment-reversal-row { background: var(--csa-surface-muted); }
+.payment-reversal-label { display: block; font-size: .8125rem; color: var(--csa-midnight); }
+.payment-audit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem; }
+.payment-audit-actions > a { min-height: 44px; display: inline-flex; align-items: center; }
+.payment-status-label { display: block; margin-top: .375rem; font-size: .8125rem; color: var(--csa-muted); }
+@media (max-width: 991.98px) { .annulment-resolution-grid { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (max-width: 575.98px) {
+  .annulment-filter { align-items: stretch; }
+  .annulment-filter .form-select { width: 100%; flex-basis: 100%; }
+  .payment-audit-actions { flex-direction: column; align-items: flex-start; }
+}

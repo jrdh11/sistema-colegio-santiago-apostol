@@ -10,6 +10,11 @@ from .permissions import can_access_module, has_institutional_permission, is_act
 from apps.usuarios.personal_policy import puede_administrar_personal
 from apps.correcciones.models import Notificacion
 from apps.correcciones.policy import es_autoridad, puede_solicitar
+from apps.pagos.mensual_models import NotificacionMensualidad
+from apps.pagos.mensual_policy import puede_autorizar_parcialidad
+from apps.pagos.policy import puede_solicitar_parcialidad
+from apps.pagos.anulacion_models import NotificacionAnulacion
+from apps.pagos.anulacion_policy import puede_autorizar_anulacion, puede_solicitar_anulacion
 
 
 def dashboard_context(request):
@@ -27,7 +32,17 @@ def dashboard_context(request):
             has_institutional_permission(request.user, "usuarios.consultar_inscripciones")
             and (puede_solicitar(request.user) or es_autoridad(request.user))
         ),
+        "puede_ver_parcialidades": bool(
+            puede_autorizar_parcialidad(request.user) or puede_solicitar_parcialidad(request.user)
+        ),
+        "puede_ver_anulaciones": bool(
+            puede_autorizar_anulacion(request.user) or puede_solicitar_anulacion(request.user)
+        ),
         "notificaciones_no_leidas": Notificacion.objects.filter(
+            destinatario=request.user, leida=False,
+        ).count() + NotificacionMensualidad.objects.filter(
+            destinatario=request.user, leida=False,
+        ).count() + NotificacionAnulacion.objects.filter(
             destinatario=request.user, leida=False,
         ).count() if is_active_authenticated(request.user) else 0,
     }

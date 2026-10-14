@@ -1,0 +1,33 @@
+/* Mensualidades: estados y controles compactos dentro del expediente. */
+.monthly-summary { margin: 0; }
+.monthly-summary dt { color: var(--csa-muted); font-weight: 400; font-size: .8125rem; }
+.monthly-summary dd { margin: .375rem 0 0; }
+.monthly-table .monthly-month { color: var(--csa-midnight); font-weight: 600; width: auto; }
+.monthly-table th:first-child { width: 12%; }
+.monthly-table th:nth-child(2), .monthly-table th:nth-child(3), .monthly-table th:nth-child(4) { width: 11%; }
+.monthly-table th:nth-child(5) { width: 14%; }
+.monthly-table th:last-child { width: 41%; }
+.monthly-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; }
+.monthly-row-actions > a { min-height: 44px; display: inline-flex; align-items: center; }
+.monthly-state { color: var(--csa-midnight); font-size: .8125rem; }
+.monthly-prepare { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
+.monthly-policy { margin: 1rem 0 0; }
+.monthly-form-actions { margin-top: 1.5rem; }
+.monthly-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.monthly-filter .form-label { margin: 0; }
+.monthly-filter .form-select { flex: 0 1 16rem; width: auto; }
+.monthly-request-data { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--csa-border); }
+.monthly-resolution-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.monthly-form-single { grid-template-columns: minmax(0, 1fr); }
+.monthly-resolution-grid > section { min-width: 0; }
+@media (max-width: 991.98px) {
+  .monthly-resolution-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (max-width: 767.98px) {
+  .monthly-table th.monthly-month { display: block; width: 100%; padding: .5rem 0; }
+  .monthly-row-actions { flex-direction: column; align-items: flex-start; gap: 0; }
+}
+@media (max-width: 575.98px) {
+  .monthly-filter { align-items: stretch; }
+  .monthly-filter .form-select { width: 100%; flex-basis: 100%; }
+}

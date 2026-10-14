@@ -94,3 +94,8 @@ class PagoInscripcion(models.Model):
 
     def __str__(self):
         return self.referencia
+
+
+# Django descubre los modelos normalizados del subdominio desde este módulo.
+from .mensual_models import Mensualidad, NotificacionMensualidad, PagoMensualidad, SolicitudParcialMensualidad  # noqa: E402,F401
+from .anulacion_models import NotificacionAnulacion, ReversionPago, SolicitudAnulacionPago  # noqa: E402,F401

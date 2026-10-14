@@ -2,9 +2,9 @@
   <thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col">Monto recibido</th><th scope="col">Saldo posterior</th><th scope="col" class="table-action">Acción</th></tr></thead>
   <tbody>{% for pago in pagos %}<tr>
     <td data-label="Fecha">{{ pago.fecha_confirmacion|date:"d/m/Y H:i" }}</td>
-    <td data-label="Comprobante"><span class="payment-reference">{{ pago.referencia }}</span></td>
+    <td data-label="Comprobante"><span class="payment-reference">{{ pago.referencia }}</span><span class="payment-status-label">{% if pago.reversion_presentada %}Anulado{% else %}Confirmado{% endif %}</span></td>
     <td data-label="Recibido">Q{{ pago.monto|floatformat:"2u" }}</td>
     <td data-label="Saldo posterior">Q{{ pago.saldo_restante|floatformat:"2u" }}</td>
-    <td class="table-action" data-label="Acción"><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:comprobante' pago.identificador %}">Ver comprobante</a></td>
-  </tr>{% empty %}<tr><td colspan="5">No hay pagos registrados.</td></tr>{% endfor %}</tbody>
+    <td class="table-action" data-label="Acción"><div class="payment-audit-actions"><a class="enrollment-link" href="{% url 'pagos:comprobante' pago.identificador %}">Ver comprobante</a>{% if pago.url_solicitar_anulacion %}<a class="enrollment-link" href="{{ pago.url_solicitar_anulacion }}">Solicitar anulación</a>{% endif %}</div></td>
+  </tr>{% if pago.reversion_presentada %}<tr class="payment-reversal-row"><td data-label="Fecha">{{ pago.reversion_presentada.fecha_confirmacion|date:"d/m/Y H:i" }}</td><td data-label="Constancia"><span class="payment-reference">{{ pago.reversion_presentada.referencia }}</span><span class="payment-reversal-label">Anulación del pago anterior</span></td><td data-label="Reversión">−Q{{ pago.reversion_presentada.monto|floatformat:"2u" }}</td><td data-label="Saldo posterior">Q{{ pago.reversion_presentada.saldo_posterior|floatformat:"2u" }}</td><td class="table-action" data-label="Acción"><a class="enrollment-link" href="{{ pago.url_constancia_anulacion }}">Ver constancia</a></td></tr>{% endif %}{% empty %}<tr><td colspan="5">No hay pagos registrados.</td></tr>{% endfor %}</tbody>
 </table>

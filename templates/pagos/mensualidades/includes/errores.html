@@ -1,0 +1,1 @@
+{% if form.errors %}<div class="enrollment-error-summary" role="alert"><h3>Revisa el formulario</h3>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% for field in form %}{% if field.errors %}<p>{{ field.label }}: {{ field.errors|striptags }}</p>{% endif %}{% endfor %}</div>{% endif %}

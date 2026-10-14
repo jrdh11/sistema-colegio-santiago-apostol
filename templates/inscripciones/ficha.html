@@ -1,6 +1,6 @@
 {% extends "inscripciones/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/mensualidades.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/anulaciones.css' %}">{% endblock %}
 {% block title %}Ficha de {{ estudiante.nombre_completo }}{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Expediente estudiantil</h2></div><div class="enrollment-actions"><span class="enrollment-status{% if inscripcion.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ inscripcion.get_estado_display }}</span>{% if puede_solicitar_correccion %}<a class="enrollment-button enrollment-button-primary" href="{% url 'correcciones:solicitar' inscripcion.pk %}">Solicitar corrección</a>{% endif %}</div></header>
@@ -33,6 +33,7 @@
     {% include "pagos/includes/tabla.html" with pagos=pagos_recientes %}
   </section>
   {% endif %}
+  {% include "pagos/mensualidades/includes/ficha.html" %}
   <section class="enrollment-panel" aria-labelledby="notes-title"><h3 id="notes-title" class="section-title">Observaciones internas</h3><div class="record-notes">{{ inscripcion.observaciones|default:"Sin observaciones."|linebreaksbr }}</div></section>
 </article>
 {% endblock %}

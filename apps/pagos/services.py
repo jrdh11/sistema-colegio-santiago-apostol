@@ -82,7 +82,10 @@ def resumen_inscripcion(inscripcion):
     if valores is None:
         raise ValidationError("La inscripción seleccionada no existe.")
     costo = valores["costo_inscripcion"].quantize(CENTAVO)
-    montos = PagoInscripcion.objects.filter(inscripcion_id=inscripcion_id, estado=PagoInscripcion.Estado.CONFIRMADO).values_list("monto", flat=True).iterator(chunk_size=200)
+    montos = PagoInscripcion.objects.filter(
+        inscripcion_id=inscripcion_id, estado=PagoInscripcion.Estado.CONFIRMADO,
+        reversion__isnull=True,
+    ).values_list("monto", flat=True).iterator(chunk_size=200)
     abonado = sum(montos, CERO).quantize(CENTAVO)
     saldo = costo - abonado
     estado = "PREINSCRITO" if abonado == CERO else "INSCRITO_CON_SALDO" if saldo > CERO else "INSCRITO_PAGADO"
@@ -145,6 +148,9 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
                     raise ValidationError("La inscripción cambió durante el cobro. Actualiza la ficha.")
                 actual.estado = Inscripcion.Estado.INSCRITO
                 actual.fecha_formalizacion, actual.formalizado_por = fecha, actor
+                from .mensual_services import _generar_mensualidades_confirmadas
+
+                _generar_mensualidades_confirmadas(actual)
             elif actual.fecha_formalizacion is None or actual.formalizado_por_id is None or resumen["total_pagado"] == CERO:
                 raise ValidationError("La matrícula no tiene una formalización financiera válida.")
             pago.inscripcion = actual

@@ -22,6 +22,8 @@ from apps.pagos.models import PagoInscripcion
 from apps.pagos.policy import puede_consultar_pagos, puede_registrar_cobro
 from apps.pagos.registration import registrar_inscripcion_con_pago
 from apps.pagos.services import resumen_inscripcion
+from apps.pagos.mensual_views import contexto_mensualidades
+from apps.pagos.anulacion_context import preparar_pagos
 
 from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, ofertas_disponibles
 from .models import Inscripcion, requiere_procedencia
@@ -267,5 +269,6 @@ def ficha(request, pk):
         puede_solicitar_correccion=puede_solicitar(request.user),
         puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
         puede_consultar_pagos=puede_ver_pagos, resumen_pagos=resumen,
-        pagos_recientes=PagoInscripcion.objects.filter(inscripcion=registro).order_by("-fecha_confirmacion", "-pk")[:10] if puede_ver_pagos else (),
+        pagos_recientes=preparar_pagos(request.user, PagoInscripcion.objects.filter(inscripcion=registro).select_related("reversion").order_by("-fecha_confirmacion", "-pk")[:10]) if puede_ver_pagos else (),
+        **contexto_mensualidades(request.user, registro),
     ))

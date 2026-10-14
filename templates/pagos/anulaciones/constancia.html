@@ -1,0 +1,9 @@
+{% extends "pagos/anulaciones/base.html" %}
+{% block title %}Constancia {{ reversion.referencia }}{% endblock %}
+{% block enrollment_content %}
+<div class="enrollment-actions receipt-actions"><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><button class="enrollment-button enrollment-button-secondary" type="button" data-print-receipt>Imprimir constancia</button></div>
+<article class="enrollment-panel internal-receipt" aria-labelledby="receipt-title"><header class="receipt-heading"><div><span class="record-eyebrow">Colegio Santiago Apóstol</span><h2 id="receipt-title">Constancia de anulación</h2></div><span class="payment-reference">{{ reversion.referencia }}</span></header>
+{% include "pagos/anulaciones/includes/pago.html" %}
+<dl class="receipt-amounts"><div class="receipt-amount-main"><dt>Importe anulado</dt><dd>Q{{ reversion.monto|floatformat:"2u" }}</dd></div><div><dt>Saldo anterior</dt><dd>Q{{ reversion.saldo_anterior|floatformat:"2u" }}</dd></div><div><dt>Saldo posterior</dt><dd>Q{{ reversion.saldo_posterior|floatformat:"2u" }}</dd></div></dl>
+<dl class="record-data-grid"><div><dt>Autorizada por</dt><dd>{{ reversion.autorizado_por.get_full_name|default:reversion.autorizado_por.username }}</dd></div><div><dt>Fecha de autorización</dt><dd>{{ solicitud.fecha_resolucion|date:"d/m/Y H:i" }}</dd></div><div><dt>Ejecutada por</dt><dd>{{ reversion.ejecutado_por.get_full_name|default:reversion.ejecutado_por.username }}</dd></div><div><dt>Fecha de ejecución</dt><dd>{{ reversion.fecha_confirmacion|date:"d/m/Y H:i" }}</dd></div><div class="record-data-wide"><dt>Motivo</dt><dd>{{ solicitud.motivo|linebreaksbr }}</dd></div></dl><p class="receipt-disclaimer">Constancia interna sin carácter de factura fiscal. No confirma una devolución física de efectivo.</p></article>
+{% endblock %}

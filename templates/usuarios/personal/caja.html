@@ -1,0 +1,13 @@
+<section class="personal-panel mt-3" aria-labelledby="{{ titulo_id }}">
+  <div class="personal-section-heading"><h3 id="{{ titulo_id }}">{{ titulo_caja }}</h3><span class="personal-status{% if not caja_habilitada %} personal-inactive{% endif %}">{% if caja_habilitada %}Habilitado{% else %}No habilitado{% endif %}</span></div>
+  {% if ultima_caja %}<dl class="personal-details mb-3"><div><dt>Última autorización</dt><dd>{{ ultima_caja.fecha|date:"d/m/Y H:i" }}</dd></div><div><dt>Responsable</dt><dd>{{ ultima_caja.autorizado_por.get_full_name|default:ultima_caja.autorizado_por.username }}</dd></div></dl>{% endif %}
+  {% if puede_habilitar_caja %}
+  <form method="post" action="{% url ruta_caja cuenta.pk %}">
+    {% csrf_token %}{{ form_caja.habilitada }}{{ form_caja.actualizar_anulaciones }}
+    {% if form_caja.errors %}<div class="personal-alert" role="alert">{% for error in form_caja.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% for field in form_caja %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
+    <div class="personal-check mb-3">{{ form_caja.permitir_anulaciones }}<label for="{{ form_caja.permitir_anulaciones.id_for_label }}">Solicitar y ejecutar anulaciones autorizadas de {{ nombre_cobro }}</label></div>
+    <div class="personal-check mb-3">{{ form_caja.confirmacion }}<label for="{{ form_caja.confirmacion.id_for_label }}">Confirmo esta decisión sobre la caja de {{ nombre_cobro }}</label></div>
+    <div class="personal-actions"><button type="submit" name="accion" value="GUARDAR" class="personal-button personal-secondary">{% if caja_habilitada %}Guardar autorización{% else %}Habilitar cobro de {{ nombre_cobro }}{% endif %}</button>{% if caja_habilitada %}<button type="submit" name="accion" value="REVOCAR" class="personal-button personal-secondary">Revocar caja de {{ nombre_cobro }}</button>{% endif %}</div>
+  </form>
+  {% endif %}
+</section>

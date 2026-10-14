@@ -138,5 +138,51 @@ class Inscripcion(models.Model):
     def delete(self, *args, **kwargs):
         raise ValidationError("No se permite eliminar físicamente las inscripciones.")
 
+    def _revertir_formalizacion_por_anulacion(self, *, reversion, autoridad):
+        """Excepción privada: sólo el último cobro revertido devuelve a Preinscrito.
+
+        La evidencia previa ya pertenece a la reversión de la misma transacción;
+        nunca admite campos arbitrarios ni modifica el registro original.
+        """
+        from django.contrib.auth import get_user_model
+        from django.db import connection
+        from apps.pagos.anulacion_models import ReversionPago
+        from apps.pagos.anulacion_policy import puede_autorizar_anulacion
+        from apps.pagos.models import PagoInscripcion, PagoMensualidad
+
+        if not connection.in_atomic_block or not self.pk:
+            raise ValidationError("La reversión de formalización requiere una transacción autorizada.")
+        evidencia = ReversionPago.objects.select_related("solicitud").filter(pk=getattr(reversion, "pk", None), inscripcion_id=self.pk).first()
+        autoridad_actual = get_user_model().objects.filter(pk=getattr(autoridad, "pk", None)).first()
+        actual = type(self).objects.select_for_update().filter(pk=self.pk).first()
+        if (
+            evidencia is None or not evidencia.pago_inscripcion_id
+            or autoridad_actual is None or not puede_autorizar_anulacion(autoridad_actual)
+            or evidencia.autorizado_por_id != autoridad_actual.pk
+            or evidencia.solicitud.resuelto_por_id != autoridad_actual.pk
+            or evidencia.solicitud.estado != evidencia.solicitud.Estado.APROBADA
+            or evidencia.ejecutado_por_id != evidencia.solicitud.solicitante_id
+            or evidencia.estado_inscripcion_anterior != self.Estado.INSCRITO
+            or evidencia.estado_inscripcion_posterior != self.Estado.PREINSCRITO
+            or actual is None or actual.estado != self.Estado.INSCRITO
+            or evidencia.fecha_formalizacion_anterior != actual.fecha_formalizacion
+            or evidencia.formalizado_por_anterior_id != actual.formalizado_por_id
+            or evidencia.total_pagado_posterior != 0
+        ):
+            raise ValidationError("La evidencia no autoriza revertir esta formalización.")
+        if PagoInscripcion.objects.filter(inscripcion=self, estado="CONFIRMADO", reversion__isnull=True).exists():
+            raise ValidationError("La inscripción conserva otros pagos de inscripción válidos.")
+        if PagoMensualidad.objects.filter(inscripcion=self, estado="CONFIRMADO", reversion__isnull=True).exists():
+            raise ValidationError("La inscripción conserva pagos de mensualidades válidos.")
+        modificadas = models.QuerySet(model=type(self)).filter(
+            pk=self.pk, estado=self.Estado.INSCRITO,
+            fecha_formalizacion=actual.fecha_formalizacion, formalizado_por_id=actual.formalizado_por_id,
+        ).update(estado=self.Estado.PREINSCRITO, fecha_formalizacion=None, formalizado_por_id=None)
+        if modificadas != 1:
+            raise ValidationError("La formalización cambió durante la anulación.")
+        self.estado = self.Estado.PREINSCRITO
+        self.fecha_formalizacion = None
+        self.formalizado_por_id = None
+
     def __str__(self):
         return f"{self.estudiante.codigo_expediente} · {self.ciclo_escolar} · {self.get_estado_display()}"

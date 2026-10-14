@@ -3,6 +3,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 
+from .caja import HabilitacionCaja
 from .personal_policy import puede_administrar_personal, roles_permitidos
 
 
@@ -97,11 +98,40 @@ class ConfirmarCajaForm(PersonalForm):
         label="Confirmo la autorización de cobro de inscripción",
         error_messages={"required": "Confirma la decisión de autorización de caja."},
     )
+    accion = forms.ChoiceField(
+        choices=(("GUARDAR", "Guardar autorización"), ("REVOCAR", "Revocar caja")),
+        required=False, widget=forms.HiddenInput,
+    )
+    actualizar_anulaciones = forms.BooleanField(required=False, initial=True, widget=forms.HiddenInput)
+    permitir_anulaciones = forms.BooleanField(
+        label="Solicitar y ejecutar anulaciones autorizadas", required=False,
+    )
 
-    def __init__(self, *args, habilitada=False, **kwargs):
-        kwargs.setdefault("initial", {"habilitada": "false" if habilitada else "true"})
+    def __init__(
+        self, *args, habilitada=False, permite_anulaciones=False,
+        tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION, **kwargs,
+    ):
+        kwargs.setdefault("initial", {
+            "habilitada": "false" if habilitada else "true",
+            "permitir_anulaciones": permite_anulaciones,
+        })
+        kwargs.setdefault("auto_id", f"id_caja_{tipo_cobro.lower()}_%s")
         super().__init__(*args, **kwargs)
+        if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD:
+            self.fields["confirmacion"].label = "Confirmo la autorización de cobro de mensualidades"
         self.preparar_campos()
 
     def clean_habilitada(self):
         return self.cleaned_data["habilitada"] == "true"
+
+    def clean(self):
+        datos = super().clean()
+        accion = datos.get("accion")
+        if accion:
+            datos["habilitada"] = accion == "GUARDAR"
+        if accion == "REVOCAR":
+            datos["permitir_anulaciones"] = False
+        elif not datos.get("actualizar_anulaciones") and "permitir_anulaciones" not in self.data:
+            # Los envíos anteriores no conceden ni revocan esta autorización.
+            datos["permitir_anulaciones"] = None
+        return datos

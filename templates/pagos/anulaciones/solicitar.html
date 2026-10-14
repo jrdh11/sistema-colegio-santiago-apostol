@@ -1,0 +1,8 @@
+{% extends "pagos/anulaciones/base.html" %}
+{% block title %}Solicitar anulación{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><h2>Solicitar anulación</h2></div></header>
+<section class="enrollment-panel">{% include "pagos/anulaciones/includes/pago.html" %}</section>
+{% include "pagos/mensualidades/includes/errores.html" %}
+<form method="post" class="enrollment-panel payment-form" data-annulment-submit>{% csrf_token %}{{ form.token_operacion }}{% include "inscripciones/includes/campo.html" with field=form.motivo %}<div class="enrollment-actions annulment-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Enviar a Dirección</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Cancelar</a></div></form>
+{% endblock %}

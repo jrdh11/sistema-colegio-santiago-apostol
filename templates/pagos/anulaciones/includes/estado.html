@@ -1,0 +1,1 @@
+{% if pago.reversion_presentada %}<aside class="annulment-status-banner" aria-label="Estado del pago"><strong>Anulado</strong><span>{{ pago.reversion_presentada.fecha_confirmacion|date:"d/m/Y H:i" }}</span><a class="enrollment-link" href="{{ pago.url_constancia_anulacion }}">Ver constancia de anulación</a></aside>{% endif %}

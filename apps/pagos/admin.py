@@ -24,3 +24,7 @@ class PagoInscripcionAdmin(TechnicalSuperuserAdminMixin, admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+from . import mensual_admin  # noqa: E402,F401
+from . import anulacion_admin  # noqa: E402,F401
