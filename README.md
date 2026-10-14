@@ -2,8 +2,8 @@
 
 Proyecto CSA: plataforma Django destinada a evolucionar hacia la gestión integral
 del colegio. Actualmente incluye el modelo personalizado `usuarios.Usuario`,
-autenticación, grupos, permisos y Django Admin. Los módulos académicos todavía no
-se han implementado.
+autenticación institucional, dashboard responsivo, grupos, permisos y Django Admin.
+Los módulos académicos todavía no se han implementado.
 
 ## Tecnologías
 
@@ -11,6 +11,7 @@ se han implementado.
 - Django 5.2.18.
 - SQLite para desarrollo local.
 - `python-dotenv` para configuración mediante variables de entorno.
+- Bootstrap 5.3.8, servido desde archivos locales, y CSS/JavaScript propios.
 - Windows 11, PowerShell y Git.
 
 Las versiones instaladas están fijadas en `requirements.txt`, incluyendo las
@@ -20,6 +21,7 @@ dependencias de Django y los datos de zonas horarias necesarios en Windows.
 
 ```text
 apps/
+  core/                 Dashboard, catálogo de módulos y controles de acceso
   usuarios/             Modelo Usuario, administración, pruebas y migraciones
 config/                  Configuración, URLs, WSGI, ASGI y pruebas del entorno
 docs/                    Reportes de las etapas CSA
@@ -99,7 +101,9 @@ Iniciar el servidor:
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
-Abrir `http://127.0.0.1:8000/admin/` e iniciar sesión con la cuenta existente.
+Abrir `http://127.0.0.1:8000/login/` e iniciar sesión con la cuenta existente.
+El panel privado está en `/dashboard/`; cerrar sesión utiliza un formulario POST
+protegido por CSRF. Django Admin permanece disponible en `/admin/`.
 Detener el servidor con `Ctrl+C`.
 
 Solo en una instalación nueva que aún no tenga un administrador, crearlo
@@ -119,9 +123,17 @@ Las pruebas usan una base aislada y configuración ficticia; no crean usuarios e
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
 Los archivos Python de `apps/usuarios/migrations/` deben versionarse.
 
+CSA-02.1 cuenta con 45 pruebas, incluyendo autenticación, CSRF, redirecciones,
+logout, dashboard y permisos nativos. El año escolar del panel está fijado en
+2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
+para sus futuras vistas se encuentran en `apps/core/modules.py` y
+`apps/core/permissions.py`; todos los módulos permanecen deshabilitados.
+
 ## Control de versiones
 
-La rama inicial es `main`. Revisar los archivos antes de cualquier incorporación:
+La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
+los cambios de CSA-02.1 quedan pendientes de revisión, sin un segundo commit.
+Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
 git status --short --untracked-files=all
@@ -132,7 +144,8 @@ git check-ignore -v .env db.sqlite3 .venv media
 Se versionan el código, las migraciones, `requirements.txt`, `.env.example`,
 `.gitignore` y la documentación. Se excluyen los secretos, entornos virtuales,
 bases locales, copias de seguridad, cachés y archivos privados de `media/`.
-La inicialización de esta etapa no realiza commits, push ni crea repositorios remotos.
+El repositorio no tiene remotos y no se ha realizado push.
 
-Reportes: [CSA-01.6](docs/CSA-01.6-configuracion-inicial.md) y
-[CSA-01.7](docs/CSA-01.7-configuracion-segura-versiones.md).
+Reportes: [CSA-01.6](docs/CSA-01.6-configuracion-inicial.md),
+[CSA-01.7](docs/CSA-01.7-configuracion-segura-versiones.md) y
+[CSA-02.1](docs/CSA-02.1-login-dashboard.md).

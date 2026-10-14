@@ -1,0 +1,24 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Panel principal{% endblock %}
+{% block content %}
+<section class="dashboard-welcome" aria-labelledby="welcome-title">
+  <div><span class="section-kicker">PANEL PRINCIPAL</span><h1 id="welcome-title">Bienvenido, {{ request.user.first_name|default:request.user.username }}.</h1><p>Tu espacio para la gestión y la vida del colegio.</p></div>
+  <div class="school-year-panel">{% include "includes/icon.html" with name="calendar" %}<div><span>Año escolar</span><strong>{{ school_year }}</strong></div></div>
+</section>
+<div class="dashboard-notice">{% include "includes/icon.html" with name="info" %}<p>Estamos preparando tu plataforma. Los módulos se habilitarán de forma progresiva.</p></div>
+<section class="dashboard-modules" aria-labelledby="modules-title">
+  <div class="modules-heading"><div><h2 id="modules-title">Módulos del sistema</h2><p>Las herramientas de nuestra comunidad educativa.</p></div><span class="module-count">{{ modules|length }} módulos</span></div>
+  <div class="module-grid">
+    {% for module in modules %}
+    <article class="module-card {% if forloop.first %}module-card-featured{% endif %}" aria-labelledby="module-{{ module.key }}">
+      <div class="module-card-top"><span class="module-icon tone-{{ module.tone }}">{% include "includes/icon.html" with name=module.icon %}</span>{% if forloop.first %}<span class="module-year">{{ school_year }}</span>{% endif %}</div>
+      <h3 id="module-{{ module.key }}">{{ module.title }}</h3>
+      <p>{{ module.description }}</p>
+      <div class="module-card-bottom">
+        {% if module.accessible %}<a href="{{ module.url }}" class="module-access">Abrir módulo {% include "includes/icon.html" with name="arrow-right" %}</a>{% else %}<span class="module-status {% if forloop.first %}status-development{% endif %}"><span class="status-dot" aria-hidden="true"></span>{{ module.status }}</span>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
