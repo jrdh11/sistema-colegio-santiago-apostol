@@ -1,0 +1,271 @@
+"""Registro y consultas privadas con permisos diferenciados y fichas inmutables."""
+
+import time
+import uuid
+
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+
+from apps.core.context import dashboard_context
+from apps.core.permissions import has_institutional_permission, institutional_permission_required
+from apps.estudiantes.models import Estudiante
+from apps.correcciones.policy import puede_solicitar
+from apps.pagos.forms import PagoInicialForm
+from apps.pagos.models import PagoInscripcion
+from apps.pagos.policy import puede_consultar_pagos, puede_registrar_cobro
+from apps.pagos.registration import registrar_inscripcion_con_pago
+from apps.pagos.services import resumen_inscripcion
+
+from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, ofertas_disponibles
+from .models import Inscripcion, requiere_procedencia
+from .services import registrar_preinscripcion
+
+
+SESSION_TOKENS = "csa_preinscripcion_tokens"
+TOKEN_LIFETIME = 2 * 60 * 60
+
+
+def _context(request, **extra):
+    return {
+        **dashboard_context(request), "modulo_actual": "inscripciones",
+        "puede_consultar": has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
+        "puede_registrar": has_institutional_permission(request.user, "usuarios.registrar_preinscripciones"),
+        "puede_cobrar": puede_registrar_cobro(request.user),
+        **extra,
+    }
+
+
+def _pagination_query(request):
+    query = request.GET.copy()
+    query.pop("page", None)
+    return query.urlencode()
+
+
+def _principal(estudiante):
+    return estudiante.encargados.select_related("encargado").filter(principal=True).first() if estudiante else None
+
+
+def _search(queryset, query, prefix=""):
+    if not query:
+        return queryset
+    nombres = Q()
+    for palabra in query.split():
+        nombres &= Q(**{f"{prefix}nombres__icontains": palabra}) | Q(**{f"{prefix}apellidos__icontains": palabra})
+    condition = nombres | Q(**{f"{prefix}codigo_personal__icontains": query})
+    expediente = query.removeprefix("CSA-").removeprefix("csa-").replace("-", "")
+    if expediente and len(expediente) <= 32 and all(char.lower() in "0123456789abcdef" for char in expediente):
+        condition |= Q(**{f"{prefix}numero_expediente__icontains": expediente})
+    return queryset.filter(condition)
+
+
+def _emitir_token(request):
+    ahora = time.time()
+    tokens = {key: value for key, value in request.session.get(SESSION_TOKENS, {}).items() if value.get("actor") == request.user.pk and ahora - value.get("emitido", 0) <= TOKEN_LIFETIME}
+    # Limita el crecimiento de la sesión manteniendo reenvíos recientes idempotentes.
+    tokens = dict(sorted(tokens.items(), key=lambda item: item[1]["emitido"])[-15:])
+    token = str(uuid.uuid4())
+    tokens[token] = {"actor": request.user.pk, "emitido": ahora}
+    request.session[SESSION_TOKENS] = tokens
+    return token
+
+
+def _token_valido(request, token):
+    try:
+        token = str(uuid.UUID(str(token)))
+    except (ValueError, AttributeError, TypeError):
+        return False
+    registro = request.session.get(SESSION_TOKENS, {}).get(token, {})
+    return bool(registro.get("actor") == request.user.pk and 0 <= time.time() - registro.get("emitido", 0) <= TOKEN_LIFETIME)
+
+
+def _ofertas_json():
+    # Obtiene las 23 ofertas desde SQL, sin nombres académicos ni tarifas en JS.
+    ofertas = list(ofertas_disponibles().prefetch_related("tarifas"))
+    resultado = []
+    for oferta in ofertas:
+        tarifa = next((item for item in oferta.tarifas.all() if item.activo), None)
+        if tarifa is None:
+            continue
+        resultado.append({
+            "id": oferta.pk, "ciclo": {"id": oferta.ciclo_escolar_id, "anio": oferta.ciclo_escolar.anio},
+            "jornada": {"id": oferta.jornada_id, "nombre": oferta.jornada.nombre},
+            "nivel": {"id": oferta.nivel_id, "nombre": oferta.nivel.nombre, "requiere_carrera": oferta.nivel.requiere_carrera},
+            "carrera": {"id": oferta.carrera_id, "nombre": oferta.carrera.nombre} if oferta.carrera_id else None,
+            "grado": {"id": oferta.grado_id, "nombre": oferta.grado.nombre, "codigo": oferta.grado.codigo},
+            "tarifa": {"inscripcion": format(tarifa.inscripcion, ".2f"), "mensualidad": format(tarifa.mensualidad, ".2f"), "moneda": tarifa.moneda},
+            "requiere_procedencia": requiere_procedencia(oferta),
+        })
+    return resultado
+
+
+@institutional_permission_required("usuarios.consultar_inscripciones")
+@never_cache
+@require_http_methods(("GET",))
+def listado(request):
+    parametros = request.GET.copy()
+    if "ciclo_escolar" not in parametros:
+        ciclo = ofertas_disponibles().values_list("ciclo_escolar_id", flat=True).first()
+        if ciclo:
+            parametros["ciclo_escolar"] = str(ciclo)
+    filtros = FiltrosInscripcionForm(parametros)
+    registros = Inscripcion.objects.select_related("estudiante", "ciclo_escolar", "oferta__jornada", "oferta__nivel", "oferta__carrera", "oferta__grado")
+    if filtros.is_valid():
+        datos = filtros.cleaned_data
+        registros = _search(registros, datos.get("q", ""), "estudiante__")
+        for campo in ("ciclo_escolar", "jornada", "nivel", "carrera", "grado"):
+            if datos.get(campo):
+                lookup = campo if campo == "ciclo_escolar" else f"oferta__{campo}"
+                registros = registros.filter(**{lookup: datos[campo]})
+        if datos.get("estado"):
+            registros = registros.filter(estado=datos["estado"])
+    else:
+        registros = registros.none()
+    cuentas = {item["estado"]: item["total"] for item in registros.order_by().values("estado").annotate(total=Count("pk"))}
+    page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
+    return render(request, "inscripciones/listado.html", _context(
+        request, page_obj=page_obj, filtros=filtros, total_registros=page_obj.paginator.count,
+        conteos={"preinscritos": cuentas.get(Inscripcion.Estado.PREINSCRITO, 0), "inscritos": cuentas.get(Inscripcion.Estado.INSCRITO, 0)},
+        pagination_query=_pagination_query(request),
+    ))
+
+
+@institutional_permission_required("usuarios.consultar_inscripciones")
+@never_cache
+@require_http_methods(("GET",))
+def buscar_estudiantes(request):
+    query = request.GET.get("q", "").strip()[:150]
+    estudiantes = _search(Estudiante.objects.order_by("apellidos", "nombres", "pk"), query) if query else Estudiante.objects.none()
+    page_obj = Paginator(estudiantes, 25).get_page(request.GET.get("page"))
+    return render(request, "inscripciones/buscar_estudiantes.html", _context(request, page_obj=page_obj, q=query, pagination_query=_pagination_query(request)))
+
+
+def _registro_redirect(request, registro, creada):
+    messages.success(request, "Preinscripción registrada correctamente." if creada else "Esta solicitud ya fue registrada; no se creó un duplicado.")
+    if has_institutional_permission(request.user, "usuarios.consultar_inscripciones"):
+        return redirect("inscripciones:ficha", pk=registro.pk)
+    # Un permiso de escritura no concede acceso a una ficha o listado privados.
+    return redirect("inscripciones:nueva")
+
+
+def _registro_pago_redirect(request, registro, pago, creada):
+    messages.success(request, "Inscripción y pago registrados correctamente." if creada else "Esta operación ya fue registrada; no se creó un duplicado.")
+    if puede_consultar_pagos(request.user):
+        return redirect("pagos:comprobante", identificador=pago.identificador)
+    if has_institutional_permission(request.user, "usuarios.consultar_inscripciones"):
+        return redirect("inscripciones:ficha", pk=registro.pk)
+    return redirect("inscripciones:nueva")
+
+
+@institutional_permission_required("usuarios.registrar_preinscripciones")
+@never_cache
+@require_http_methods(("GET", "POST"))
+def nueva(request):
+    estudiante = None
+    identificador = request.POST.get("estudiante_existente") if request.method == "POST" else request.GET.get("estudiante")
+    if identificador:
+        if not has_institutional_permission(request.user, "usuarios.consultar_inscripciones"):
+            raise PermissionDenied
+        try:
+            identificador = uuid.UUID(str(identificador))
+        except (ValueError, AttributeError, TypeError):
+            return HttpResponse("El número de expediente no es válido.", status=400)
+        estudiante = get_object_or_404(Estudiante, numero_expediente=identificador)
+    if request.method == "POST":
+        error_reenvio = None
+        token = request.POST.get("token_registro")
+        token_valido = _token_valido(request, token)
+        accion = request.POST.get("accion_registro") or "PREINSCRIPCION"
+        if accion == "PAGO" and not puede_registrar_cobro(request.user):
+            raise PermissionDenied
+        if token_valido:
+            anterior = Inscripcion.objects.filter(token_registro=token, registrado_por=request.user).first()
+            if anterior and accion == "PREINSCRIPCION":
+                if PagoInscripcion.objects.filter(inscripcion=anterior, token_operacion=token).exists():
+                    error_reenvio = "Esta operación ya incluyó un pago. Consulta el comprobante registrado."
+                else:
+                    return _registro_redirect(request, anterior, False)
+            if anterior and accion == "PAGO":
+                if not puede_registrar_cobro(request.user):
+                    raise PermissionDenied
+                pago_form = PagoInicialForm(request.POST, costo=anterior.costo_inscripcion)
+                permitidos = {*PreinscripcionForm.base_fields, *PagoInicialForm.base_fields, "csrfmiddlewaretoken"}
+                if pago_form.is_valid() and all(name in permitidos for name in request.POST) and all(len(request.POST.getlist(name)) == 1 for name in request.POST):
+                    try:
+                        registro, pago, creada = registrar_inscripcion_con_pago(
+                            actor=request.user, datos={}, token_registro=token,
+                            monto=pago_form.cleaned_data["monto_pago"] if pago_form.cleaned_data["modalidad_pago"] == "PARCIAL" else None,
+                            confirmado=pago_form.cleaned_data["confirmar_cobro"], observaciones=pago_form.cleaned_data["observaciones_pago"],
+                        )
+                    except ValidationError as error:
+                        # El formulario completo conserva los datos y presenta el error del servicio.
+                        error_reenvio = error.messages
+                    else:
+                        return _registro_pago_redirect(request, registro, pago, creada)
+        form = PreinscripcionForm(request.POST, request.FILES, actor=request.user, estudiante_existente=estudiante)
+        form.is_valid()
+        if error_reenvio:
+            form.add_error(None, error_reenvio)
+        if not token_valido:
+            form.add_error(None, "La solicitud expiró o no es válida. Abre un formulario nuevo antes de registrar.")
+        if getattr(request, "csa_upload_error", None):
+            form.add_error(None, request.csa_upload_error)
+        if form.is_valid():
+            try:
+                if form.cleaned_data["accion_registro"] == "PAGO":
+                    registro, pago, creada = registrar_inscripcion_con_pago(
+                        actor=request.user, datos=form.cleaned_data, token_registro=form.cleaned_data["token_registro"],
+                        monto=form.cleaned_data["monto_pago"] if form.cleaned_data["modalidad_pago"] == "PARCIAL" else None,
+                        confirmado=form.cleaned_data["confirmar_cobro"], observaciones=form.cleaned_data["observaciones_pago"],
+                    )
+                else:
+                    registro, creada = registrar_preinscripcion(actor=request.user, datos=form.cleaned_data, token_registro=form.cleaned_data["token_registro"])
+            except ValidationError as error:
+                if hasattr(error, "message_dict"):
+                    for campo, errores in error.message_dict.items():
+                        form.add_error(campo if campo in form.fields else None, errores)
+                else:
+                    form.add_error(None, error)
+            else:
+                if form.cleaned_data["accion_registro"] == "PAGO":
+                    return _registro_pago_redirect(request, registro, pago, creada)
+                return _registro_redirect(request, registro, creada)
+    else:
+        form = PreinscripcionForm(actor=request.user, estudiante_existente=estudiante, initial={"token_registro": _emitir_token(request)})
+    if form.is_bound:
+        form.marcar_errores()
+    nacimiento = form.cleaned_data.get("fecha_nacimiento") if form.is_bound else None
+    oferta_seleccionada = form.cleaned_data.get("oferta") if form.is_bound else None
+    saldo_pago_resultante = None
+    if oferta_seleccionada:
+        costo = oferta_seleccionada.tarifa_vigente.inscripcion
+        saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
+    return render(request, "inscripciones/nueva.html", _context(
+        request, form=form, estudiante_existente=estudiante, relacion_principal=_principal(estudiante),
+        posibles_duplicados=form.posibles_duplicados, ofertas_data=_ofertas_json(), local_today=timezone.localdate().isoformat(),
+        edad_calculada=estudiante.edad if estudiante else edad_en_fecha(nacimiento),
+        oferta_seleccionada=oferta_seleccionada, saldo_pago_resultante=saldo_pago_resultante,
+    ))
+
+
+@institutional_permission_required("usuarios.consultar_inscripciones")
+@never_cache
+@require_http_methods(("GET",))
+def ficha(request, pk):
+    registro = get_object_or_404(Inscripcion.objects.select_related("estudiante", "ciclo_escolar", "oferta__jornada", "oferta__nivel", "oferta__carrera", "oferta__grado", "registrado_por", "tarifa"), pk=pk)
+    puede_ver_pagos = puede_consultar_pagos(request.user)
+    resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
+    return render(request, "inscripciones/ficha.html", _context(
+        request, inscripcion=registro, estudiante=registro.estudiante,
+        relacion_principal=_principal(registro.estudiante),
+        puede_solicitar_correccion=puede_solicitar(request.user),
+        puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
+        puede_consultar_pagos=puede_ver_pagos, resumen_pagos=resumen,
+        pagos_recientes=PagoInscripcion.objects.filter(inscripcion=registro).order_by("-fecha_confirmacion", "-pk")[:10] if puede_ver_pagos else (),
+    ))

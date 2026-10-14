@@ -1,0 +1,10 @@
+{% extends "correcciones/base.html" %}
+{% block title %}Solicitudes de corrección{% endblock %}
+{% block correction_content %}
+<header class="enrollment-heading"><div><h2>Solicitudes de corrección</h2></div><a class="enrollment-button enrollment-button-secondary" href="{% url 'correcciones:notificaciones' %}">Notificaciones</a></header>
+<form method="get" class="enrollment-panel correction-filter"><div class="enrollment-field"><label class="form-label" for="correction-state">Estado</label><select id="correction-state" name="estado" class="form-select"><option value="PENDIENTE"{% if estado == 'PENDIENTE' %} selected{% endif %}>Pendientes</option><option value="APROBADA"{% if estado == 'APROBADA' %} selected{% endif %}>Aprobadas</option><option value="RECHAZADA"{% if estado == 'RECHAZADA' %} selected{% endif %}>Rechazadas</option><option value="OBSOLETA"{% if estado == 'OBSOLETA' %} selected{% endif %}>Obsoletas</option><option value=""{% if not estado %} selected{% endif %}>Todos</option></select></div><button class="enrollment-button enrollment-button-secondary" type="submit">Filtrar</button></form>
+<section class="enrollment-panel" aria-labelledby="correction-results"><div class="section-heading"><h3 class="section-title" id="correction-results">Solicitudes</h3><span class="field-help">{{ page_obj.paginator.count }} registro{{ page_obj.paginator.count|pluralize }}</span></div>
+{% include "correcciones/includes/tabla.html" %}
+{% include "inscripciones/includes/paginacion.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,229 @@
+"""Formularios explícitos: ningún campo administrativo procede del navegador."""
+
+from datetime import date
+from copy import deepcopy
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+from apps.academico.models import Carrera, CicloEscolar, Grado, Jornada, NivelEducativo, OfertaAcademica
+from apps.core.permissions import has_institutional_permission
+from apps.estudiantes.fotografias import MAX_FOTO_BYTES, preparar_fotografia
+from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado
+from apps.pagos.forms import PagoInicialForm
+from apps.pagos.policy import puede_registrar_cobro
+
+from .constants import GUARDIAN_FIELDS, STUDENT_FIELDS
+from .models import COLEGIO, Inscripcion, requiere_procedencia
+
+
+PHONE_ERROR = "Ingresa un teléfono guatemalteco de ocho dígitos."
+
+
+def ofertas_disponibles():
+    return OfertaAcademica.objects.disponibles().filter(ciclo_escolar__anio=2027, tarifas__activo=True).distinct()
+
+
+def _model_errors(form, error, mapping=None):
+    mapping = mapping or {}
+    if hasattr(error, "message_dict"):
+        for name, messages in error.message_dict.items():
+            target = mapping.get(name, name)
+            form.add_error(target if target in form.fields else None, messages)
+    else:
+        form.add_error(None, error)
+
+
+class PreinscripcionForm(forms.Form):
+    nombres = forms.CharField(label="Nombres", max_length=120)
+    apellidos = forms.CharField(label="Apellidos", max_length=120)
+    fecha_nacimiento = forms.DateField(label="Fecha de nacimiento", input_formats=("%Y-%m-%d",), widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
+    sexo = forms.ChoiceField(label="Sexo", choices=(("", "Selecciona"), ("HOMBRE", "Hombre"), ("MUJER", "Mujer")))
+    codigo_personal = forms.CharField(label="Código personal", max_length=64, required=False)
+    fotografia = forms.FileField(label="Fotografía", required=False, help_text="JPEG o PNG, hasta 5 MiB.", widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png", "data-max-bytes": MAX_FOTO_BYTES}))
+    posee_telefono_propio = forms.BooleanField(label="Tiene teléfono propio", required=False)
+    telefono_propio = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono propio", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
+    direccion = forms.CharField(label="Dirección de residencia", max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
+    oferta = forms.ModelChoiceField(label="Oferta académica", queryset=OfertaAcademica.objects.none(), empty_label="Selecciona una oferta")
+    jornada = forms.ModelChoiceField(label="Jornada", queryset=Jornada.objects.none(), required=False)
+    nivel = forms.ModelChoiceField(label="Nivel", queryset=NivelEducativo.objects.none(), required=False)
+    carrera = forms.ModelChoiceField(label="Carrera", queryset=Carrera.objects.none(), required=False)
+    grado = forms.ModelChoiceField(label="Grado", queryset=Grado.objects.none(), required=False)
+    estudia_en_colegio = forms.BooleanField(label="Estudió el año anterior en este colegio", required=False)
+    establecimiento_origen = forms.CharField(label="Establecimiento de origen", max_length=255, required=False)
+    tipo_establecimiento = forms.ChoiceField(label="Tipo de establecimiento", choices=(("", "Selecciona"), *Inscripcion.TipoEstablecimiento.choices), required=False)
+    encargado_nombres = forms.CharField(label="Nombres del encargado", max_length=120)
+    encargado_apellidos = forms.CharField(label="Apellidos del encargado", max_length=120)
+    encargado_telefono = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono del encargado", error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
+    encargado_telefono_alternativo = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono alternativo", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8}))
+    parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), ("PADRE", "Padre"), ("MADRE", "Madre"), ("OTRO", "Otro encargado")))
+    especificacion_parentesco = forms.CharField(label="Especifica la relación", max_length=100, required=False)
+    observaciones = forms.CharField(label="Observaciones internas", max_length=3000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    estudiante_existente = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    token_registro = forms.UUIDField(widget=forms.HiddenInput)
+    confirmar_nuevo = forms.BooleanField(label="Confirmo que corresponde a otro estudiante y deseo crear un nuevo expediente", required=False)
+    accion_registro = forms.ChoiceField(
+        choices=(("PREINSCRIPCION", "Guardar preinscripción"), ("PAGO", "Inscribir y registrar pago")),
+        required=False, widget=forms.HiddenInput,
+    )
+
+    def __init__(self, *args, actor, estudiante_existente=None, **kwargs):
+        self.actor = actor
+        self.estudiante = estudiante_existente
+        self.posibles_duplicados = []
+        super().__init__(*args, **kwargs)
+        self.puede_cobrar = puede_registrar_cobro(actor)
+        self.fields.update({name: deepcopy(field) for name, field in PagoInicialForm.base_fields.items()})
+        ofertas = ofertas_disponibles()
+        self.fields["oferta"].queryset = ofertas.prefetch_related("tarifas")
+        self.fields["oferta"].label_from_instance = self._etiqueta_oferta
+        for campo, model in (("jornada", Jornada), ("nivel", NivelEducativo), ("carrera", Carrera), ("grado", Grado)):
+            self.fields[campo].queryset = model.objects.filter(pk__in=ofertas.values_list(f"{campo}_id", flat=True)).distinct()
+        if self.estudiante:
+            for name in (*STUDENT_FIELDS, *GUARDIAN_FIELDS):
+                self.fields[name].required = False
+                self.fields[name].disabled = True
+            self.initial["estudiante_existente"] = self.estudiante.numero_expediente
+        for name, field in self.fields.items():
+            if isinstance(field.widget, forms.HiddenInput):
+                continue
+            field.widget.attrs.setdefault("class", "form-check-input" if isinstance(field.widget, forms.CheckboxInput) else "form-select" if isinstance(field.widget, forms.Select) else "form-control")
+            if name == "fecha_nacimiento":
+                field.widget.attrs["max"] = timezone.localdate().isoformat()
+            if field.help_text:
+                field.widget.attrs["aria-describedby"] = f"{name}-help"
+        if self.is_bound:
+            self.marcar_errores()
+
+    def marcar_errores(self):
+        for name in self.errors:
+            if name in self.fields:
+                field = self.fields[name]
+                describedby = f"{name}-help {name}-errors" if field.help_text else f"{name}-errors"
+                field.widget.attrs.update({"aria-invalid": "true", "aria-describedby": describedby})
+
+    def clean_fotografia(self):
+        upload = self.cleaned_data.get("fotografia")
+        if upload and not self.estudiante:
+            return preparar_fotografia(upload)
+        return None
+
+    @staticmethod
+    def _etiqueta_oferta(oferta):
+        tarifa = next((item for item in oferta.tarifas.all() if item.activo), None)
+        return f"{oferta} · Inscripción Q{tarifa.inscripcion:.2f} · Mensualidad Q{tarifa.mensualidad:.2f}" if tarifa else str(oferta)
+
+    def clean(self):
+        datos = super().clean()
+        accion = datos.get("accion_registro") or "PREINSCRIPCION"
+        datos["accion_registro"] = accion
+        if hasattr(self.data, "getlist") and any(len(self.data.getlist(name)) > 1 for name in self.fields):
+            self.add_error(None, "El formulario contiene campos repetidos. Abre un formulario nuevo.")
+        if accion == "PAGO" and any(name not in {*self.fields, "csrfmiddlewaretoken"} for name in self.data):
+            self.add_error(None, "El formulario contiene campos no permitidos.")
+        if accion == "PAGO" and not self.puede_cobrar:
+            self.add_error(None, "No tienes autorización para recibir cobros de inscripción.")
+        elif not self.puede_cobrar and any(self.data.get(name) for name in PagoInicialForm.base_fields):
+            self.add_error(None, "No tienes autorización para introducir datos de cobro.")
+        administrativos = ("estado", "ciclo_escolar", "registrado_por", "fecha_registro", "fecha_formalizacion", "formalizado_por", "tarifa", "costo_inscripcion", "costo_mensualidad", "moneda", "saldo", "recibido_por", "fecha_confirmacion", "referencia", "token_operacion")
+        if any(name in self.data for name in administrativos):
+            self.add_error(None, "Los datos administrativos y las tarifas se determinan en el servidor.")
+        oferta = datos.get("oferta")
+        if accion == "PAGO" and self.puede_cobrar:
+            pago = PagoInicialForm(self.data, costo=oferta.tarifa_vigente.inscripcion if oferta else None)
+            if not pago.is_valid():
+                for campo, errores in pago.errors.items():
+                    self.add_error(campo, errores)
+            else:
+                datos.update(pago.cleaned_data)
+        for campo in ("jornada", "nivel", "carrera", "grado"):
+            seleccionado = datos.get(campo)
+            if oferta and seleccionado and seleccionado.pk != getattr(oferta, f"{campo}_id"):
+                self.add_error(campo, "La selección no coincide con la oferta académica.")
+        if oferta:
+            # La jornada definitiva procede de la oferta validada, incluso sin JS.
+            datos["jornada"] = oferta.jornada
+            if datos.get("estudia_en_colegio"):
+                datos["establecimiento_origen"] = COLEGIO
+                datos["tipo_establecimiento"] = Inscripcion.TipoEstablecimiento.PRIVADO
+            elif requiere_procedencia(oferta):
+                if not datos.get("establecimiento_origen"):
+                    self.add_error("establecimiento_origen", "Indica el establecimiento de origen.")
+                if not datos.get("tipo_establecimiento"):
+                    self.add_error("tipo_establecimiento", "Selecciona Público o Privado.")
+            elif bool(datos.get("establecimiento_origen")) != bool(datos.get("tipo_establecimiento")):
+                self.add_error("establecimiento_origen", "Completa el establecimiento y su tipo, o deja ambos vacíos para Prekinder.")
+        if self.estudiante:
+            if datos.get("estudiante_existente") != self.estudiante.numero_expediente:
+                self.add_error(None, "El expediente seleccionado no coincide con la solicitud.")
+            if not has_institutional_permission(self.actor, "usuarios.consultar_inscripciones"):
+                self.add_error(None, "No tienes autorización para reutilizar expedientes existentes.")
+            if oferta and Inscripcion.objects.filter(estudiante=self.estudiante, ciclo_escolar=oferta.ciclo_escolar).exclude(estado=Inscripcion.Estado.ANULADO).exists():
+                self.add_error("oferta", "El estudiante ya tiene una inscripción vigente en este ciclo escolar.")
+            if not self.estudiante.encargados.filter(principal=True).exists():
+                self.add_error(None, "El expediente existente no tiene encargado principal; requiere revisión autorizada.")
+            return datos
+        if datos.get("estudiante_existente"):
+            self.add_error(None, "Busca y selecciona el expediente existente antes de reutilizarlo.")
+        fecha = datos.get("fecha_nacimiento")
+        if fecha and fecha > timezone.localdate():
+            self.add_error("fecha_nacimiento", "La fecha de nacimiento no puede ser futura.")
+        for name in ("nombres", "apellidos", "encargado_nombres", "encargado_apellidos"):
+            if name in datos:
+                datos[name] = " ".join(datos[name].split())
+                if not datos[name]:
+                    self.add_error(name, "Este campo es obligatorio.")
+        if datos.get("posee_telefono_propio") and not datos.get("telefono_propio"):
+            self.add_error("telefono_propio", "Ingresa el teléfono propio o desmarca la opción.")
+        if not datos.get("posee_telefono_propio"):
+            datos["telefono_propio"] = ""
+        if datos.get("parentesco") == "OTRO" and not datos.get("especificacion_parentesco"):
+            self.add_error("especificacion_parentesco", "Especifica la relación del otro encargado.")
+        if datos.get("parentesco") != "OTRO":
+            datos["especificacion_parentesco"] = ""
+        if all(datos.get(name) for name in ("nombres", "apellidos", "fecha_nacimiento")):
+            posibles = Estudiante.objects.filter(nombres__iexact=datos["nombres"], apellidos__iexact=datos["apellidos"], fecha_nacimiento=datos["fecha_nacimiento"])
+            if posibles.exists() and not datos.get("confirmar_nuevo"):
+                self.add_error("confirmar_nuevo", "Hay un posible expediente coincidente. Revisa antes de crear uno nuevo.")
+                if has_institutional_permission(self.actor, "usuarios.consultar_inscripciones"):
+                    self.posibles_duplicados = list(posibles.order_by("pk")[:10])
+        requeridos = ("nombres", "apellidos", "fecha_nacimiento", "sexo", "direccion")
+        if all(name in datos for name in requeridos):
+            estudiante = Estudiante(**{name: datos[name] for name in STUDENT_FIELDS if name in datos and name != "fotografia"})
+            try:
+                estudiante.full_clean()
+            except ValidationError as error:
+                _model_errors(self, error)
+        if all(name in datos for name in ("encargado_nombres", "encargado_apellidos", "encargado_telefono")):
+            encargado = Encargado(nombres=datos["encargado_nombres"], apellidos=datos["encargado_apellidos"], telefono=datos["encargado_telefono"], telefono_alternativo=datos.get("encargado_telefono_alternativo", ""))
+            try:
+                encargado.full_clean()
+            except ValidationError as error:
+                _model_errors(self, error, {"nombres": "encargado_nombres", "apellidos": "encargado_apellidos", "telefono": "encargado_telefono", "telefono_alternativo": "encargado_telefono_alternativo"})
+        return datos
+
+
+class FiltrosInscripcionForm(forms.Form):
+    q = forms.CharField(label="Buscar", max_length=150, required=False, widget=forms.TextInput(attrs={"placeholder": "Nombre, código o expediente"}))
+    ciclo_escolar = forms.ModelChoiceField(label="Ciclo escolar", queryset=CicloEscolar.objects.none(), required=False, empty_label="Todos los ciclos")
+    jornada = forms.ModelChoiceField(label="Jornada", queryset=Jornada.objects.none(), required=False, empty_label="Todas las jornadas")
+    nivel = forms.ModelChoiceField(label="Nivel", queryset=NivelEducativo.objects.none(), required=False, empty_label="Todos los niveles")
+    carrera = forms.ModelChoiceField(label="Carrera", queryset=Carrera.objects.none(), required=False, empty_label="Todas las carreras")
+    grado = forms.ModelChoiceField(label="Grado", queryset=Grado.objects.none(), required=False, empty_label="Todos los grados")
+    estado = forms.ChoiceField(label="Estado", choices=(("", "Todos los estados"), *Inscripcion.Estado.choices), required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo, model in (("ciclo_escolar", CicloEscolar), ("jornada", Jornada), ("nivel", NivelEducativo), ("carrera", Carrera), ("grado", Grado)):
+            self.fields[campo].queryset = model.objects.all()
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
+
+
+def edad_en_fecha(nacimiento, hoy=None):
+    """Valor informativo compartible, sin almacenar la edad en el expediente."""
+    hoy = hoy or timezone.localdate()
+    if not isinstance(nacimiento, date):
+        return None
+    return hoy.year - nacimiento.year - ((hoy.month, hoy.day) < (nacimiento.month, nacimiento.day))

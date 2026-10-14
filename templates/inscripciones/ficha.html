@@ -1,0 +1,38 @@
+{% extends "inscripciones/base.html" %}
+{% load static %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}">{% endblock %}
+{% block title %}Ficha de {{ estudiante.nombre_completo }}{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Expediente estudiantil</h2></div><div class="enrollment-actions"><span class="enrollment-status{% if inscripcion.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ inscripcion.get_estado_display }}</span>{% if puede_solicitar_correccion %}<a class="enrollment-button enrollment-button-primary" href="{% url 'correcciones:solicitar' inscripcion.pk %}">Solicitar corrección</a>{% endif %}</div></header>
+<article class="student-record">
+  <header class="record-identity enrollment-panel">
+    {% if estudiante.fotografia %}<img class="record-photo" src="{% url 'estudiantes:foto' estudiante.numero_expediente %}" alt="Fotografía de {{ estudiante.nombre_completo }}" width="112" height="136">{% endif %}
+    <div class="record-identity-text"><span class="record-eyebrow">Colegio Santiago Apóstol</span><h3>{{ estudiante.nombre_completo }}</h3><span class="enrollment-reference">{{ estudiante.codigo_expediente }}</span><span class="record-cycle">Ciclo escolar {{ inscripcion.ciclo_escolar.anio }}</span></div>
+  </header>
+  <nav class="record-sections" aria-label="Secciones del expediente"><a href="#datos-personales" aria-current="page">Ficha</a>{% if puede_consultar_pagos %}<a href="#pagos-inscripcion">Pagos de inscripción</a>{% else %}<span aria-disabled="true">Pagos</span>{% endif %}<span aria-disabled="true">Documentación</span>{% if puede_consultar_correcciones %}<a href="{% url 'correcciones:historial' inscripcion.pk %}">Historial de correcciones</a>{% endif %}</nav>
+  <div class="record-layout">
+    <section class="enrollment-panel" id="datos-personales" aria-labelledby="personal-title"><h3 id="personal-title" class="section-title">Datos personales</h3>
+      <dl class="record-data-grid"><div><dt>Fecha de nacimiento</dt><dd>{{ estudiante.fecha_nacimiento|date:"d/m/Y" }}</dd></div><div><dt>Edad</dt><dd>{{ estudiante.edad }} años</dd></div><div><dt>Sexo</dt><dd>{{ estudiante.get_sexo_display }}</dd></div><div><dt>Código personal</dt><dd>{{ estudiante.codigo_personal|default:"Sin registrar" }}</dd></div><div class="record-data-wide"><dt>Dirección de residencia</dt><dd>{{ estudiante.direccion }}</dd></div>{% if estudiante.posee_telefono_propio %}<div><dt>Teléfono propio</dt><dd>{{ estudiante.telefono_propio|default:"Sin registrar" }}</dd></div>{% endif %}</dl>
+    </section>
+    <section class="enrollment-panel" aria-labelledby="guardian-title"><h3 id="guardian-title" class="section-title">Encargado principal</h3>
+      <dl class="record-data-grid"><div class="record-data-wide"><dt>Nombre</dt><dd>{{ relacion_principal.encargado.nombre_completo }}</dd></div><div class="record-data-wide"><dt>Parentesco</dt><dd>{{ relacion_principal.get_parentesco_display }}{% if relacion_principal.especificacion_parentesco %} · {{ relacion_principal.especificacion_parentesco }}{% endif %}</dd></div><div><dt>Teléfono</dt><dd>{{ relacion_principal.encargado.telefono }}</dd></div>{% if relacion_principal.encargado.telefono_alternativo %}<div><dt>Teléfono alternativo</dt><dd>{{ relacion_principal.encargado.telefono_alternativo }}</dd></div>{% endif %}</dl>
+    </section>
+    <section class="enrollment-panel" aria-labelledby="academic-title"><h3 id="academic-title" class="section-title">Datos académicos</h3>
+      <dl class="record-data-grid"><div><dt>Ciclo escolar</dt><dd>{{ inscripcion.ciclo_escolar.anio }}</dd></div><div><dt>Jornada</dt><dd>{{ inscripcion.oferta.jornada.nombre }}</dd></div><div><dt>Nivel</dt><dd>{{ inscripcion.oferta.nivel.nombre }}</dd></div><div><dt>Grado</dt><dd>{{ inscripcion.oferta.grado.nombre }}</dd></div>{% if inscripcion.oferta.carrera %}<div class="record-data-wide"><dt>Carrera</dt><dd>{{ inscripcion.oferta.carrera.nombre }}</dd></div>{% endif %}<div class="record-data-wide"><dt>Fecha de registro</dt><dd>{{ inscripcion.fecha_registro|date:"d/m/Y H:i" }}</dd></div><div><dt>Estado</dt><dd>{{ inscripcion.get_estado_display }}</dd></div></dl>
+    </section>
+    <section class="enrollment-panel" aria-labelledby="origin-title"><h3 id="origin-title" class="section-title">Procedencia académica</h3>
+      <dl class="record-data-grid"><div class="record-data-wide"><dt>Estudió el año anterior en este colegio</dt><dd>{{ inscripcion.estudia_en_colegio|yesno:"Sí,No" }}</dd></div><div class="record-data-wide"><dt>Establecimiento de origen</dt><dd>{{ inscripcion.establecimiento_origen|default:"No requerido" }}</dd></div><div><dt>Tipo de establecimiento</dt><dd>{{ inscripcion.get_tipo_establecimiento_display|default:"No requerido" }}</dd></div></dl>
+    </section>
+  </div>
+  <section class="enrollment-panel" aria-labelledby="fee-title"><h3 id="fee-title" class="section-title">Tarifa aplicable al registro</h3><div class="enrollment-fees"><div><span class="form-label">Costo de inscripción</span><span class="fee-value">Q{{ inscripcion.costo_inscripcion|floatformat:"2u" }}</span></div><div><span class="form-label">Valor de mensualidad</span><span class="fee-value">Q{{ inscripcion.costo_mensualidad|floatformat:"2u" }}</span></div><div><span class="form-label">Moneda</span><span class="fee-value">{{ inscripcion.moneda }}</span></div></div></section>
+  {% if puede_consultar_pagos %}
+  <section class="enrollment-panel enrollment-records" id="pagos-inscripcion" aria-labelledby="payments-title">
+    <div class="section-heading"><h3 id="payments-title" class="section-title">Pagos de inscripción</h3><div class="enrollment-actions">{% if puede_cobrar and resumen_pagos.saldo > 0 and inscripcion.estado != 'ANULADO' %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:registrar_abono' inscripcion.pk %}">Registrar abono</a>{% endif %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:historial' inscripcion.pk %}">Ver historial</a></div></div>
+    {% include "pagos/includes/resumen.html" with resumen=resumen_pagos %}
+    <p class="field-help">{% if resumen_pagos.estado_financiero == 'INSCRITO_PAGADO' %}Inscrito pagado{% elif resumen_pagos.estado_financiero == 'INSCRITO_CON_SALDO' %}Inscrito con saldo{% else %}Preinscrito{% endif %}{% if inscripcion.fecha_formalizacion %} · Formalizado el {{ inscripcion.fecha_formalizacion|date:"d/m/Y H:i" }}{% endif %}</p>
+    {% include "pagos/includes/tabla.html" with pagos=pagos_recientes %}
+  </section>
+  {% endif %}
+  <section class="enrollment-panel" aria-labelledby="notes-title"><h3 id="notes-title" class="section-title">Observaciones internas</h3><div class="record-notes">{{ inscripcion.observaciones|default:"Sin observaciones."|linebreaksbr }}</div></section>
+</article>
+{% endblock %}

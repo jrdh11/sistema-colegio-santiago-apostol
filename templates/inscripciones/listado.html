@@ -1,0 +1,52 @@
+{% extends "inscripciones/base.html" %}
+{% block title %}Inscripciones{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading">
+  <div><h2>Inscripciones</h2><span class="enrollment-cycle">Ciclo escolar {{ school_year }}</span></div>
+  <div class="enrollment-actions">
+    <a class="enrollment-button enrollment-button-secondary" href="#registros">Ver inscritos</a>
+    {% if puede_registrar %}<a class="enrollment-button enrollment-button-primary" href="{% url 'inscripciones:nueva' %}">{% include "includes/icon.html" with name="enrollment" %}Inscribir estudiante</a>{% endif %}
+  </div>
+</header>
+<div class="enrollment-summary" aria-label="Resumen de inscripciones">
+  <span><strong>{{ total_registros }}</strong> registros</span>
+  <span><strong>{{ conteos.preinscritos }}</strong> preinscritos</span>
+  <span><strong>{{ conteos.inscritos }}</strong> inscritos</span>
+</div>
+<section class="enrollment-panel" aria-labelledby="filters-title">
+  <h3 id="filters-title" class="section-title">Buscar y filtrar</h3>
+  <form method="get" class="enrollment-filter-form" action="{% url 'inscripciones:listado' %}">
+    <div class="enrollment-filter-search">{% include "inscripciones/includes/campo.html" with field=filtros.q %}</div>
+    <div class="enrollment-filter-grid">
+      {% include "inscripciones/includes/campo.html" with field=filtros.ciclo_escolar %}
+      {% include "inscripciones/includes/campo.html" with field=filtros.jornada %}
+      {% include "inscripciones/includes/campo.html" with field=filtros.nivel %}
+      {% include "inscripciones/includes/campo.html" with field=filtros.carrera %}
+      {% include "inscripciones/includes/campo.html" with field=filtros.grado %}
+      {% include "inscripciones/includes/campo.html" with field=filtros.estado %}
+    </div>
+    <div class="enrollment-filter-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Aplicar filtros</button><a class="enrollment-button enrollment-button-quiet" href="{% url 'inscripciones:listado' %}">Limpiar</a></div>
+  </form>
+</section>
+<section class="enrollment-panel enrollment-records" id="registros" aria-labelledby="records-title">
+  <div class="section-heading"><h3 id="records-title" class="section-title">Estudiantes registrados</h3><span class="field-help">{{ page_obj.paginator.count }} resultado{{ page_obj.paginator.count|pluralize }}</span></div>
+  {% if page_obj %}
+  <table class="enrollment-table">
+    <caption class="visually-hidden">Listado de preinscripciones e inscripciones</caption>
+    <thead><tr><th scope="col">Expediente</th><th scope="col">Estudiante</th><th scope="col">Nivel</th><th scope="col">Grado / carrera</th><th scope="col">Registro</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
+    <tbody>{% for registro in page_obj %}
+      <tr>
+        <td data-label="Expediente"><span class="enrollment-reference">{{ registro.estudiante.codigo_expediente }}</span></td>
+        <td data-label="Estudiante"><strong>{{ registro.estudiante.nombre_completo }}</strong></td>
+        <td data-label="Nivel">{{ registro.oferta.nivel.nombre }}</td>
+        <td data-label="Grado / carrera">{{ registro.oferta.grado.nombre }}{% if registro.oferta.carrera %}<span class="table-secondary-text">{{ registro.oferta.carrera.nombre }}</span>{% endif %}</td>
+        <td data-label="Registro">{{ registro.fecha_registro|date:"d/m/Y" }}</td>
+        <td data-label="Estado"><span class="enrollment-status{% if registro.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ registro.get_estado_display }}</span></td>
+        <td class="table-action" data-label="Acción"><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' registro.pk %}">Ver ficha<span class="visually-hidden"> de {{ registro.estudiante.nombre_completo }}</span></a></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+  {% include "inscripciones/includes/paginacion.html" %}
+  {% else %}<p class="enrollment-empty">No hay registros que coincidan con la búsqueda.</p>{% endif %}
+</section>
+{% endblock %}

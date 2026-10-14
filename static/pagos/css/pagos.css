@@ -1,0 +1,30 @@
+/* Cobros y comprobantes: componentes acotados, sin alterar el login. */
+.payment-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+.payment-summary > div, .payment-reference { min-width: 0; overflow-wrap: anywhere; }
+.payment-reference { display: block; font-size: .8125rem; }
+.payment-form { max-width: 52rem; }
+.payment-confirmation { margin: 1.25rem 0; }
+.payment-initial-controls { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--csa-border); }
+.payment-initial-controls h3 { margin: 0 0 1rem; }
+.payment-table th, .payment-table td { width: auto; }
+.internal-receipt { max-width: 52rem; margin: 1rem auto; }
+.receipt-actions { justify-content: space-between; }
+.receipt-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; border-bottom: 3px solid var(--csa-yellow); padding-bottom: 1.25rem; margin-bottom: 1.5rem; }
+.receipt-heading h2 { margin: .375rem 0 0; color: var(--csa-midnight); font-size: 1.5rem; overflow-wrap: anywhere; }
+.receipt-heading > div { min-width: 0; }
+.receipt-heading .payment-reference { max-width: 22rem; }
+.receipt-amounts { display: grid; gap: .875rem; margin: 1.5rem 0; padding: 1.25rem 0; border-block: 1px solid var(--csa-border); }
+.receipt-amounts > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+.receipt-amounts dt { font-size: .875rem; font-weight: 400; }
+.receipt-amounts dd { margin: 0; font-weight: 600; }
+.receipt-amount-main dd { font-size: 1.25rem; }
+.receipt-disclaimer { margin: 1.5rem 0 0; color: var(--csa-muted); font-size: .8125rem; }
+@media (max-width: 575.98px) { .payment-summary { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
+@media print {
+  @page { size: A4; margin: 18mm; }
+  .app-sidebar, .institution-topbar, .skip-link, .receipt-actions, .institution-messages { display: none !important; }
+  html, body, .dashboard-body, .app-shell, .app-workspace, .dashboard-main, .enrollment-module { display: block !important; width: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  .internal-receipt { width: 100%; max-width: none; border: 0; box-shadow: none; margin: 0; padding: 0; break-inside: avoid; color: #101E3B; }
+  .receipt-heading { border-bottom-color: #101E3B; }
+  a[href]::after { content: none !important; }
+}

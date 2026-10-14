@@ -122,5 +122,5 @@ class AdministracionAcademicaTests(TestCase):
         self.assertFalse(has_institutional_permission(self.technical, "usuarios.autorizar_anulacion_pago"))
         self.assertTrue(has_institutional_permission(self.direction, "usuarios.aprobar_mensualidad_parcial"))
         for module in DASHBOARD_MODULES:
-            self.assertFalse(module.enabled)
-            self.assertFalse(can_access_module(self.technical, module))
+            self.assertEqual(module.enabled, module.key == "inscripciones")
+            self.assertEqual(can_access_module(self.technical, module), module.key == "inscripciones")

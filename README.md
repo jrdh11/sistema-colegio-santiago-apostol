@@ -3,7 +3,10 @@
 Proyecto CSA: plataforma Django destinada a evolucionar hacia la gestión integral
 del colegio. Actualmente incluye el modelo personalizado `usuarios.Usuario`,
 autenticación institucional, dashboard responsivo, grupos, permisos, Django Admin
-y el catálogo académico y tarifario 2027. Inscripciones y pagos quedan pendientes.
+y el catálogo académico y tarifario 2027. El primer módulo funcional permite
+preinscripciones, consulta de expedientes, correcciones autorizadas y cobros de
+inscripción en efectivo con formalización, auditoría y comprobantes internos.
+Mensualidades, anulaciones y reportes de caja quedan pendientes.
 
 ## Tecnologías
 
@@ -12,6 +15,7 @@ y el catálogo académico y tarifario 2027. Inscripciones y pagos quedan pendien
 - SQLite para desarrollo local.
 - `python-dotenv` para configuración mediante variables de entorno.
 - Bootstrap 5.3.8, servido desde archivos locales, y CSS/JavaScript propios.
+- Pillow 12.3.0 para validar y reconstruir fotografías privadas.
 - Windows 11, PowerShell y Git.
 
 Las versiones instaladas están fijadas en `requirements.txt`, incluyendo las
@@ -23,7 +27,11 @@ dependencias de Django y los datos de zonas horarias necesarios en Windows.
 apps/
   academico/            Catálogos, oferta por ciclo y tarifas versionadas
   core/                 Dashboard, catálogo de módulos y controles de acceso
-  usuarios/             Modelo Usuario, administración, pruebas y migraciones
+  correcciones/         Solicitudes, autorizaciones, auditoría y avisos internos
+  estudiantes/          Expedientes reutilizables, encargados y fotografías privadas
+  inscripciones/        Preinscripciones, formularios, listados y fichas de consulta
+  pagos/                Cobros de inscripción, saldos derivados y comprobantes
+  usuarios/             Usuario, autenticación, cuentas institucionales y admin técnico
 config/                  Configuración, URLs, WSGI, ASGI y pruebas del entorno
 docs/                    Reportes de las etapas CSA
 media/                   Fotografías y documentos privados; excluidos de Git
@@ -96,7 +104,7 @@ En una instalación nueva o cuando existan migraciones pendientes:
 .\.venv\Scripts\python.exe manage.py configurar_oferta_2027
 ```
 
-La base existente del proyecto contiene 20 migraciones, los catálogos de 2027
+La base existente del proyecto contiene 27 migraciones, los catálogos de 2027
 y un superusuario creado manualmente. No debe eliminarse ni recrearse.
 La base no viaja en Git; una copia nueva comienza con su propia SQLite.
 
@@ -128,15 +136,16 @@ Las pruebas usan una base aislada y configuración ficticia; no crean usuarios e
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
 Los archivos Python de `apps/*/migrations/` deben versionarse.
 
-La suite cuenta con 136 pruebas, incluyendo autenticación, CSRF, redirecciones,
-logout, dashboard, roles, permisos, catálogos y tarifas. El año escolar del panel está fijado en
+La suite conserva las 263 pruebas anteriores y añade ocho escenarios de
+cobros de inscripción: 271 pruebas en total. El año escolar del panel está fijado en
 2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
 para sus futuras vistas se encuentran en `apps/core/modules.py` y
-`apps/core/permissions.py`; todos los módulos permanecen deshabilitados.
+`apps/core/permissions.py`; únicamente Inscripciones está habilitado, con acceso
+según los permisos del usuario.
 
 ## Roles institucionales
 
-`apps/core/role_catalog.py` declara los 14 permisos, sus autoridades y la matriz
+`apps/core/role_catalog.py` declara los 17 permisos, sus autoridades y la matriz
 de Dirección, Coordinación Académica, Secretaría y Docente. Los permisos se
 asocian al ContentType existente de `usuarios.Usuario`; no hay migraciones nuevas.
 
@@ -153,8 +162,9 @@ No crea usuarios, no asigna grupos a cuentas ni cambia flags o contraseñas.
 La matriz de estos grupos se mantiene en el catálogo; una edición manual de sus
 permisos gestionados se reconciliará en la siguiente ejecución.
 
-Dirección recibe 9 permisos, Coordinación 6, Secretaría 4 y Docente 0. Todos los
-usuarios activos autenticados conservan acceso al dashboard. Los permisos de
+Dirección recibe 12 permisos, Coordinación 9, Secretaría 4 y Docente 0. Los
+usuarios activos autenticados que ya cambiaron su contraseña temporal conservan
+acceso al dashboard. Los permisos de
 cobro y solicitudes financieras requieren asignación individual explícita al
 personal de caja autorizado; no se conceden a los grupos por defecto.
 
@@ -162,7 +172,8 @@ Las futuras vistas deben usar `module_access_required` y, para cada operación,
 `institutional_permission_required`. Las autorizaciones financieras requieren
 pertenecer a Dirección y una asignación real del permiso específico, incluso
 para un superusuario técnico. `can_authorize_correction` impide autoaprobar
-correcciones. No hay operaciones financieras implementadas.
+correcciones. Los cobros de inscripción están implementados; mensualidades y
+anulaciones permanecen pendientes.
 
 La validación de delegación está en `apps/core/teacher_access.py`: Coordinación
 o Dirección solo podrán habilitar consultas académicas permitidas a otro docente
@@ -176,8 +187,9 @@ Los grupos institucionales no conceden `is_staff` ni `is_superuser`.
 
 La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
 `84d62b7` conserva el login y dashboard de CSA-02.1; `8e6566e` conserva roles,
-identidad visual y login flotante del estado estable de CSA-02. Los cambios de
-CSA-03.1 quedan pendientes de revisión, sin un commit adicional.
+identidad visual y login flotante del estado estable de CSA-02. `d3ea723` conserva
+el catálogo académico y tarifas de CSA-03.1. Los cambios de CSA-04 y CSA-05.1 quedan
+pendientes de revisión, sin un commit adicional.
 Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
@@ -212,7 +224,9 @@ crear obligaciones. Los meses de mensualidad son enero a octubre.
 
 Las tarifas tienen revisiones históricas e importes inmutables. Los futuros pagos
 deberán copiar los valores aplicables; referenciar una tarifa no sustituye esa
-copia. No hay alumnos, inscripciones, obligaciones ni cobros implementados.
+copia. Las preinscripciones conservan una copia de los importes de su tarifa.
+Los cobros de inscripción utilizan la obligación histórica copiada en la ficha.
+No hay obligaciones de mensualidad ni cobros de otros conceptos implementados.
 
 La administración académica está reservada al superusuario técnico; las tarifas
 son de consulta y el borrado académico está bloqueado. Las escrituras deben usar
@@ -222,3 +236,136 @@ y modificaciones directas a tablas intermedias que omitan las validaciones.
 Antes de aplicar migraciones a SQLite, crear un respaldo consistente con
 `sqlite3.Connection.backup()` y verificar su integridad. `backups/` está excluido
 de Git. Detalles y resultados: [CSA-03.1](docs/CSA-03.1-catalogo-academico-tarifario.md).
+
+## Expedientes y preinscripciones 2027
+
+Entrar en Inscripciones desde el dashboard o visitar `/inscripciones/`.
+`usuarios.consultar_inscripciones` permite listar, buscar y consultar fichas;
+`usuarios.registrar_preinscripciones` permite abrir y enviar el formulario de
+`/inscripciones/nueva/`. Reutilizar un expediente requiere ambos permisos.
+Los grupos existentes no cambian y Docente no recibe acceso por defecto.
+
+El formulario selecciona nivel, carrera cuando corresponde y grado. La jornada
+se determina automáticamente desde la oferta disponible; si existen varias
+jornadas válidas, se solicita elegir una. Ambos importes proceden de SQL.
+Sin JavaScript, la selección de oferta completa mantiene
+el registro funcional. El servidor determina estado, usuario, fecha y tarifa.
+El registro es transaccional, exige encargado principal y protege frente a
+reenvíos mediante un token de sesión y restricciones únicas.
+
+Para estudiantes que regresan, usar **Buscar expediente** antes de crear uno
+nuevo. Las coincidencias de nombres y fecha de nacimiento generan una advertencia;
+no identifican ni fusionan personas automáticamente. El código personal, cuando
+se proporciona, debe ser único. Las modificaciones requieren una solicitud y
+autorización auditadas; no hay edición libre ni cambios de estado de inscripción.
+
+Las fotografías admiten JPEG/PNG de hasta 5 MiB, 6000 px por dimensión y
+16 megapíxeles. Se reconstruyen, reducen hasta 1600 px y almacenan con nombres
+aleatorios sin metadatos. Se sirven únicamente mediante una vista autenticada
+con permiso de consulta; `media/` no tiene una ruta pública, incluso en desarrollo.
+El despliegue futuro debe mantener los archivos fuera del acceso directo del
+servidor web y aplicar límites y privacidad equivalentes en sus logs.
+
+No se crean estudiantes ni encargados automáticamente. Las pruebas y la revisión
+visual usan datos aislados. Las tarifas informativas no representan un pago,
+un saldo ni una inscripción formalizada.
+
+Reporte: [CSA-04.1](docs/CSA-04.1-expedientes-preinscripciones.md).
+
+## Administración institucional de usuarios
+
+Dirección y Coordinación Académica acceden a **Administración de usuarios** desde
+el menú o `/usuarios/`, con los permisos correspondientes. Dirección puede crear
+y administrar Coordinación, Secretaría y Docente; Coordinación solamente Docente.
+No se crean cuentas de Dirección, técnicas o administrativas desde esa sección.
+Las cuentas propias, técnicas, con varios grupos, grupos adicionales o permisos
+directos quedan fuera del alcance ordinario y requieren revisión del administrador
+técnico. No se modifican grupos ni permisos de un usuario existente desde el portal.
+
+La creación y el restablecimiento generan una credencial temporal segura. Se
+muestra únicamente en la respuesta inmediata, sin enviarla ni guardarla en
+sesión. La persona titular debe cambiarla en `/cambiar-contrasena/` al iniciar
+sesión; el servidor bloquea el acceso a módulos hasta completar el cambio.
+Un restablecimiento invalida las sesiones anteriores mediante el mecanismo
+nativo de Django. El superusuario existente conserva su contraseña y acceso.
+
+El administrador técnico crea manualmente la primera cuenta de Dirección desde
+Django Admin: cuenta ordinaria, únicamente grupo Dirección, sin `is_staff`,
+sin `is_superuser` y con **debe cambiar la contraseña** marcado. No se crea
+automáticamente ninguna cuenta institucional.
+
+Configuración idempotente de los permisos de cuentas:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py configurar_roles --dry-run
+.\.venv\Scripts\python.exe manage.py configurar_roles
+```
+
+Reporte y procedimiento completo:
+[CSA-04.1.1](docs/CSA-04.1.1-ajustes-formulario-usuarios.md).
+
+## Correcciones y notificaciones internas
+
+Desde una ficha, **Solicitar corrección** requiere consulta y el permiso
+`usuarios.solicitar_correcciones_inscripcion`. La bandeja está en `/correcciones/`;
+las autoridades necesitan consulta, el permiso de autorización y pertenencia
+real a Dirección o Coordinación Académica. El administrador técnico no recibe
+autoridad institucional automáticamente y nadie puede aprobar su propia solicitud.
+
+Dirección puede resolver cambios personales y académicos. Coordinación puede
+resolverlos cuando no cambian los importes aplicables. Una nueva oferta que cambie
+inscripción o mensualidad exige Dirección; nunca modifica las tarifas del catálogo
+ni registra dinero. Una inscripción con pagos confirmados no admite cambiar
+su oferta por este flujo. El estado de inscripción se conserva. Los datos del encargado
+compartido con otro estudiante no pueden corregirse en esta etapa.
+
+Cada aprobación valida los valores originales, aplica solamente campos permitidos
+y conserva evidencia y responsable en una transacción. Los cambios obsoletos no se
+aplican. Existe como máximo una solicitud pendiente por inscripción; su historial
+se consulta desde la ficha. Rechazar exige un motivo. No hay edición directa de
+IDs, importes, estados, fechas de registro ni registros de auditoría.
+
+Las notificaciones de `/correcciones/notificaciones/` se consultan únicamente por
+su destinatario. Se generan después de confirmar la operación, con mensajes sin
+datos personales y una clave que evita duplicados. Un fallo de entrega conserva
+la operación principal y admite reintento técnico idempotente; todavía no existe
+una cola ni reintento automático. No se envían correos, SMS ni WhatsApp.
+
+Reporte: [CSA-04.2](docs/CSA-04.2-correcciones-notificaciones.md).
+
+## Cobros de inscripción en efectivo
+
+Dirección habilita expresamente una cuenta ordinaria de Secretaría desde su
+detalle en **Administración de usuarios**. Esa acción concede únicamente
+`usuarios.consultar_pagos` y `usuarios.registrar_cobro_inscripcion`, y conserva
+autoridad, fecha y decisión en `usuarios.HabilitacionCaja`. También permite
+revocar la caja. No habilita otros cobros, anulaciones, permisos técnicos ni flags.
+Las cuentas con permisos ajenos siguen protegidas de la administración ordinaria.
+
+Cobrar exige usuario activo, contraseña obligatoria ya cambiada, habilitación
+auditada vigente y permiso real. Ser superusuario o pertenecer a Secretaría no
+sustituye esa habilitación. No se habilitan cuentas reales automáticamente.
+
+**Guardar preinscripción** conserva el registro sin movimientos. **Inscribir y
+registrar pago** exige autorización y confirmación expresa de recepción del
+efectivo; permite pago total calculado por el servidor o parcial con dos decimales.
+El primer pago formaliza la inscripción en la misma transacción. Una falla revierte
+el registro compuesto y compensa solamente su fotografía nueva.
+
+Desde una ficha autorizada, **Registrar abono** permite completar el saldo.
+Costo histórico menos pagos confirmados determina el saldo actual; no se guarda
+una columna de saldo. Los comprobantes preservan los importes del momento de
+cada pago, aunque se reciban nuevos abonos. Son comprobantes internos de efectivo,
+sin carácter de factura fiscal, con vista imprimible y acceso por permiso.
+
+Los tokens evitan reenvíos duplicados. Una corrección académica pendiente impide
+cobrar hasta resolverla; después del pago, cambiar oferta requiere un futuro
+proceso financiero. Las correcciones personales autorizadas siguen disponibles.
+La tarjeta general Pagos del dashboard continúa deshabilitada.
+
+Auditoría previa: 93 permisos definidos, 85 relaciones directas usuario–permiso y
+25 relaciones grupo–permiso. Las 85 relaciones pertenecen a una cuenta ordinaria
+con facultades amplias; requieren revisión autorizada y se conservaron intactas.
+Después de migrar hay 97 permisos definidos, con esas mismas asignaciones.
+
+Reporte, respaldo y resultados: [CSA-05.1](docs/CSA-05.1-cobros-inscripcion.md).

@@ -138,7 +138,7 @@ class LoginInstitucionalTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Usuario ficticio")
         self.assertContains(response, "2027")
-        self.assertContains(response, "En desarrollo — Inscripciones 2027")
+        self.assertContains(response, "Disponible — Inscripciones 2027")
         self.assertContains(response, "Próximamente", count=7)
         self.assertNotContains(response, 'href="/admin/"')
         self.assertEqual(len(response.context["modules"]), 8)

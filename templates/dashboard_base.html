@@ -11,17 +11,25 @@
       <a href="{% url 'core:dashboard' %}" class="sidebar-brand">{% include "includes/brand.html" %}</a>
       <div class="sidebar-divider"></div>
       <nav aria-label="Navegación principal">
-        <a href="{% url 'core:dashboard' %}" class="sidebar-link active" aria-current="page">{% include "includes/icon.html" with name="grid" %}<span>Inicio</span></a>
+        <a href="{% url 'core:dashboard' %}" class="sidebar-link{% if not modulo_actual and not personal_actual %} active{% endif %}"{% if not modulo_actual and not personal_actual %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="grid" %}<span>Inicio</span></a>
         <ul class="sidebar-modules">
           {% for module in modules %}
           <li>
-            {% if module.accessible %}<a href="{{ module.url }}" class="sidebar-link">{% else %}<span class="sidebar-link nav-placeholder" aria-disabled="true">{% endif %}
+            {% if module.accessible %}<a href="{{ module.url }}" class="sidebar-link{% if module.key == modulo_actual %} active{% endif %}"{% if module.key == modulo_actual %} aria-current="page"{% endif %}>{% else %}<span class="sidebar-link nav-placeholder" aria-disabled="true">{% endif %}
               {% include "includes/icon.html" with name=module.icon %}<span>{{ module.title }}</span>
             {% if module.accessible %}</a>{% else %}</span>{% endif %}
           </li>
           {% endfor %}
         </ul>
-        {% if request.user.is_staff %}
+        {% if puede_ver_bandeja_correcciones %}
+          <a href="{% url 'correcciones:bandeja' %}" class="sidebar-link{% if modulo_actual == 'correcciones' %} active{% endif %}"{% if modulo_actual == 'correcciones' %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="file" %}<span>Correcciones</span></a>
+        {% endif %}
+        <a href="{% url 'correcciones:notificaciones' %}" class="sidebar-link{% if modulo_actual == 'notificaciones' %} active{% endif %}"{% if modulo_actual == 'notificaciones' %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="news" %}<span>Notificaciones{% if notificaciones_no_leidas %} <span class="badge bg-light text-dark" aria-label="{{ notificaciones_no_leidas }} sin leer">{{ notificaciones_no_leidas }}</span>{% endif %}</span></a>
+        {% if puede_administrar_usuarios %}
+          <div class="sidebar-divider"></div>
+          <a href="{% url 'personal:listado' %}" class="sidebar-link{% if personal_actual %} active{% endif %}"{% if personal_actual %} aria-current="page"{% endif %}>{% include "includes/icon.html" with name="settings" %}<span>Administración de usuarios</span></a>
+        {% endif %}
+        {% if request.user.is_staff and request.user.is_superuser %}
           <div class="sidebar-divider"></div>
           <a href="{% url 'admin:index' %}" class="sidebar-link admin-link">{% include "includes/icon.html" with name="settings" %}<span>Administración</span></a>
         {% endif %}
@@ -32,7 +40,7 @@
     <header class="institution-topbar">
       <div class="topbar-identity">
         <button class="mobile-menu-toggle d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#institution-menu" aria-controls="institution-menu" aria-label="Abrir menú de navegación">{% include "includes/icon.html" with name="menu" %}</button>
-        <h1 class="topbar-title">Panel principal</h1>
+        <h1 class="topbar-title">{% block topbar_title %}Panel principal{% endblock %}</h1>
       </div>
       <div class="topbar-account">
         <span class="account-name">{{ request.user.get_full_name|default:request.user.username }}</span>

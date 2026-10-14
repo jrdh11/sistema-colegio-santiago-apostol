@@ -1,0 +1,46 @@
+/* Detalles específicos de correcciones; los controles reutilizan Inscripciones. */
+.correction-module { min-width: 0; }
+.correction-form { max-width: 1100px; }
+.correction-fieldset { display: flow-root; }
+.correction-fieldset legend { float: left; width: 100%; padding: 0; }
+.correction-fieldset > :not(legend) { clear: both; }
+.correction-field { min-width: 0; }
+.correction-current { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .625rem; font-size: .8125rem; line-height: 1.5; color: var(--csa-muted); }
+.correction-current span:last-child { color: var(--csa-midnight); overflow-wrap: anywhere; }
+.correction-check-field input[type="checkbox"] { width: 1.125rem; height: 1.125rem; min-height: 0; accent-color: var(--csa-midnight); }
+.correction-check-field .enrollment-field { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 44px; }
+.correction-check-field .form-label { margin: 0; }
+.correction-filter { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 1rem; }
+.correction-filter .enrollment-field { flex: 1 1 15rem; max-width: 25rem; }
+.correction-status { display: inline-flex; padding: .375rem .625rem; border-radius: .375rem; background: var(--csa-surface-muted); color: var(--csa-midnight); font-size: .8125rem; line-height: 1.4; }
+.correction-status-pendiente { background: #FFF6D4; color: #55410C; }
+.correction-status-rechazada { background: var(--csa-error-bg); color: var(--csa-error); }
+.correction-status-obsoleta { color: var(--csa-muted); }
+.correction-changes { display: grid; gap: 1.5rem; }
+.correction-change { min-width: 0; border-bottom: 1px solid var(--csa-border); padding-bottom: 1.25rem; }
+.correction-change:last-child { border-bottom: 0; padding-bottom: 0; }
+.correction-change h4 { margin: 0 0 .875rem; color: var(--csa-midnight); font-size: .9375rem; font-weight: 600; }
+.correction-change dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; margin: 0; }
+.correction-change dl > div { min-width: 0; }
+.correction-change dt { color: var(--csa-muted); font-size: .8125rem; font-weight: 400; margin-bottom: .375rem; }
+.correction-change dd { color: var(--csa-midnight); font-size: .9375rem; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
+.correction-resolutions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.correction-resolution-button { margin-top: 1rem; }
+.correction-notifications { list-style: none; margin: 0; padding: 0; }
+.correction-notifications li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1.25rem 0; border-bottom: 1px solid var(--csa-border); }
+.correction-notifications li:last-child { border-bottom: 0; }
+.correction-notifications li > div:first-child { flex: 1 1 18rem; min-width: 0; }
+.correction-notifications p { margin: 0 0 .375rem; color: var(--csa-midnight); font-size: .9375rem; overflow-wrap: anywhere; }
+.correction-notifications time { color: var(--csa-muted); font-size: .8125rem; }
+.correction-unread p { font-weight: 600; }
+.correction-notifications form { margin: 0; }
+.correction-history-entry { border-bottom: 1px solid var(--csa-border); }
+.correction-history-entry:last-of-type { border-bottom: 0; }
+.correction-history-entry summary { display: list-item; padding: 1rem 0; min-height: 44px; color: var(--csa-midnight); cursor: pointer; font-size: .9375rem; }
+.correction-history-entry summary .correction-status { margin-left: .75rem; }
+.correction-history-entry summary:focus-visible { outline: 3px solid var(--csa-midnight); outline-offset: 3px; }
+.correction-history-body { padding: .25rem 0 1.25rem; }
+.correction-history-body > .record-data-grid { margin-bottom: 1.5rem; }
+.correction-history-body > .enrollment-button { margin-top: 1.25rem; }
+@media (max-width: 767.98px) { .correction-resolutions { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (max-width: 575.98px) { .correction-change dl { grid-template-columns: minmax(0, 1fr); } .correction-filter .enrollment-field { max-width: none; } .correction-filter button { width: 100%; } .correction-notifications .enrollment-actions { width: 100%; } .correction-notifications .enrollment-actions > a, .correction-notifications .enrollment-actions > form { flex: 1 1 auto; } .correction-notifications .enrollment-actions > form > button { width: 100%; } }

@@ -40,6 +40,9 @@ PERMISSION_DEFINITIONS = (
     PermissionDefinition("autorizar_anulacion_pago", "Autorizar anulación de pagos", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("consultar_personal_autorizado", "Consultar personal autorizado", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("habilitar_acceso_docentes", "Habilitar acceso de docentes a módulos permitidos", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+    PermissionDefinition("crear_personal_institucional", "Crear cuentas institucionales autorizadas", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+    PermissionDefinition("gestionar_estado_personal", "Activar y desactivar cuentas institucionales autorizadas", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+    PermissionDefinition("restablecer_credenciales_personal", "Restablecer credenciales de cuentas institucionales autorizadas", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
 )
 
 PERMISSIONS = MappingProxyType({item.codename: item for item in PERMISSION_DEFINITIONS})
@@ -50,10 +53,12 @@ ROLE_PERMISSIONS = MappingProxyType({
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_pagos", "aprobar_mensualidad_parcial",
         "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+        "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     }),
     ACADEMIC_COORDINATION: frozenset({
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+        "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     }),
     SECRETARIAT: frozenset({
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",

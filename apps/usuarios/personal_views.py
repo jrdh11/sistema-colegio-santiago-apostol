@@ -1,0 +1,179 @@
+"""Interfaz institucional privada, separada de Django Admin técnico."""
+
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+from django.views.decorators.http import require_http_methods
+
+from apps.core.context import dashboard_context
+from apps.core.permissions import active_login_required
+
+from .caja import tiene_habilitacion_caja, ultima_habilitacion_caja
+from .personal_forms import ConfirmarCajaForm, ConfirmarCredencialesForm, CrearPersonalForm, EstadoPersonalForm
+from .personal_policy import (
+    exigir_administracion_personal, exigir_habilitacion_caja, personal_autorizado,
+    puede_administrar_personal, puede_habilitar_caja, rol_personal,
+)
+from .personal_services import (
+    cambiar_estado_personal, crear_personal, habilitar_caja_personal, restablecer_credenciales_personal,
+)
+
+
+def _personal_required(operacion):
+    def decorator(view):
+        @active_login_required
+        @wraps(view)
+        def guarded(request, *args, **kwargs):
+            exigir_administracion_personal(request.user, operacion)
+            return view(request, *args, **kwargs)
+        return guarded
+    return decorator
+
+
+def _context(request, **extra):
+    return {**dashboard_context(request), "personal_actual": True, **extra}
+
+
+def _cuenta(request, pk, operacion):
+    cuenta = get_object_or_404(get_user_model(), pk=pk)
+    exigir_administracion_personal(request.user, operacion, cuenta)
+    return cuenta
+
+
+def _detalle_context(request, cuenta, form_estado=None, form_caja=None):
+    caja_habilitada = tiene_habilitacion_caja(cuenta)
+    return _context(
+        request, cuenta=cuenta, rol_cuenta=rol_personal(cuenta),
+        form_estado=form_estado or EstadoPersonalForm(actor=request.user, cuenta=cuenta),
+        puede_gestionar_estado=puede_administrar_personal(request.user, "estado", cuenta),
+        puede_restablecer=puede_administrar_personal(request.user, "credenciales", cuenta),
+        caja_habilitada=caja_habilitada,
+        ultima_autorizacion_caja=ultima_habilitacion_caja(cuenta),
+        puede_habilitar_caja=puede_habilitar_caja(request.user, cuenta),
+        form_caja=form_caja or ConfirmarCajaForm(habilitada=caja_habilitada),
+    )
+
+
+@sensitive_variables()
+def _respuesta_credenciales(request, cuenta, password, *, nuevas):
+    # El secreto solo existe en esta respuesta: nunca en mensajes, sesiones o URLs.
+    response = render(request, "usuarios/personal/credenciales.html", _context(
+        request, cuenta=cuenta, temporal_password=password, credenciales_nuevas=nuevas,
+    ))
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("GET",))
+def listado(request):
+    q = request.GET.get("q", "").strip()[:150]
+    cuentas = personal_autorizado(request.user)
+    for parte in q.split():
+        cuentas = cuentas.filter(
+            Q(first_name__icontains=parte) | Q(last_name__icontains=parte) | Q(username__icontains=parte),
+        )
+    page_obj = Paginator(cuentas, 25).get_page(request.GET.get("page"))
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(request, "usuarios/personal/listado.html", _context(
+        request, page_obj=page_obj, q=q, pagination_query=query.urlencode(),
+        puede_crear=puede_administrar_personal(request.user, "crear"),
+    ))
+
+
+@_personal_required("crear")
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+@sensitive_variables("password")
+def crear(request):
+    form = CrearPersonalForm(request.POST if request.method == "POST" else None, actor=request.user)
+    if request.method == "POST" and form.is_valid():
+        try:
+            cuenta, password = crear_personal(actor=request.user, datos=form.cleaned_data)
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            return _respuesta_credenciales(request, cuenta, password, nuevas=True)
+    return render(request, "usuarios/personal/crear.html", _context(request, form=form))
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("GET",))
+def detalle(request, pk):
+    cuenta = _cuenta(request, pk, "consultar")
+    return render(request, "usuarios/personal/detalle.html", _detalle_context(request, cuenta))
+
+
+@_personal_required("estado")
+@never_cache
+@require_http_methods(("POST",))
+@sensitive_post_parameters()
+def estado(request, pk):
+    cuenta = _cuenta(request, pk, "estado")
+    form = EstadoPersonalForm(request.POST, actor=request.user, cuenta=cuenta)
+    if form.is_valid():
+        try:
+            cambiar_estado_personal(actor=request.user, objetivo_pk=cuenta.pk, activo=form.cleaned_data["is_active"])
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            messages.success(request, "Estado de la cuenta actualizado.")
+            return redirect("personal:detalle", pk=cuenta.pk)
+    return render(request, "usuarios/personal/detalle.html", _detalle_context(request, cuenta, form), status=400)
+
+
+@_personal_required("credenciales")
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+@sensitive_variables("password")
+def restablecer(request, pk):
+    cuenta = _cuenta(request, pk, "credenciales")
+    form = ConfirmarCredencialesForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            cuenta, password = restablecer_credenciales_personal(actor=request.user, objetivo_pk=cuenta.pk)
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            return _respuesta_credenciales(request, cuenta, password, nuevas=False)
+    return render(request, "usuarios/personal/restablecer.html", _context(request, cuenta=cuenta, form=form))
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("POST",))
+@sensitive_post_parameters()
+def caja(request, pk):
+    cuenta = _cuenta(request, pk, "consultar")
+    exigir_habilitacion_caja(request.user, cuenta)
+    form = ConfirmarCajaForm(request.POST, habilitada=tiene_habilitacion_caja(cuenta))
+    if form.is_valid():
+        try:
+            habilitar_caja_personal(
+                actor=request.user, objetivo_pk=cuenta.pk,
+                habilitada=form.cleaned_data["habilitada"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            messages.success(request, (
+                "Cobro de inscripción habilitado." if form.cleaned_data["habilitada"]
+                else "Autorización de cobro de inscripción revocada."
+            ))
+            return redirect("personal:detalle", pk=cuenta.pk)
+    return render(request, "usuarios/personal/detalle.html", _detalle_context(
+        request, cuenta, form_caja=form,
+    ), status=400)

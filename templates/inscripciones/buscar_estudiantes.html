@@ -1,0 +1,23 @@
+{% extends "inscripciones/base.html" %}
+{% block title %}Buscar expediente{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading">
+  <div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Buscar expediente</h2></div>
+  {% if puede_registrar %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:nueva' %}">Nuevo expediente</a>{% endif %}
+</header>
+<section class="enrollment-panel" aria-labelledby="search-title">
+  <h3 id="search-title" class="section-title">Estudiante existente</h3>
+  <form method="get" action="{% url 'inscripciones:buscar_estudiantes' %}" class="enrollment-search-existing">
+    <div class="enrollment-field"><label class="form-label" for="existing-search">Nombre, apellido, código personal o expediente</label><input type="search" class="form-control" name="q" id="existing-search" value="{{ q }}" maxlength="150" required></div>
+    <button class="enrollment-button enrollment-button-primary" type="submit">Buscar</button>
+  </form>
+</section>
+<section class="enrollment-panel enrollment-records" aria-labelledby="search-results-title">
+  <h3 id="search-results-title" class="section-title">Expedientes</h3>
+  {% if q and page_obj %}
+    <table class="enrollment-table"><caption class="visually-hidden">Expedientes encontrados</caption><thead><tr><th scope="col">Expediente</th><th scope="col">Estudiante</th><th scope="col">Nacimiento</th><th scope="col"><span class="visually-hidden">Acción</span></th></tr></thead>
+    <tbody>{% for estudiante in page_obj %}<tr><td data-label="Expediente"><span class="enrollment-reference">{{ estudiante.codigo_expediente }}</span></td><td data-label="Estudiante"><strong>{{ estudiante.nombre_completo }}</strong></td><td data-label="Nacimiento">{{ estudiante.fecha_nacimiento|date:"d/m/Y" }}</td><td class="table-action" data-label="Acción">{% if puede_registrar %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:nueva' %}?estudiante={{ estudiante.numero_expediente }}">Usar este expediente<span class="visually-hidden"> de {{ estudiante.nombre_completo }}</span></a>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% include "inscripciones/includes/paginacion.html" %}
+  {% elif q %}<p class="enrollment-empty">No se encontraron expedientes.</p>{% else %}<p class="enrollment-empty">Busca al estudiante antes de crear otro expediente.</p>{% endif %}
+</section>
+{% endblock %}

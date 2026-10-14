@@ -1,0 +1,24 @@
+{% extends "usuarios/personal/base.html" %}
+{% block title %}Cuenta de usuario{% endblock %}
+{% block personal_content %}
+<header class="personal-heading"><h2>Cuenta de usuario</h2><a class="personal-button personal-quiet" href="{% url 'personal:listado' %}">Volver a usuarios</a></header>
+<section class="personal-panel" aria-labelledby="account-title"><div class="personal-section-heading"><h3 id="account-title">{{ cuenta.get_full_name|default:cuenta.username }}</h3><span class="personal-status{% if not cuenta.is_active %} personal-inactive{% endif %}">{% if cuenta.is_active %}Activo{% else %}Inactivo{% endif %}</span></div>
+<dl class="personal-details"><div><dt>Nombre de usuario</dt><dd>{{ cuenta.username }}</dd></div><div><dt>Rol institucional</dt><dd>{{ rol_cuenta }}</dd></div><div><dt>Correo electrónico</dt><dd>{{ cuenta.email|default:"—" }}</dd></div><div><dt>Credenciales</dt><dd>{% if cuenta.debe_cambiar_password %}Cambio de contraseña pendiente{% else %}Contraseña establecida{% endif %}</dd></div></dl>
+{% if form_estado.errors %}<div class="personal-alert" role="alert">{% for error in form_estado.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% for error in form_estado.is_active.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<div class="personal-actions">{% if puede_gestionar_estado %}<form method="post" action="{% url 'personal:estado' cuenta.pk %}">{% csrf_token %}<input type="hidden" name="is_active" value="{% if cuenta.is_active %}false{% else %}true{% endif %}"><button type="submit" class="personal-button personal-secondary">{% if cuenta.is_active %}Desactivar cuenta{% else %}Activar cuenta{% endif %}</button></form>{% endif %}{% if puede_restablecer %}<a class="personal-button personal-secondary" href="{% url 'personal:restablecer' cuenta.pk %}">Restablecer credenciales</a>{% endif %}</div>
+</section>
+{% if rol_cuenta == "Secretaría" %}
+<section class="personal-panel" aria-labelledby="cashier-title">
+  <div class="personal-section-heading"><h3 id="cashier-title">Cobro de inscripción</h3><span class="personal-status{% if not caja_habilitada %} personal-inactive{% endif %}">{% if caja_habilitada %}Habilitado{% else %}No habilitado{% endif %}</span></div>
+  {% if ultima_autorizacion_caja %}<dl class="personal-details"><div><dt>Última autorización</dt><dd>{{ ultima_autorizacion_caja.fecha|date:"d/m/Y H:i" }}</dd></div><div><dt>Responsable</dt><dd>{{ ultima_autorizacion_caja.autorizado_por.get_full_name|default:ultima_autorizacion_caja.autorizado_por.username }}</dd></div></dl>{% endif %}
+  {% if puede_habilitar_caja %}
+  <form method="post" action="{% url 'personal:caja' cuenta.pk %}">
+    {% csrf_token %}{{ form_caja.habilitada }}
+    {% if form_caja.errors %}<div class="personal-alert" role="alert">{% for error in form_caja.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% for field in form_caja %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
+    <div class="form-check mb-3">{{ form_caja.confirmacion }}<label class="form-check-label" for="{{ form_caja.confirmacion.id_for_label }}">{% if caja_habilitada %}Confirmo revocar el cobro de inscripción{% else %}Confirmo habilitar el cobro de inscripción{% endif %}</label></div>
+    <button type="submit" class="personal-button personal-secondary">{% if caja_habilitada %}Revocar cobro de inscripción{% else %}Habilitar cobro de inscripción{% endif %}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

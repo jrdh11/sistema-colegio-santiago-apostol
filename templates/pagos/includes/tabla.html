@@ -1,0 +1,10 @@
+<table class="enrollment-table payment-table">
+  <thead><tr><th scope="col">Fecha</th><th scope="col">Comprobante</th><th scope="col">Monto recibido</th><th scope="col">Saldo posterior</th><th scope="col" class="table-action">Acción</th></tr></thead>
+  <tbody>{% for pago in pagos %}<tr>
+    <td data-label="Fecha">{{ pago.fecha_confirmacion|date:"d/m/Y H:i" }}</td>
+    <td data-label="Comprobante"><span class="payment-reference">{{ pago.referencia }}</span></td>
+    <td data-label="Recibido">Q{{ pago.monto|floatformat:"2u" }}</td>
+    <td data-label="Saldo posterior">Q{{ pago.saldo_restante|floatformat:"2u" }}</td>
+    <td class="table-action" data-label="Acción"><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:comprobante' pago.identificador %}">Ver comprobante</a></td>
+  </tr>{% empty %}<tr><td colspan="5">No hay pagos registrados.</td></tr>{% endfor %}</tbody>
+</table>

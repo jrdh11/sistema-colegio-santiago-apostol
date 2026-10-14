@@ -1,0 +1,7 @@
+{% extends "dashboard_base.html" %}
+{% load static %}
+{% block body_class %}dashboard-body enrollment-body{% endblock %}
+{% block topbar_title %}Inscripciones{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'inscripciones/css/inscripciones.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'inscripciones/js/preinscripcion.js' %}" defer></script>{% endblock %}
+{% block content %}<div class="enrollment-module">{% block enrollment_content %}{% endblock %}</div>{% endblock %}

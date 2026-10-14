@@ -1,0 +1,9 @@
+{% extends "usuarios/personal/base.html" %}
+{% block title %}Credenciales temporales{% endblock %}
+{% block personal_content %}
+<header class="personal-heading"><h2>Credenciales temporales</h2></header>
+<section class="personal-panel personal-credentials" aria-labelledby="credentials-title"><h3 id="credentials-title">{{ cuenta.get_full_name|default:cuenta.username }}</h3><dl class="personal-details"><div><dt>Nombre de usuario</dt><dd>{{ cuenta.username }}</dd></div><div><dt>Contraseña temporal</dt><dd><code class="personal-secret" data-temporary-credential>{{ temporal_password }}</code></dd></div></dl>
+<p class="personal-help">Guarda esta contraseña ahora; no volverá a mostrarse. Compártela directamente con la persona titular de la cuenta.</p>
+<div class="personal-actions"><a class="personal-button personal-primary" href="{% url 'personal:detalle' cuenta.pk %}">Ver cuenta</a></div>
+</section>
+{% endblock %}

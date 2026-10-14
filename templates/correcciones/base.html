@@ -1,0 +1,6 @@
+{% extends "inscripciones/base.html" %}
+{% load static %}
+{% block topbar_title %}Correcciones{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'correcciones/css/correcciones.css' %}">{% endblock %}
+{% block extra_js %}{% endblock %}
+{% block enrollment_content %}<div class="correction-module">{% block correction_content %}{% endblock %}</div>{% endblock %}

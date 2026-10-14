@@ -64,14 +64,20 @@ INSTALLED_APPS = [
     "apps.usuarios.apps.UsuariosConfig",
     "apps.core.apps.CoreConfig",
     "apps.academico.apps.AcademicoConfig",
+    "apps.estudiantes.apps.EstudiantesConfig",
+    "apps.inscripciones.apps.InscripcionesConfig",
+    "apps.correcciones.apps.CorreccionesConfig",
+    "apps.pagos.apps.PagosConfig",
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'apps.estudiantes.uploads.LimiteRegistroMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.usuarios.middleware.CambioPasswordObligatorioMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -156,3 +162,43 @@ AUTH_USER_MODEL = "usuarios.Usuario"
 LOGIN_URL = "usuarios:login"
 LOGIN_REDIRECT_URL = "core:dashboard"
 LOGOUT_REDIRECT_URL = "usuarios:login"
+
+# Fotografías privadas: se sirven únicamente por una vista autenticada.
+MEDIA_ROOT = BASE_DIR / "media"
+FILE_UPLOAD_HANDLERS = [
+    "apps.estudiantes.uploads.LimiteFotografiaUploadHandler",
+    "django.core.files.uploadhandler.MemoryFileUploadHandler",
+    "django.core.files.uploadhandler.TemporaryFileUploadHandler",
+]
+
+# Redacción de URLs privadas en los logs de acceso/error de Django.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "privacidad_expedientes": {
+            "()": "apps.estudiantes.logging.PrivacidadExpedientesFilter",
+        },
+    },
+    "formatters": {
+        "django.server": {
+            "()": "django.utils.log.ServerFormatter",
+            "format": "[{server_time}] {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "django.server": {
+            "level": "INFO",
+            "class": "logging.StreamHandler",
+            "filters": ["privacidad_expedientes"],
+            "formatter": "django.server",
+        },
+    },
+    "loggers": {
+        "django.server": {
+            "handlers": ["django.server"], "level": "INFO", "propagate": False,
+        },
+        "django.request": {"filters": ["privacidad_expedientes"]},
+    },
+}

@@ -26,7 +26,9 @@ DASHBOARD_MODULES = (
         description="El inicio de una nueva etapa escolar.",
         icon="enrollment",
         tone="teal",
-        status=f"En desarrollo — Inscripciones {SCHOOL_YEAR}",
+        status=f"Disponible — Inscripciones {SCHOOL_YEAR}",
+        enabled=True,
+        url_name="inscripciones:listado",
         permission=PERMISSIONS["consultar_inscripciones"].identifier,
     ),
     Module(

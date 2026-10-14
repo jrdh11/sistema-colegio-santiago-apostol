@@ -1,0 +1,107 @@
+"""Formularios con listas cerradas de campos y roles institucionales."""
+
+from django import forms
+from django.contrib.auth import get_user_model
+
+from .personal_policy import puede_administrar_personal, roles_permitidos
+
+
+class PersonalForm(forms.Form):
+    def clean(self):
+        datos = super().clean()
+        if self.is_bound:
+            permitidos = set(self.fields) | {"csrfmiddlewaretoken"}
+            if set(self.data) - permitidos or any(
+                len(self.data.getlist(nombre)) != 1
+                for nombre in self.data if hasattr(self.data, "getlist")
+            ):
+                raise forms.ValidationError("La solicitud contiene campos no permitidos.")
+        return datos
+
+    def preparar_campos(self):
+        for nombre, campo in self.fields.items():
+            if not isinstance(campo.widget, forms.HiddenInput):
+                campo.widget.attrs.setdefault(
+                    "class", "form-check-input" if isinstance(campo.widget, forms.CheckboxInput)
+                    else "form-select" if isinstance(campo.widget, forms.Select) else "form-control",
+                )
+            if self.is_bound and nombre in self.errors:
+                campo.widget.attrs.update({
+                    "aria-invalid": "true", "aria-describedby": f"id_{nombre}-errors",
+                })
+
+
+class CrearPersonalForm(PersonalForm):
+    first_name = forms.CharField(label="Nombres", max_length=150)
+    last_name = forms.CharField(label="Apellidos", max_length=150)
+    username = get_user_model()._meta.get_field("username").formfield(label="Nombre de usuario")
+    email = forms.EmailField(label="Correo electrónico", required=False, max_length=254)
+    rol = forms.ChoiceField(label="Rol institucional")
+    is_active = forms.BooleanField(label="Cuenta activa", required=False, initial=True)
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["rol"].choices = [
+            (rol, rol) for rol in roles_permitidos(actor)
+            if puede_administrar_personal(actor, "crear", rol=rol)
+        ]
+        self.fields["username"].help_text = ""
+        self.fields["username"].widget.attrs.update({"autocomplete": "off", "autocapitalize": "none"})
+        self.preparar_campos()
+
+    def clean_first_name(self):
+        return " ".join(self.cleaned_data["first_name"].split())
+
+    def clean_last_name(self):
+        return " ".join(self.cleaned_data["last_name"].split())
+
+    def clean_username(self):
+        valor = get_user_model().normalize_username(self.cleaned_data["username"])
+        if get_user_model().objects.filter(username=valor).exists():
+            raise forms.ValidationError("Este nombre de usuario ya está registrado.")
+        return valor
+
+
+class EstadoPersonalForm(PersonalForm):
+    is_active = forms.ChoiceField(
+        label="Estado", choices=(("true", "Activa"), ("false", "Inactiva")),
+        widget=forms.HiddenInput,
+    )
+
+    def __init__(self, *args, actor, cuenta, **kwargs):
+        self.actor, self.cuenta = actor, cuenta
+        kwargs.setdefault("initial", {"is_active": "false" if cuenta.is_active else "true"})
+        super().__init__(*args, **kwargs)
+        self.preparar_campos()
+
+    def clean_is_active(self):
+        return self.cleaned_data["is_active"] == "true"
+
+
+class ConfirmarCredencialesForm(PersonalForm):
+    confirmacion = forms.BooleanField(
+        label="Restablecer la contraseña de esta cuenta",
+        error_messages={"required": "Confirma el restablecimiento de credenciales."},
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.preparar_campos()
+
+
+class ConfirmarCajaForm(PersonalForm):
+    habilitada = forms.ChoiceField(
+        choices=(("true", "Habilitar"), ("false", "Revocar")), widget=forms.HiddenInput,
+    )
+    confirmacion = forms.BooleanField(
+        label="Confirmo la autorización de cobro de inscripción",
+        error_messages={"required": "Confirma la decisión de autorización de caja."},
+    )
+
+    def __init__(self, *args, habilitada=False, **kwargs):
+        kwargs.setdefault("initial", {"habilitada": "false" if habilitada else "true"})
+        super().__init__(*args, **kwargs)
+        self.preparar_campos()
+
+    def clean_habilitada(self):
+        return self.cleaned_data["habilitada"] == "true"

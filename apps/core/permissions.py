@@ -4,12 +4,16 @@ from functools import wraps
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect
 
 from .role_catalog import PERMISSION_APP_LABEL, PERMISSION_MODEL, PERMISSIONS_BY_IDENTIFIER
 
 
 def is_active_authenticated(user):
-    return bool(user.is_authenticated and user.is_active and user.pk)
+    return bool(
+        user.is_authenticated and user.is_active and user.pk
+        and not getattr(user, "debe_cambiar_password", False)
+    )
 
 
 def active_login_required(view):
@@ -19,6 +23,8 @@ def active_login_required(view):
     def guarded_view(request, *args, **kwargs):
         if not request.user.is_active:
             raise PermissionDenied
+        if getattr(request.user, "debe_cambiar_password", False):
+            return redirect("usuarios:cambiar_password")
         return view(request, *args, **kwargs)
 
     return guarded_view

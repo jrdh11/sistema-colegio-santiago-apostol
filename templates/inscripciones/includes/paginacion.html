@@ -1,0 +1,7 @@
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="enrollment-pagination" aria-label="Páginas del listado">
+  {% if page_obj.has_previous %}<a class="enrollment-button enrollment-button-secondary" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>{% else %}<span class="pagination-unavailable" aria-disabled="true">Anterior</span>{% endif %}
+  <span class="pagination-position" aria-current="page">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="enrollment-button enrollment-button-secondary" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>{% else %}<span class="pagination-unavailable" aria-disabled="true">Siguiente</span>{% endif %}
+</nav>
+{% endif %}

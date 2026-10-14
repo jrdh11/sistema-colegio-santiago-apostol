@@ -33,11 +33,12 @@ class AccesoModulosTests(TestCase):
             url_name="core:dashboard",
         )
 
-    def test_todos_los_modulos_actuales_estan_deshabilitados(self):
+    def test_solo_inscripciones_habilitado_y_exige_permiso(self):
         for module in DASHBOARD_MODULES:
             with self.subTest(module=module.key):
+                self.assertEqual(module.enabled, module.key == "inscripciones")
                 self.assertFalse(can_access_module(self.usuario, module))
-                self.assertFalse(can_access_module(self.superusuario, module))
+                self.assertEqual(can_access_module(self.superusuario, module), module.key == "inscripciones")
 
     def test_usuario_anonimo_no_accede(self):
         self.assertFalse(can_access_module(AnonymousUser(), self.module))

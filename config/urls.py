@@ -18,7 +18,12 @@ from django.contrib import admin
 from django.urls import include, path
 
 urlpatterns = [
+    path("pagos/", include("apps.pagos.urls")),
+    path("correcciones/", include("apps.correcciones.urls")),
+    path("usuarios/", include("apps.usuarios.personal_urls")),
     path('admin/', admin.site.urls),
     path("", include("apps.usuarios.urls")),
     path("", include("apps.core.urls")),
+    path("inscripciones/", include("apps.inscripciones.urls")),
+    path("estudiantes/", include("apps.estudiantes.urls")),
 ]

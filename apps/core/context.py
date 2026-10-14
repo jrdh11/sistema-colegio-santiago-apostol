@@ -1,0 +1,33 @@
+"""Navegación compartida; la visibilidad refleja comprobaciones del servidor."""
+
+from dataclasses import asdict
+
+from django.urls import reverse
+
+from .constants import SCHOOL_YEAR
+from .modules import DASHBOARD_MODULES
+from .permissions import can_access_module, has_institutional_permission, is_active_authenticated
+from apps.usuarios.personal_policy import puede_administrar_personal
+from apps.correcciones.models import Notificacion
+from apps.correcciones.policy import es_autoridad, puede_solicitar
+
+
+def dashboard_context(request):
+    modules = []
+    for module in DASHBOARD_MODULES:
+        accessible = can_access_module(request.user, module)
+        modules.append({
+            **asdict(module), "accessible": accessible,
+            "url": reverse(module.url_name) if accessible else None,
+        })
+    return {
+        "modules": modules, "school_year": SCHOOL_YEAR,
+        "puede_administrar_usuarios": puede_administrar_personal(request.user, "consultar"),
+        "puede_ver_bandeja_correcciones": bool(
+            has_institutional_permission(request.user, "usuarios.consultar_inscripciones")
+            and (puede_solicitar(request.user) or es_autoridad(request.user))
+        ),
+        "notificaciones_no_leidas": Notificacion.objects.filter(
+            destinatario=request.user, leida=False,
+        ).count() if is_active_authenticated(request.user) else 0,
+    }

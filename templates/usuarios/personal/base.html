@@ -1,0 +1,7 @@
+{% extends "dashboard_base.html" %}
+{% load static %}
+{% block body_class %}dashboard-body personal-body{% endblock %}
+{% block topbar_title %}Administración de usuarios{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'usuarios/css/personal.css' %}">{% endblock %}
+{% block extra_js %}<script src="{% static 'usuarios/js/personal.js' %}" defer></script>{% endblock %}
+{% block content %}<div class="personal-module">{% block personal_content %}{% endblock %}</div>{% endblock %}

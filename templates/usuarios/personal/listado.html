@@ -1,0 +1,15 @@
+{% extends "usuarios/personal/base.html" %}
+{% block title %}Administración de usuarios{% endblock %}
+{% block personal_content %}
+<header class="personal-heading"><h2>Administración de usuarios</h2>{% if puede_crear %}<a class="personal-button personal-primary" href="{% url 'personal:crear' %}">Crear usuario</a>{% endif %}</header>
+<form method="get" action="{% url 'personal:listado' %}" class="personal-search" role="search">
+  <div class="personal-field"><label for="personal-search">Buscar usuario</label><input class="form-control" id="personal-search" name="q" value="{{ q }}" type="search" maxlength="150" placeholder="Nombre o nombre de usuario"></div>
+  <button type="submit" class="personal-button personal-secondary">Buscar</button>{% if q %}<a class="personal-button personal-quiet" href="{% url 'personal:listado' %}">Limpiar</a>{% endif %}
+</form>
+<section class="personal-panel" aria-labelledby="personal-results"><div class="personal-section-heading"><h3 id="personal-results">Usuarios</h3><span class="personal-help">{{ page_obj.paginator.count }} resultado{{ page_obj.paginator.count|pluralize }}</span></div>
+{% if page_obj %}<table class="personal-table"><caption class="visually-hidden">Usuarios del alcance autorizado</caption><thead><tr><th scope="col">Nombre</th><th scope="col">Usuario</th><th scope="col">Rol institucional</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead><tbody>
+{% for cuenta in page_obj %}<tr><td data-label="Nombre"><strong>{{ cuenta.get_full_name|default:cuenta.username }}</strong></td><td data-label="Usuario">{{ cuenta.username }}</td><td data-label="Rol institucional">{% for grupo in cuenta.groups.all %}{{ grupo.name }}{% endfor %}</td><td data-label="Estado"><span class="personal-status{% if not cuenta.is_active %} personal-inactive{% endif %}">{% if cuenta.is_active %}Activo{% else %}Inactivo{% endif %}</span></td><td data-label="Acción"><a class="personal-button personal-secondary" href="{% url 'personal:detalle' cuenta.pk %}">Ver cuenta<span class="visually-hidden"> de {{ cuenta.get_full_name|default:cuenta.username }}</span></a></td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="personal-empty">No hay usuarios que coincidan con la búsqueda.</p>{% endif %}
+{% if page_obj.paginator.num_pages > 1 %}<nav class="personal-pagination" aria-label="Páginas de usuarios">{% if page_obj.has_previous %}<a class="personal-button personal-secondary" href="?q={{ q|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="personal-button personal-secondary" href="?q={{ q|urlencode }}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

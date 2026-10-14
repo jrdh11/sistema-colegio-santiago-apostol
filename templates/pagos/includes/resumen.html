@@ -1,0 +1,5 @@
+<div class="payment-summary" aria-label="Saldo de inscripción">
+  <div><span class="form-label">Costo original</span><span class="fee-value">Q{{ resumen.costo|floatformat:"2u" }}</span></div>
+  <div><span class="form-label">Total abonado</span><span class="fee-value">Q{{ resumen.total_pagado|floatformat:"2u" }}</span></div>
+  <div><span class="form-label">Saldo pendiente</span><span class="fee-value">Q{{ resumen.saldo|floatformat:"2u" }}</span></div>
+</div>

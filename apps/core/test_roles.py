@@ -40,10 +40,12 @@ EXPECTED_MATRIX = {
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_pagos", "aprobar_mensualidad_parcial",
         "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+        "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     },
     ACADEMIC_COORDINATION: {
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+        "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     },
     SECRETARIAT: {
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
@@ -93,7 +95,7 @@ class ConfigurarRolesTests(TestCase):
     def test_creacion_idempotente_de_cuatro_grupos_y_catorce_permisos(self):
         configure()
         self.assertEqual(Group.objects.count(), 4)
-        self.assertEqual(Permission.objects.filter(codename__in=PERMISSIONS).count(), 14)
+        self.assertEqual(Permission.objects.filter(codename__in=PERMISSIONS).count(), 17)
         before = authorization_snapshot()
         self.assertIn("Sin cambios pendientes", configure())
         self.assertEqual(authorization_snapshot(), before)
@@ -274,18 +276,21 @@ class PoliticaInstitucionalTests(InstitutionalFixturesMixin, TestCase):
         self.assertFalse(can_authorize_correction(requester, self.users[TEACHER]))
         self.assertFalse(can_authorize_correction(self.users[DIRECTION], None))
 
-    def test_todos_los_modulos_siguen_deshabilitados(self):
+    def test_solo_inscripciones_esta_habilitado_para_roles_autorizados(self):
         for module in DASHBOARD_MODULES:
-            self.assertFalse(module.enabled)
-            for actor in (*self.users.values(), self.technical):
-                self.assertFalse(can_access_module(actor, module))
+            with self.subTest(module=module.key):
+                self.assertEqual(module.enabled, module.key == "inscripciones")
+                self.assertEqual(can_access_module(self.technical, module), module.key == "inscripciones")
+                for role, actor in self.users.items():
+                    self.assertEqual(can_access_module(actor, module), module.key == "inscripciones" and role != TEACHER)
 
-    def test_catalogo_vincula_consultas_sin_habilitar_rutas(self):
+    def test_catalogo_vincula_consultas_y_solo_la_ruta_de_inscripciones(self):
         modules = {module.key: module for module in DASHBOARD_MODULES}
         self.assertEqual(modules["inscripciones"].permission, "usuarios.consultar_inscripciones")
         self.assertEqual(modules["pagos"].permission, "usuarios.consultar_pagos")
         self.assertEqual(modules["estado-cuenta"].permission, "usuarios.consultar_pagos")
-        self.assertTrue(all(module.url_name is None for module in modules.values()))
+        self.assertEqual(modules["inscripciones"].url_name, "inscripciones:listado")
+        self.assertTrue(all(module.url_name is None for key, module in modules.items() if key != "inscripciones"))
 
     def test_docente_activo_accede_al_dashboard(self):
         self.client.force_login(self.users[TEACHER])
@@ -325,7 +330,10 @@ class DelegacionDocenteTests(InstitutionalFixturesMixin, TestCase):
         ))
 
     def test_modulo_deshabilitado_no_admite_delegacion(self):
-        self.assertFalse(can_delegate_teacher_access(self.users[ACADEMIC_COORDINATION], self.users[TEACHER], self.identifier))
+        with patch("apps.core.teacher_access.DASHBOARD_MODULES", (
+            replace(DASHBOARD_MODULES[0], enabled=False),
+        )):
+            self.assertFalse(can_delegate_teacher_access(self.users[ACADEMIC_COORDINATION], self.users[TEACHER], self.identifier))
 
     def test_coordinacion_y_direccion_pueden_validar_consulta_permitida(self):
         before = authorization_snapshot()

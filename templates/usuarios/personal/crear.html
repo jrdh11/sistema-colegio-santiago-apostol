@@ -1,0 +1,10 @@
+{% extends "usuarios/personal/base.html" %}
+{% block title %}Crear usuario{% endblock %}
+{% block personal_content %}
+<header class="personal-heading"><h2>Crear usuario</h2><a class="personal-button personal-quiet" href="{% url 'personal:listado' %}">Volver a usuarios</a></header>
+<form class="personal-panel personal-form" method="post" action="{% url 'personal:crear' %}">{% csrf_token %}
+{% if form.non_field_errors %}<div class="personal-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+<div class="personal-form-grid">{% include "usuarios/personal/campo.html" with field=form.first_name %}{% include "usuarios/personal/campo.html" with field=form.last_name %}{% include "usuarios/personal/campo.html" with field=form.username %}{% include "usuarios/personal/campo.html" with field=form.email %}{% include "usuarios/personal/campo.html" with field=form.rol %}{% include "usuarios/personal/campo.html" with field=form.is_active %}</div>
+<div class="personal-actions"><button type="submit" class="personal-button personal-primary">Crear usuario</button><a class="personal-button personal-secondary" href="{% url 'personal:listado' %}">Cancelar</a></div>
+</form>
+{% endblock %}

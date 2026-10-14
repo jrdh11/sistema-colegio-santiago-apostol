@@ -1,0 +1,47 @@
+"""Límites antes de guardar archivos; conserva los handlers normales de Django."""
+
+from django.core.files.uploadhandler import FileUploadHandler, StopUpload
+from django.http import HttpResponseBadRequest
+from .fotografias import MAX_FOTO_BYTES
+
+
+class LimiteFotografiaUploadHandler(FileUploadHandler):
+    def __init__(self, request=None):
+        super().__init__(request)
+        self.aplica = bool(request and request.path == "/inscripciones/nueva/")
+        self.total = 0
+        self.archivos = 0
+
+    def new_file(self, field_name, file_name, *args, **kwargs):
+        super().new_file(field_name, file_name, *args, **kwargs)
+        if self.aplica:
+            self.archivos += 1
+            if self.archivos > 1 or field_name != "fotografia":
+                self.request.csa_upload_error = "Selecciona únicamente una fotografía para este registro."
+                raise StopUpload(connection_reset=False)
+
+    def receive_data_chunk(self, raw_data, start):
+        if self.aplica:
+            self.total += len(raw_data)
+            if self.total > MAX_FOTO_BYTES:
+                self.request.csa_upload_error = "La fotografía no puede superar 5 MB."
+                raise StopUpload(connection_reset=False)
+        return raw_data
+
+    def file_complete(self, file_size):
+        return None
+
+
+class LimiteRegistroMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.method == "POST" and request.path == "/inscripciones/nueva/":
+            try:
+                longitud = int(request.META.get("CONTENT_LENGTH", "0") or 0)
+            except ValueError:
+                longitud = 0
+            if longitud > 7 * 1024 * 1024:
+                return HttpResponseBadRequest("La solicitud supera el límite permitido. La fotografía admite hasta 5 MB.")
+        return self.get_response(request)

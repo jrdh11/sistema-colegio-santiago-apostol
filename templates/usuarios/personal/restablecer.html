@@ -1,0 +1,12 @@
+{% extends "usuarios/personal/base.html" %}
+{% block title %}Restablecer credenciales{% endblock %}
+{% block personal_content %}
+<header class="personal-heading"><h2>Restablecer credenciales</h2></header>
+<form method="post" action="{% url 'personal:restablecer' cuenta.pk %}" class="personal-panel personal-form">{% csrf_token %}
+<h3>{{ cuenta.get_full_name|default:cuenta.username }}</h3><p class="personal-help">Usuario: {{ cuenta.username }}</p>
+<p>La contraseña actual dejará de funcionar. La cuenta deberá establecer una nueva al iniciar sesión.</p>
+{% if form.non_field_errors %}<div class="personal-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+{% include "usuarios/personal/campo.html" with field=form.confirmacion %}
+<div class="personal-actions"><button type="submit" class="personal-button personal-primary">Restablecer credenciales</button><a class="personal-button personal-secondary" href="{% url 'personal:detalle' cuenta.pk %}">Cancelar</a></div>
+</form>
+{% endblock %}

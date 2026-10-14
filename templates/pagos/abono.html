@@ -1,0 +1,20 @@
+{% extends "pagos/base.html" %}
+{% block title %}Registrar abono de inscripción{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#pagos-inscripcion">Volver al expediente</a><h2>Registrar abono</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
+<section class="enrollment-panel">{% include "pagos/includes/resumen.html" %}</section>
+{% if form %}
+{% if form.errors %}<div class="enrollment-error-summary" role="alert"><h3>Revisa el cobro</h3>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}<ul>{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}</ul></div>{% endif %}
+<form method="post" class="enrollment-panel payment-form" data-payment-form data-saldo="{{ resumen.saldo|floatformat:'2u' }}">
+  {% csrf_token %}{{ form.token_operacion }}
+  <div class="enrollment-form-grid">
+    {% include "inscripciones/includes/campo.html" with field=form.monto %}
+    <div class="enrollment-field"><span class="form-label" id="payment-method-label">Método</span><output class="enrollment-readonly" aria-labelledby="payment-method-label">Efectivo</output></div>
+    <div class="enrollment-field"><span class="form-label" id="payment-remaining-label">Saldo resultante</span><output id="payment-remaining" class="enrollment-readonly" aria-labelledby="payment-remaining-label" aria-live="polite">Q{{ resumen.saldo|floatformat:"2u" }}</output></div>
+    {% include "inscripciones/includes/campo.html" with field=form.observaciones wide=True %}
+  </div>
+  <label class="enrollment-check payment-confirmation" for="{{ form.confirmar_cobro.id_for_label }}">{{ form.confirmar_cobro }}<span>Confirmo que recibí el efectivo.</span></label>{% if form.confirmar_cobro.errors %}<div id="confirmar_cobro-errors" class="enrollment-field-error" role="alert">{{ form.confirmar_cobro.errors }}</div>{% endif %}
+  <div class="enrollment-actions"><button type="submit" class="enrollment-button enrollment-button-primary" data-payment-submit>Confirmar cobro</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}#pagos-inscripcion">Cancelar</a></div>
+</form>
+{% else %}<p class="enrollment-empty">{% if inscripcion.estado == 'ANULADO' %}La inscripción está anulada; no admite cobros.{% else %}La inscripción está pagada; no hay saldo pendiente.{% endif %}</p>{% endif %}
+{% endblock %}

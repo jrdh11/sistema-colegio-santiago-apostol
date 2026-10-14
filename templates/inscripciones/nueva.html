@@ -1,0 +1,107 @@
+{% extends "inscripciones/base.html" %}
+{% load static %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}">{% endblock %}
+{% block title %}Preinscripción{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading">
+  <div>{% if puede_consultar %}<a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a>{% endif %}<h2>Preinscripción</h2><span class="enrollment-cycle">Ciclo escolar {{ school_year }}</span></div>
+  {% if puede_consultar and not estudiante_existente %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:buscar_estudiantes' %}">Buscar expediente existente</a>{% endif %}
+</header>
+{% if form.errors %}
+<div class="enrollment-error-summary" role="alert" tabindex="-1" id="form-errors">
+  <h3>Revisa los datos del formulario</h3>
+  {% if form.non_field_errors %}{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% endif %}
+  <ul>{% for field in form %}{% if field.errors and not field.is_hidden %}<li><a href="{% if field.name in 'oferta,jornada,nivel,carrera,grado' %}#academic-section{% else %}#{{ field.id_for_label }}{% endif %}">{{ field.label }}: {{ field.errors|striptags }}</a></li>{% endif %}{% endfor %}</ul>
+  {% for field in form.hidden_fields %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+</div>
+{% endif %}
+{% if posibles_duplicados %}
+<aside class="enrollment-duplicate-warning" aria-labelledby="duplicate-title">
+  <h3 id="duplicate-title">Hay expedientes con datos similares</h3>
+  <p>Comprueba si corresponden al estudiante antes de crear otro expediente.</p>
+  <ul class="duplicate-list">{% for candidato in posibles_duplicados %}<li><div><strong>{{ candidato.nombre_completo }}</strong><span>{{ candidato.codigo_expediente }} · {{ candidato.fecha_nacimiento|date:"d/m/Y" }}</span></div>{% if puede_consultar %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:nueva' %}?estudiante={{ candidato.numero_expediente }}">Usar expediente</a>{% endif %}</li>{% endfor %}</ul>
+</aside>
+{% endif %}
+<form method="post" action="{% url 'inscripciones:nueva' %}{% if estudiante_existente %}?estudiante={{ estudiante_existente.numero_expediente }}{% endif %}" enctype="multipart/form-data" class="preenrollment-form" data-preenrollment-form data-local-today="{{ local_today }}">
+  {% csrf_token %}
+  {{ form.token_registro }}{{ form.estudiante_existente }}
+  <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">1</span><span class="section-label">Datos del estudiante</span></legend>
+    {% if estudiante_existente %}
+    <div class="existing-record-heading"><strong>{{ estudiante_existente.nombre_completo }}</strong><span class="enrollment-reference">{{ estudiante_existente.codigo_expediente }}</span></div>
+    <dl class="record-data-grid"><div><dt>Fecha de nacimiento</dt><dd>{{ estudiante_existente.fecha_nacimiento|date:"d/m/Y" }}</dd></div><div><dt>Edad</dt><dd>{{ estudiante_existente.edad }} años</dd></div><div><dt>Sexo</dt><dd>{{ estudiante_existente.get_sexo_display }}</dd></div><div><dt>Código personal</dt><dd>{{ estudiante_existente.codigo_personal|default:"Sin registrar" }}</dd></div><div class="record-data-wide"><dt>Dirección</dt><dd>{{ estudiante_existente.direccion }}</dd></div>{% if estudiante_existente.posee_telefono_propio %}<div><dt>Teléfono propio</dt><dd>{{ estudiante_existente.telefono_propio|default:"Sin registrar" }}</dd></div>{% endif %}</dl>
+    <p class="field-help">Se utilizará el expediente existente, sin modificar sus datos personales.</p>
+    {% else %}
+    <div class="enrollment-form-grid">
+      {% include "inscripciones/includes/campo.html" with field=form.nombres %}
+      {% include "inscripciones/includes/campo.html" with field=form.apellidos %}
+      {% include "inscripciones/includes/campo.html" with field=form.fecha_nacimiento %}
+      <div class="enrollment-field"><span class="form-label" id="age-label">Edad</span><output class="enrollment-readonly" id="student-age" aria-labelledby="age-label" aria-live="polite">{% if edad_calculada != None %}{{ edad_calculada }} años{% else %}Se calcula con la fecha de nacimiento{% endif %}</output></div>
+      {% include "inscripciones/includes/campo.html" with field=form.sexo %}
+      {% include "inscripciones/includes/campo.html" with field=form.codigo_personal %}
+      {% include "inscripciones/includes/campo.html" with field=form.fotografia wide=True %}
+      <div class="enrollment-field enrollment-field-wide"><label class="enrollment-check" for="{{ form.posee_telefono_propio.id_for_label }}">{{ form.posee_telefono_propio }}<span>Posee teléfono propio</span></label>{% if form.posee_telefono_propio.errors %}<div class="enrollment-field-error" role="alert" id="posee_telefono_propio-errors">{{ form.posee_telefono_propio.errors }}</div>{% endif %}</div>
+      <div class="dependent-field" data-phone-field>{% include "inscripciones/includes/campo.html" with field=form.telefono_propio %}</div>
+      {% include "inscripciones/includes/campo.html" with field=form.direccion wide=True %}
+    </div>
+    {% endif %}
+  </fieldset>
+  <fieldset class="enrollment-panel" id="academic-section" tabindex="-1"><legend><span class="section-number" aria-hidden="true">2</span><span class="section-label">Información académica</span></legend>
+    <div class="enrollment-form-grid">
+      <div class="enrollment-field"><span class="form-label" id="cycle-label">Ciclo escolar</span><output class="enrollment-readonly" aria-labelledby="cycle-label">{{ school_year }}</output></div>
+    </div>
+    <div class="enrollment-form-grid enrollment-academic-selectors" data-dependent-selectors hidden>
+      {% include "inscripciones/includes/campo.html" with field=form.nivel %}
+      <div class="dependent-field" data-career-field>{% include "inscripciones/includes/campo.html" with field=form.carrera %}</div>
+      {% include "inscripciones/includes/campo.html" with field=form.grado %}
+      <div class="enrollment-field" data-journey-auto><span class="form-label" id="journey-label">Jornada</span><output class="enrollment-readonly" id="academic-journey" aria-labelledby="journey-label" aria-live="polite">{% if oferta_seleccionada %}{{ oferta_seleccionada.jornada.nombre }}{% else %}Se determina al seleccionar el grado{% endif %}</output></div>
+      <div class="dependent-field" data-journey-select hidden>{% include "inscripciones/includes/campo.html" with field=form.jornada %}</div>
+    </div>
+    <div class="enrollment-academic-selectors" data-offer-fallback>{% include "inscripciones/includes/campo.html" with field=form.oferta wide=True %}</div>
+    <p class="field-help" id="academic-availability" role="status"{% if ofertas_data %} hidden{% endif %}>No hay ofertas académicas disponibles para este ciclo escolar.</p>
+    {% if form.oferta.errors %}<div class="enrollment-field-error dependent-offer-error" role="alert">{% for error in form.oferta.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+  </fieldset>
+  <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">3</span><span class="section-label">Establecimiento de origen</span></legend>
+    <label class="enrollment-check" for="{{ form.estudia_en_colegio.id_for_label }}">{{ form.estudia_en_colegio }}<span>Estudió el año anterior en el Colegio Santiago Apóstol</span></label>
+    {% if form.estudia_en_colegio.errors %}<div class="enrollment-field-error" role="alert" id="estudia_en_colegio-errors">{{ form.estudia_en_colegio.errors }}</div>{% endif %}
+    <div class="enrollment-form-grid enrollment-origin-fields">
+      {% include "inscripciones/includes/campo.html" with field=form.establecimiento_origen %}
+      {% include "inscripciones/includes/campo.html" with field=form.tipo_establecimiento %}
+    </div>
+  </fieldset>
+  <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">4</span><span class="section-label">Datos del encargado principal</span></legend>
+    {% if estudiante_existente %}
+    <dl class="record-data-grid"><div><dt>Encargado</dt><dd>{{ relacion_principal.encargado.nombre_completo }}</dd></div><div><dt>Parentesco</dt><dd>{{ relacion_principal.get_parentesco_display }}{% if relacion_principal.especificacion_parentesco %} · {{ relacion_principal.especificacion_parentesco }}{% endif %}</dd></div><div><dt>Teléfono</dt><dd>{{ relacion_principal.encargado.telefono }}</dd></div>{% if relacion_principal.encargado.telefono_alternativo %}<div><dt>Teléfono alternativo</dt><dd>{{ relacion_principal.encargado.telefono_alternativo }}</dd></div>{% endif %}</dl>
+    {% else %}
+    <div class="enrollment-form-grid">
+      {% include "inscripciones/includes/campo.html" with field=form.encargado_nombres %}
+      {% include "inscripciones/includes/campo.html" with field=form.encargado_apellidos %}
+      {% include "inscripciones/includes/campo.html" with field=form.parentesco %}
+      <div class="dependent-field" data-other-relationship>{% include "inscripciones/includes/campo.html" with field=form.especificacion_parentesco %}</div>
+      {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono %}
+      {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono_alternativo %}
+    </div>
+    {% endif %}
+  </fieldset>
+  <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">5</span><span class="section-label">Información de inscripción</span></legend>
+    <div class="enrollment-fees" aria-live="polite"><div><span id="enrollment-fee-label" class="form-label">Costo de inscripción</span><output id="enrollment-fee" class="fee-value" aria-labelledby="enrollment-fee-label">{% if oferta_seleccionada %}Q{{ oferta_seleccionada.tarifa_vigente.inscripcion|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div><div><span id="monthly-fee-label" class="form-label">Valor de mensualidad</span><output id="monthly-fee" class="fee-value" aria-labelledby="monthly-fee-label">{% if oferta_seleccionada %}Q{{ oferta_seleccionada.tarifa_vigente.mensualidad|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div><div><span class="form-label">Estado inicial</span><span class="enrollment-status">Preinscrito</span></div></div>
+    {% include "inscripciones/includes/campo.html" with field=form.observaciones wide=True %}
+    {% if puede_cobrar %}
+    <section class="payment-initial-controls" aria-labelledby="initial-payment-title">
+      <h3 id="initial-payment-title" class="section-title">Pago inicial de inscripción</h3>
+      <div class="enrollment-form-grid">
+        {% include "inscripciones/includes/campo.html" with field=form.modalidad_pago %}
+        <div data-initial-payment-amount>{% include "inscripciones/includes/campo.html" with field=form.monto_pago %}</div>
+        <div class="enrollment-field" data-initial-payment-total hidden><span class="form-label" id="initial-payment-total-label">Monto recibido</span><output id="initial-payment-total" class="enrollment-readonly" aria-labelledby="initial-payment-total-label" aria-live="polite">Selecciona la oferta</output></div>
+        <div class="enrollment-field"><span class="form-label" id="initial-payment-method-label">Método</span><output class="enrollment-readonly" aria-labelledby="initial-payment-method-label">Efectivo</output></div>
+        <div class="enrollment-field"><span class="form-label" id="initial-payment-remaining-label">Saldo resultante</span><output id="initial-payment-remaining" class="enrollment-readonly" aria-labelledby="initial-payment-remaining-label" aria-live="polite">{% if oferta_seleccionada %}Q{{ saldo_pago_resultante|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div>
+        {% include "inscripciones/includes/campo.html" with field=form.observaciones_pago wide=True %}
+      </div>
+      <label class="enrollment-check payment-confirmation" for="{{ form.confirmar_cobro.id_for_label }}">{{ form.confirmar_cobro }}<span>Confirmo que recibí el efectivo.</span></label>{% if form.confirmar_cobro.errors %}<div class="enrollment-field-error" id="confirmar_cobro-errors" role="alert">{{ form.confirmar_cobro.errors }}</div>{% endif %}
+    </section>
+    {% endif %}
+    {% if posibles_duplicados or form.confirmar_nuevo.errors %}<div class="enrollment-confirmation"><label class="enrollment-check" for="{{ form.confirmar_nuevo.id_for_label }}">{{ form.confirmar_nuevo }}<span>Confirmo que los datos corresponden a otro estudiante y debe crearse un expediente nuevo.</span></label>{% if form.confirmar_nuevo.errors %}<div class="enrollment-field-error" role="alert" id="confirmar_nuevo-errors">{{ form.confirmar_nuevo.errors }}</div>{% endif %}</div>{% endif %}
+  </fieldset>
+  <div class="enrollment-submit-row"><p class="field-help">La fecha y hora de registro se guardarán automáticamente.</p><div class="enrollment-actions"><button type="submit" name="accion_registro" value="PREINSCRIPCION" class="enrollment-button enrollment-button-primary" data-registration-submit>Guardar preinscripción</button>{% if puede_cobrar %}<button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-secondary" data-registration-submit>Inscribir y registrar pago</button>{% endif %}</div></div>
+</form>
+{{ ofertas_data|json_script:"academic-offers-data" }}
+{% endblock %}
