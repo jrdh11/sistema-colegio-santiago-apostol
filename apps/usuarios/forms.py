@@ -12,7 +12,7 @@ class LoginInstitucionalForm(AuthenticationForm):
             "class": "form-control",
             "autocomplete": "username",
             "autofocus": True,
-            "placeholder": "Tu usuario institucional",
+            "placeholder": "Tu usuario",
         }),
     )
     password = forms.CharField(

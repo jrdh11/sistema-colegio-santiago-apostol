@@ -89,6 +89,8 @@ En una instalación nueva o cuando existan migraciones pendientes:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py configurar_roles --dry-run
+.\.venv\Scripts\python.exe manage.py configurar_roles
 ```
 
 La base existente del proyecto ya contiene las 19 migraciones de la etapa
@@ -123,16 +125,55 @@ Las pruebas usan una base aislada y configuración ficticia; no crean usuarios e
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
 Los archivos Python de `apps/usuarios/migrations/` deben versionarse.
 
-CSA-02.1 cuenta con 45 pruebas, incluyendo autenticación, CSRF, redirecciones,
-logout, dashboard y permisos nativos. El año escolar del panel está fijado en
+La suite cuenta con 84 pruebas, incluyendo autenticación, CSRF, redirecciones,
+logout, dashboard, roles institucionales y permisos nativos. El año escolar del panel está fijado en
 2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
 para sus futuras vistas se encuentran en `apps/core/modules.py` y
 `apps/core/permissions.py`; todos los módulos permanecen deshabilitados.
 
+## Roles institucionales
+
+`apps/core/role_catalog.py` declara los 14 permisos, sus autoridades y la matriz
+de Dirección, Coordinación Académica, Secretaría y Docente. Los permisos se
+asocian al ContentType existente de `usuarios.Usuario`; no hay migraciones nuevas.
+
+Para consultar y aplicar la configuración:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py configurar_roles --dry-run
+.\.venv\Scripts\python.exe manage.py configurar_roles
+```
+
+El comando es idempotente y transaccional. Sincroniza únicamente los permisos de
+este catálogo en los cuatro grupos, preservando otros grupos y permisos ajenos.
+No crea usuarios, no asigna grupos a cuentas ni cambia flags o contraseñas.
+La matriz de estos grupos se mantiene en el catálogo; una edición manual de sus
+permisos gestionados se reconciliará en la siguiente ejecución.
+
+Dirección recibe 9 permisos, Coordinación 6, Secretaría 4 y Docente 0. Todos los
+usuarios activos autenticados conservan acceso al dashboard. Los permisos de
+cobro y solicitudes financieras requieren asignación individual explícita al
+personal de caja autorizado; no se conceden a los grupos por defecto.
+
+Las futuras vistas deben usar `module_access_required` y, para cada operación,
+`institutional_permission_required`. Las autorizaciones financieras requieren
+pertenecer a Dirección y una asignación real del permiso específico, incluso
+para un superusuario técnico. `can_authorize_correction` impide autoaprobar
+correcciones. No hay operaciones financieras implementadas.
+
+La validación de delegación está en `apps/core/teacher_access.py`: Coordinación
+o Dirección solo podrán habilitar consultas académicas permitidas a otro docente
+activo cuando exista el módulo funcional. No habilita cobros, aprobaciones o
+permisos administrativos. La interfaz y la asignación persistente quedan pendientes.
+
+Usuarios y grupos en Django Admin están reservados al superusuario técnico.
+Los grupos institucionales no conceden `is_staff` ni `is_superuser`.
+
 ## Control de versiones
 
 La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
-los cambios de CSA-02.1 quedan pendientes de revisión, sin un segundo commit.
+`84d62b7` conserva el login y dashboard de CSA-02.1. Los cambios de CSA-02.2 quedan
+pendientes de revisión, sin un commit adicional.
 Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
@@ -149,3 +190,5 @@ El repositorio no tiene remotos y no se ha realizado push.
 Reportes: [CSA-01.6](docs/CSA-01.6-configuracion-inicial.md),
 [CSA-01.7](docs/CSA-01.7-configuracion-segura-versiones.md) y
 [CSA-02.1](docs/CSA-02.1-login-dashboard.md).
+
+Política institucional: [CSA-02.2](docs/CSA-02.2-roles-permisos.md).

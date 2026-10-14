@@ -1,0 +1,82 @@
+"""Política versionable: permisos anclados al ContentType existente de Usuario."""
+
+from dataclasses import dataclass
+from types import MappingProxyType
+
+PERMISSION_APP_LABEL = "usuarios"
+PERMISSION_MODEL = "usuario"
+
+DIRECTION = "Dirección"
+ACADEMIC_COORDINATION = "Coordinación Académica"
+SECRETARIAT = "Secretaría"
+TEACHER = "Docente"
+
+
+@dataclass(frozen=True)
+class PermissionDefinition:
+    codename: str
+    name: str
+    module_key: str
+    required_roles: frozenset[str] = frozenset()
+    delegable_to_teacher: bool = False
+
+    @property
+    def identifier(self):
+        return f"{PERMISSION_APP_LABEL}.{self.codename}"
+
+
+PERMISSION_DEFINITIONS = (
+    PermissionDefinition("consultar_inscripciones", "Consultar inscripciones", "inscripciones", delegable_to_teacher=True),
+    PermissionDefinition("registrar_preinscripciones", "Registrar preinscripciones", "inscripciones"),
+    PermissionDefinition("formalizar_inscripciones", "Formalizar inscripciones", "inscripciones"),
+    PermissionDefinition("solicitar_correcciones_inscripcion", "Solicitar correcciones de inscripciones", "inscripciones"),
+    PermissionDefinition("autorizar_correcciones_inscripcion", "Autorizar correcciones de inscripciones", "inscripciones", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+    PermissionDefinition("consultar_pagos", "Consultar pagos", "pagos"),
+    PermissionDefinition("registrar_cobro_inscripcion", "Registrar cobros de inscripción", "pagos"),
+    PermissionDefinition("registrar_cobro_mensualidad", "Registrar cobros de mensualidades", "pagos"),
+    PermissionDefinition("solicitar_mensualidad_parcial", "Solicitar autorización de mensualidad parcial", "pagos"),
+    PermissionDefinition("aprobar_mensualidad_parcial", "Aprobar mensualidad parcial", "pagos", frozenset({DIRECTION})),
+    PermissionDefinition("solicitar_anulacion_pago", "Solicitar anulación de pagos", "pagos"),
+    PermissionDefinition("autorizar_anulacion_pago", "Autorizar anulación de pagos", "pagos", frozenset({DIRECTION})),
+    PermissionDefinition("consultar_personal_autorizado", "Consultar personal autorizado", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+    PermissionDefinition("habilitar_acceso_docentes", "Habilitar acceso de docentes a módulos permitidos", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+)
+
+PERMISSIONS = MappingProxyType({item.codename: item for item in PERMISSION_DEFINITIONS})
+PERMISSIONS_BY_IDENTIFIER = MappingProxyType({item.identifier: item for item in PERMISSION_DEFINITIONS})
+
+ROLE_PERMISSIONS = MappingProxyType({
+    DIRECTION: frozenset({
+        "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
+        "autorizar_correcciones_inscripcion", "consultar_pagos", "aprobar_mensualidad_parcial",
+        "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+    }),
+    ACADEMIC_COORDINATION: frozenset({
+        "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
+        "autorizar_correcciones_inscripcion", "consultar_personal_autorizado", "habilitar_acceso_docentes",
+    }),
+    SECRETARIAT: frozenset({
+        "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
+        "solicitar_correcciones_inscripcion",
+    }),
+    TEACHER: frozenset(),
+})
+
+
+def validate_catalog():
+    """Rechaza errores declarativos antes de escribir grupos o permisos."""
+    if len(PERMISSIONS) != len(PERMISSION_DEFINITIONS):
+        raise ValueError("El catálogo contiene identificadores duplicados.")
+    for role, codes in ROLE_PERMISSIONS.items():
+        for code in codes:
+            definition = PERMISSIONS.get(code)
+            if definition is None:
+                raise ValueError(f"Permiso desconocido en la matriz: {code}.")
+            if definition.required_roles and role not in definition.required_roles:
+                raise ValueError(f"Asignación incompatible con la política: {role}, {code}.")
+    for definition in PERMISSION_DEFINITIONS:
+        if definition.delegable_to_teacher and (
+            definition.module_key != "inscripciones" or definition.required_roles
+            or not definition.codename.startswith("consultar_")
+        ):
+            raise ValueError("La delegación docente solo admite consultas académicas expresamente permitidas.")

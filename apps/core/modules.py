@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from .constants import SCHOOL_YEAR
+from .role_catalog import PERMISSIONS
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ DASHBOARD_MODULES = (
         icon="enrollment",
         tone="teal",
         status=f"En desarrollo — Inscripciones {SCHOOL_YEAR}",
+        permission=PERMISSIONS["consultar_inscripciones"].identifier,
     ),
     Module(
         key="calendario",
@@ -36,7 +38,7 @@ DASHBOARD_MODULES = (
     ),
     Module(
         key="horario",
-        title="Horario diario",
+        title="Horarios",
         description="Organización de la jornada escolar.",
         icon="clock",
         tone="violet",
@@ -54,6 +56,7 @@ DASHBOARD_MODULES = (
         description="Gestión de los pagos escolares.",
         icon="wallet",
         tone="blue",
+        permission=PERMISSIONS["consultar_pagos"].identifier,
     ),
     Module(
         key="estado-cuenta",
@@ -61,6 +64,7 @@ DASHBOARD_MODULES = (
         description="Consulta de movimientos y saldos.",
         icon="receipt",
         tone="teal",
+        permission=PERMISSIONS["consultar_pagos"].identifier,
     ),
     Module(
         key="notas",

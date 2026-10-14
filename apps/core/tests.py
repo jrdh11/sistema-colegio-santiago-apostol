@@ -1,10 +1,12 @@
 """Permisos de futuros módulos, siempre con datos en la base aislada de pruebas."""
 
 from dataclasses import replace
+from io import StringIO
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group, Permission
 from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase
 
@@ -16,17 +18,18 @@ from .permissions import can_access_module, module_access_required
 class AccesoModulosTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        call_command("configurar_roles", stdout=StringIO(), verbosity=0)
         cls.usuario = get_user_model().objects.create_user(username="permisos_ficticio")
         cls.superusuario = get_user_model().objects.create_user(
             username="super_permisos_ficticio", is_superuser=True, is_staff=True,
         )
         cls.permission = Permission.objects.get(
-            content_type__app_label="usuarios", codename="view_usuario"
+            content_type__app_label="usuarios", codename="consultar_inscripciones"
         )
         cls.module = replace(
             DASHBOARD_MODULES[0],
             enabled=True,
-            permission="usuarios.view_usuario",
+            permission="usuarios.consultar_inscripciones",
             url_name="core:dashboard",
         )
 
@@ -47,7 +50,7 @@ class AccesoModulosTests(TestCase):
         self.assertTrue(can_access_module(self.usuario, self.module))
 
     def test_grupo_nativo_permite_acceso_sin_privilegios_administrativos(self):
-        group = Group.objects.create(name=INSTITUTIONAL_ROLES[-1])
+        group = Group.objects.get(name=INSTITUTIONAL_ROLES[-1])
         group.permissions.add(self.permission)
         self.usuario.groups.add(group)
         self.assertTrue(can_access_module(self.usuario, self.module))

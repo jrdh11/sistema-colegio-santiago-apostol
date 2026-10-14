@@ -8,12 +8,10 @@
       <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#institution-menu" aria-label="Cerrar menú"></button>
     </div>
     <div class="offcanvas-body sidebar-content">
-      {% include "includes/brand.html" %}
+      <a href="{% url 'core:dashboard' %}" class="sidebar-brand">{% include "includes/brand.html" %}</a>
       <div class="sidebar-divider"></div>
       <nav aria-label="Navegación principal">
-        <span class="nav-section-label">PRINCIPAL</span>
         <a href="{% url 'core:dashboard' %}" class="sidebar-link active" aria-current="page">{% include "includes/icon.html" with name="grid" %}<span>Inicio</span></a>
-        <span class="nav-section-label modules-nav-label">MÓDULOS</span>
         <ul class="sidebar-modules">
           {% for module in modules %}
           <li>
@@ -25,24 +23,22 @@
         </ul>
         {% if request.user.is_staff %}
           <div class="sidebar-divider"></div>
-          <a href="{% url 'admin:index' %}" class="sidebar-link admin-link">{% include "includes/icon.html" with name="settings" %}<span>Administración</span>{% include "includes/icon.html" with name="arrow-right" icon_class="nav-arrow" %}</a>
+          <a href="{% url 'admin:index' %}" class="sidebar-link admin-link">{% include "includes/icon.html" with name="settings" %}<span>Administración</span></a>
         {% endif %}
       </nav>
-      <div class="sidebar-bottom"><span>Año escolar</span><strong>{{ school_year }}</strong><small>Colegio Santiago Apóstol</small></div>
     </div>
   </aside>
   <div class="app-workspace">
     <header class="institution-topbar">
       <div class="topbar-identity">
         <button class="mobile-menu-toggle d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#institution-menu" aria-controls="institution-menu" aria-label="Abrir menú de navegación">{% include "includes/icon.html" with name="menu" %}</button>
-        <div><div class="topbar-institution">Colegio Santiago Apóstol</div><div class="topbar-subtitle">Sistema Integral de Gestión Escolar</div></div>
+        <h1 class="topbar-title">Panel principal</h1>
       </div>
       <div class="topbar-account">
-        <span class="user-avatar" aria-hidden="true">{{ request.user.get_full_name|default:request.user.username|slice:":1"|upper }}</span>
-        <div class="account-details"><span class="account-name">{{ request.user.get_full_name|default:request.user.username }}</span><span class="account-session"><span class="small-dot"></span> Sesión activa</span></div>
+        <span class="account-name">{{ request.user.get_full_name|default:request.user.username }}</span>
         <form method="post" action="{% url 'usuarios:logout' %}" class="logout-form">
           {% csrf_token %}
-          <button type="submit" class="logout-button" aria-label="Cerrar sesión">{% include "includes/icon.html" with name="logout" %}<span class="d-none d-xl-inline">Cerrar sesión</span></button>
+          <button type="submit" class="logout-button" aria-label="Cerrar sesión" title="Cerrar sesión">{% include "includes/icon.html" with name="logout" %}<span class="d-none d-md-inline">Cerrar sesión</span></button>
         </form>
       </div>
     </header>
@@ -50,7 +46,6 @@
       {% include "includes/messages.html" %}
       {% block content %}{% endblock %}
     </main>
-    <footer class="dashboard-footer"><span>© {{ school_year }} Colegio Santiago Apóstol</span><span>Sistema Integral de Gestión Escolar</span></footer>
   </div>
 </div>
 {% endblock %}

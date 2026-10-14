@@ -2,17 +2,16 @@
 
 from dataclasses import asdict
 
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
 from .constants import SCHOOL_YEAR
 from .modules import DASHBOARD_MODULES
-from .permissions import can_access_module
+from .permissions import active_login_required, can_access_module
 
 
-@login_required
+@active_login_required
 @never_cache
 def dashboard(request):
     modules = []
