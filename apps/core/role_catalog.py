@@ -40,6 +40,8 @@ PERMISSION_DEFINITIONS = (
     PermissionDefinition("autorizar_anulacion_pago", "Autorizar anulación de pagos", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("consultar_caja_general", "Consultar caja general", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("aprobar_cierre_caja", "Aprobar cierre de caja", "pagos", frozenset({DIRECTION})),
+    PermissionDefinition("configurar_requisitos_documentales", "Configurar requisitos documentales", "documentacion", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
+    PermissionDefinition("registrar_documentacion", "Registrar documentación estudiantil", "documentacion", frozenset({DIRECTION, ACADEMIC_COORDINATION, SECRETARIAT})),
     PermissionDefinition("consultar_personal_autorizado", "Consultar personal autorizado", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("habilitar_acceso_docentes", "Habilitar acceso de docentes a módulos permitidos", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("crear_personal_institucional", "Crear cuentas institucionales autorizadas", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
@@ -56,16 +58,19 @@ ROLE_PERMISSIONS = MappingProxyType({
         "autorizar_correcciones_inscripcion", "consultar_pagos", "aprobar_mensualidad_parcial",
         "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
         "consultar_caja_general", "aprobar_cierre_caja",
+        "configurar_requisitos_documentales", "registrar_documentacion",
         "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     }),
     ACADEMIC_COORDINATION: frozenset({
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "autorizar_correcciones_inscripcion", "consultar_personal_autorizado", "habilitar_acceso_docentes",
         "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
+        "configurar_requisitos_documentales", "registrar_documentacion",
     }),
     SECRETARIAT: frozenset({
         "consultar_inscripciones", "registrar_preinscripciones", "formalizar_inscripciones",
         "solicitar_correcciones_inscripcion",
+        "registrar_documentacion",
     }),
     TEACHER: frozenset(),
 })

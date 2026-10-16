@@ -1,0 +1,6 @@
+{% extends "documentacion/base.html" %}
+{% block title %}{% if requisito %}Nueva versión de requisito{% else %}Configurar requisito{% endif %}{% endblock %}
+{% block document_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'documentacion:requisitos' %}">Volver a requisitos</a><h2>{% if requisito %}Nueva versión de requisito{% else %}Configurar requisito{% endif %}</h2>{% if requisito %}<span class="enrollment-reference">{{ requisito.tipo_documento.nombre }} · Versión actual {{ requisito.version }}</span>{% endif %}</div></header>
+<form method="post" class="document-form">{% csrf_token %}{% include "documentacion/includes/errores.html" %}<section class="enrollment-panel"><div class="enrollment-form-grid">{% for field in form %}{% include "documentacion/includes/campo.html" %}{% endfor %}</div></section><div class="enrollment-submit-row"><a class="enrollment-button enrollment-button-secondary" href="{% url 'documentacion:requisitos' %}">Cancelar</a><button class="enrollment-button enrollment-button-primary" type="submit">Guardar requisito</button></div></form>
+{% endblock %}

@@ -1,0 +1,20 @@
+.document-module { min-width: 0; }
+.document-notice { padding: 1rem; border-left: 3px solid var(--csa-yellow); background: var(--csa-surface-muted); color: var(--csa-midnight); }
+.document-form .enrollment-form-grid { align-items: start; }
+.document-form .enrollment-field:has(textarea), .document-form .enrollment-field:has(input[name="nombre"]) { grid-column: 1 / -1; }
+.document-check { display: grid; grid-template-columns: 1.4rem 1fr; align-items: start; gap: .5rem .75rem; }
+.document-check .form-label { grid-column: 2; margin: 0; }
+.document-check input { grid-column: 1; grid-row: 1; min-width: 1.25rem; min-height: 1.25rem; margin-top: .15rem; }
+.document-check .field-help, .document-check .enrollment-field-error { grid-column: 1 / -1; }
+.document-prepare { display: grid; gap: 1rem; justify-items: start; }
+.document-table { table-layout: fixed; }
+.document-table th:first-child { width: 24%; }
+.document-table th, .document-table td, .document-notes, .document-reference { overflow-wrap: anywhere; }
+.document-description { display: block; margin-top: .35rem; }
+.document-row-actions { display: flex; flex-wrap: wrap; gap: .25rem .9rem; }
+.document-row-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+.document-state { font-weight: 600; }
+.document-type-history { padding-left: 1.4rem; }
+.document-type-history p { margin: .25rem 0 1rem; }
+.document-notes p { margin: .25rem 0; }
+@media (max-width: 767.98px) { .document-table { table-layout: auto; } .document-row-actions { justify-content: flex-end; } .document-form .enrollment-submit-row > * { flex: 1 1 100%; } }

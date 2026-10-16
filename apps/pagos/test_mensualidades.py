@@ -272,7 +272,7 @@ class MensualidadesTests(RegistroHTTPBase):
             self.assertFalse(controller.has_change_permission(request))
             self.assertFalse(controller.has_delete_permission(request))
         self.assertEqual(self.direccion.user_permissions.count(), 0)
-        self.assertEqual(len(self.direccion.get_group_permissions()), 14)
+        self.assertEqual(len(self.direccion.get_group_permissions()), 16)
 
     def test_correcciones_personales_conservan_obligacion_y_academicas_siguen_bloqueadas(self):
         registro = self.formalizar()

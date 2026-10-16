@@ -76,7 +76,7 @@ class CajaCompartidaTests(RegistroHTTPBase):
             self.abrir(actor=self.otra_caja)
         self.assertEqual(JornadaCaja.objects.count(), 1)
         self.assertEqual(self.direccion.user_permissions.count(), 0)
-        self.assertEqual(len(self.direccion.get_group_permissions()), 14)
+        self.assertEqual(len(self.direccion.get_group_permissions()), 16)
 
     def test_cobros_de_dos_cajeros_y_parcialidades_generan_entradas_exactas(self):
         jornada = self.abrir()

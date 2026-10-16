@@ -8,7 +8,8 @@ preinscripciones, consulta de expedientes, correcciones autorizadas y cobros de
 inscripción y mensualidades en efectivo, con formalización, autorizaciones,
 auditoría, comprobantes internos y anulaciones mediante reversiones autorizadas.
 La caja institucional única incorpora apertura, arqueo, cierre de Dirección y
-reportes. No se registran devoluciones físicas de efectivo.
+reportes. El seguimiento documental conserva requisitos versionados y recepción
+física auditada. No se registran devoluciones físicas de efectivo.
 
 ## Tecnologías
 
@@ -30,6 +31,7 @@ apps/
   academico/            Catálogos, oferta por ciclo y tarifas versionadas
   core/                 Dashboard, catálogo de módulos y controles de acceso
   correcciones/         Solicitudes, autorizaciones, auditoría y avisos internos
+  documentacion/        Catálogo, requisitos versionados y recepción física auditada
   estudiantes/          Expedientes reutilizables, encargados y fotografías privadas
   inscripciones/        Preinscripciones, formularios, listados y fichas de consulta
   pagos/                Cobros, autorizaciones, reversiones y caja única compartida
@@ -106,7 +108,7 @@ En una instalación nueva o cuando existan migraciones pendientes:
 .\.venv\Scripts\python.exe manage.py configurar_oferta_2027
 ```
 
-La base existente del proyecto contiene 32 migraciones, los catálogos de 2027
+La base existente del proyecto contiene 33 migraciones, los catálogos de 2027
 y un superusuario creado manualmente. No debe eliminarse ni recrearse.
 La base no viaja en Git; una copia nueva comienza con su propia SQLite.
 
@@ -138,8 +140,8 @@ Las pruebas usan una base aislada y configuración ficticia; no crean usuarios e
 migraciones con `manage.py makemigrations`, y aplicar únicamente las revisadas.
 Los archivos Python de `apps/*/migrations/` deben versionarse.
 
-La suite conserva las 287 pruebas anteriores y añade ocho escenarios de
-caja compartida: 295 pruebas en total. El año escolar del panel está fijado en
+La suite conserva las 307 pruebas anteriores y añade cuatro escenarios de
+diploma por procedencia y entrega posterior: 311 pruebas en total. El año escolar del panel está fijado en
 2027 mediante `apps/core/constants.py`. El catálogo de módulos y los controles
 para sus futuras vistas se encuentran en `apps/core/modules.py` y
 `apps/core/permissions.py`; únicamente Inscripciones está habilitado, con acceso
@@ -147,7 +149,7 @@ según los permisos del usuario.
 
 ## Roles institucionales
 
-`apps/core/role_catalog.py` declara los 19 permisos, sus autoridades y la matriz
+`apps/core/role_catalog.py` declara los 21 permisos, sus autoridades y la matriz
 de Dirección, Coordinación Académica, Secretaría y Docente. Los permisos se
 asocian al ContentType existente de `usuarios.Usuario`; no hay migraciones nuevas.
 
@@ -164,7 +166,7 @@ No crea usuarios, no asigna grupos a cuentas ni cambia flags o contraseñas.
 La matriz de estos grupos se mantiene en el catálogo; una edición manual de sus
 permisos gestionados se reconciliará en la siguiente ejecución.
 
-Dirección recibe 14 permisos, Coordinación 9, Secretaría 4 y Docente 0. Los
+Dirección recibe 16 permisos, Coordinación 11, Secretaría 5 y Docente 0. Los
 usuarios activos autenticados que ya cambiaron su contraseña temporal conservan
 acceso al dashboard. Los permisos de
 cobro y solicitudes financieras requieren asignación individual explícita al
@@ -192,7 +194,9 @@ La rama inicial es `main`. El commit `e924736` conserva el estado de CSA-01;
 identidad visual y login flotante del estado estable de CSA-02. `d3ea723` conserva
 el catálogo académico y tarifas de CSA-03.1. `85ce363` conserva el código estable
 acumulado de CSA-04 y CSA-05.1. `6fb27f6` conserva mensualidades y anulaciones de
-CSA-05.2 y CSA-05.3. CSA-05.4 queda sin commit para revisión.
+CSA-05.2 y CSA-05.3. `812dc6c` conserva el control, arqueo y cierre de caja de
+CSA-05.4. El cierre de CSA-06 consolida CSA-06.1, CSA-06.1.1 y CSA-06.1.2 en el
+commit local `CSA-06: control documental fisico y requisitos 2027`.
 Revisar los archivos antes de cualquier incorporación:
 
 ```powershell
@@ -246,7 +250,7 @@ Entrar en Inscripciones desde el dashboard o visitar `/inscripciones/`.
 `usuarios.consultar_inscripciones` permite listar, buscar y consultar fichas;
 `usuarios.registrar_preinscripciones` permite abrir y enviar el formulario de
 `/inscripciones/nueva/`. Reutilizar un expediente requiere ambos permisos.
-Los grupos existentes no cambian y Docente no recibe acceso por defecto.
+Se conservan esos permisos y Docente no recibe acceso por defecto.
 
 El formulario selecciona nivel, carrera cuando corresponde y grado. La jornada
 se determina automáticamente desde la oferta disponible; si existen varias
@@ -480,3 +484,87 @@ cambiar de fecha bloquea nuevos cobros hasta resolverla. No se abren jornadas
 reales automáticamente ni se crean movimientos de ejemplo.
 
 Reporte, respaldo y verificaciones: [CSA-05.4](docs/CSA-05.4-control-caja.md).
+
+## Documentación estudiantil
+
+La sección **Documentación** de cada ficha abre su lista de recepción física.
+Dirección y Coordinación configuran tipos y requisitos desde **Requisitos
+documentales**, en `/documentacion/requisitos/` y `/documentacion/catalogo/`.
+Coordinación administra únicamente el ámbito Académico; Dirección también el
+Administrativo. La migración deja el catálogo vacío; la configuración inicial
+2027 autorizada se aplica expresamente con el comando siguiente:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py configurar_documentos_2027 --dry-run
+.\.venv\Scripts\python.exe manage.py configurar_documentos_2027
+```
+
+Configura seis tipos y diez reglas vigentes: cuatro documentos universales;
+certificación de estudios excepto Prekinder; diploma en todos los niveles y grados
+solo cuando `Inscripcion.estudia_en_colegio=False`. Para continuidad no se incluye
+el diploma. Prekinder recibe cinco requisitos para nuevos y cuatro para continuidad;
+los demás grados, seis y cinco respectivamente. Si no existe un nivel anterior
+que permita presentar diploma, una autoridad puede registrar No aplica con motivo,
+sin simular recepción. El catálogo sigue sujeto a revisión institucional.
+
+Los requisitos obligatorios son necesarios para completar posteriormente el
+expediente. No exigen entrega inmediata, no tienen una fecha límite inventada ni
+bloquean preinscripción, formalización por pago o cobros. La recepción posterior
+conserva fecha, responsable e historial, sin cambiar la matrícula o sus finanzas.
+No se solicita carga digital.
+
+Para una base con las tres reglas anteriores del diploma, crear y verificar antes
+un respaldo consistente de SQLite y ejecutar:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py configurar_documentos_2027 --actualizar-diploma --dry-run
+.\.venv\Scripts\python.exe manage.py configurar_documentos_2027 --actualizar-diploma
+```
+
+El procedimiento reconoce exclusivamente los tres alcances anteriores intactos,
+crea tres versiones auditadas y conserva las otras nueve reglas. En la base
+actualizada quedan quince registros históricos y diez vigentes. Repetirlo no
+escribe ni duplica información. Configuraciones ajenas se informan como conflicto
+antes de escribir. Las listas ya aplicadas y su historial permanecen intactos.
+
+La simulación solo consulta; la carga es atómica e idempotente. Requiere una cuenta
+ordinaria de Dirección autorizada como responsable de auditoría. Se selecciona
+automáticamente solo si hay una elegible; con varias se indica `--actor-id`.
+No crea cuentas ni cambia permisos. Si difiere una configuración existente,
+se detiene sin sobrescribirla ni reactivar reglas retiradas. Las listas históricas
+no se regeneran; las futuras reciben la configuración vigente mediante los
+servicios existentes. Para revisiones posteriores se usa la interfaz de versiones.
+
+Las reglas permiten ciclo, nivel, carrera, grado y condición Nuevo/Continuidad.
+La continuidad se obtiene de la procedencia del mismo colegio registrada en la
+inscripción. Los ámbitos académicos se validan en el servidor y se rechazan
+reglas superpuestas del mismo documento. Cada cambio de regla crea una versión
+con motivo y conserva la anterior. Los cambios de tipos también quedan auditados.
+
+El registro de inscripción genera la lista dentro de su transacción, sin marcar
+documentos recibidos. Las inscripciones anteriores o listas inicialmente vacías
+se preparan mediante POST autorizado. Consultar nunca genera registros. Una
+lista sin requisitos aplicables muestra **Requisitos pendientes de configuración**.
+Las listas ya preparadas conservan nombres, obligatoriedad y versiones aplicadas;
+los cambios del catálogo no las reescriben. Si cambia su contexto académico,
+se señala la necesidad de revisión, sin recalcular ni declarar completa la lista.
+
+Secretaría consulta, registra recepción u observaciones y agrega notas auditadas.
+Corregir estados confirmados, volver a Pendiente o establecer No aplica requiere
+Dirección o Coordinación, motivo y confirmación. Los cambios se confirman con su
+historial en una sola transacción; se comprueba la versión revisada para evitar
+sobrescribir cambios recientes. Fecha y responsable proceden del servidor.
+
+Se reutiliza `usuarios.consultar_inscripciones` con rol institucional real. Los
+dos permisos nuevos son `usuarios.configurar_requisitos_documentales` y
+`usuarios.registrar_documentacion`, concedidos mediante la matriz declarativa,
+sin permisos individuales. El administrador técnico conserva consulta en Admin,
+sin autoridad institucional automática en las pantallas documentales.
+
+La documentación es independiente de matrícula y dinero: no formaliza, modifica
+tarifas, bloquea pagos o cambia caja. Recibido significa recepción física;
+**no se adjuntan archivos digitales**. CSA-06.2 preparará su almacenamiento privado
+y acceso autenticado; no existe una ruta pública de documentos.
+
+Reportes y verificaciones: [CSA-06.1](docs/CSA-06.1-control-documental.md) y
+[CSA-06.1.1](docs/CSA-06.1.1-configuracion-documental-2027.md).

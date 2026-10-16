@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     "apps.inscripciones.apps.InscripcionesConfig",
     "apps.correcciones.apps.CorreccionesConfig",
     "apps.pagos.apps.PagosConfig",
+    "apps.documentacion.apps.DocumentacionConfig",
 ]
 
 MIDDLEWARE = [

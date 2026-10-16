@@ -1,0 +1,6 @@
+{% extends "inscripciones/base.html" %}
+{% load static %}
+{% block topbar_title %}Documentación{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'documentacion/css/documentacion.css' %}">{% endblock %}
+{% block extra_js %}{% endblock %}
+{% block enrollment_content %}<div class="document-module">{% block document_content %}{% endblock %}</div>{% endblock %}

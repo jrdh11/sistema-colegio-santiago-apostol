@@ -12,7 +12,7 @@ class CambioPasswordObligatorioMiddleware(MiddlewareMixin):
     permitidas = frozenset({"usuarios:login", "usuarios:logout", "usuarios:cambiar_password"})
 
     def process_request(self, request):
-        if request.path in {"/login/", "/cambiar-contrasena/"} or request.path.startswith(("/usuarios/", "/correcciones/", "/pagos/", "/inscripciones/")):
+        if request.path in {"/login/", "/cambiar-contrasena/"} or request.path.startswith(("/usuarios/", "/correcciones/", "/pagos/", "/inscripciones/", "/documentacion/")):
             request.exception_reporter_filter = CredencialesExceptionReporterFilter()
             request.sensitive_post_parameters = "__ALL__"
 

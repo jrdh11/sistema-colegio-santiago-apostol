@@ -82,6 +82,9 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                 tipo_establecimiento=datos.get("tipo_establecimiento", ""), observaciones=datos.get("observaciones", ""),
                 tarifa=tarifa, costo_inscripcion=tarifa.inscripcion, costo_mensualidad=tarifa.mensualidad, moneda=tarifa.moneda,
             )
+            from apps.documentacion.services import generar_documentacion_inscripcion
+
+            generar_documentacion_inscripcion(inscripcion=registro, actor=actor)
             return registro, True
     except Exception as error:
         # El almacenamiento de archivos no forma parte de la transacción SQL.

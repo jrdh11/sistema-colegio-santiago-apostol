@@ -1,0 +1,7 @@
+{% extends "documentacion/base.html" %}
+{% block title %}{% if tipo %}Editar tipo de documento{% else %}Crear tipo de documento{% endif %}{% endblock %}
+{% block document_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'documentacion:catalogo' %}">Volver al catálogo</a><h2>{% if tipo %}Editar tipo de documento{% else %}Crear tipo de documento{% endif %}</h2>{% if tipo %}<span class="enrollment-reference">{{ tipo.codigo }} · {{ tipo.get_ambito_display }}</span>{% endif %}</div></header>
+<form method="post" class="document-form">{% csrf_token %}{% include "documentacion/includes/errores.html" %}<section class="enrollment-panel"><div class="enrollment-form-grid">{% for field in form %}{% include "documentacion/includes/campo.html" %}{% endfor %}</div></section><div class="enrollment-submit-row"><a class="enrollment-button enrollment-button-secondary" href="{% url 'documentacion:catalogo' %}">Cancelar</a><button class="enrollment-button enrollment-button-primary" type="submit">Guardar tipo</button></div></form>
+{% if tipo.historial_cambios %}<section class="enrollment-panel"><h3 class="section-title">Historial del catálogo</h3><ol class="document-type-history">{% for cambio in tipo.historial_cambios %}<li>Versión {{ cambio.version }}<p class="document-notes">{{ cambio.motivo }}</p></li>{% endfor %}</ol></section>{% endif %}
+{% endblock %}

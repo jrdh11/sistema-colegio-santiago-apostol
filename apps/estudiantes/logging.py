@@ -5,7 +5,7 @@ import re
 
 
 class PrivacidadExpedientesFilter(logging.Filter):
-    patron = re.compile(r"/(?:admin/)?(inscripciones|estudiantes|usuarios|cambiar-contrasena|correcciones|pagos)(?:[/?][^\s\"']*)?")
+    patron = re.compile(r"/(?:admin/)?(inscripciones|estudiantes|usuarios|cambiar-contrasena|correcciones|pagos|documentacion)(?:[/?][^\s\"']*)?")
 
     def limpiar(self, valor):
         return self.patron.sub(r"/\1/[privado]", valor) if isinstance(valor, str) else valor

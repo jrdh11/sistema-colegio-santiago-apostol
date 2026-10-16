@@ -136,7 +136,7 @@ class AnulacionesTests(RegistroHTTPBase):
         seguro.force_login(self.direccion)
         self.assertEqual(seguro.post(reverse("pagos:anulacion_aprobar", args=[siguiente.identificador]), {}).status_code, 403)
         self.assertEqual(self.direccion.user_permissions.count(), 0)
-        self.assertEqual(len(self.direccion.get_group_permissions()), 14)
+        self.assertEqual(len(self.direccion.get_group_permissions()), 16)
 
     def test_reversion_inscripcion_con_otros_abonos_conserva_matricula_y_comprobantes(self):
         registro, original = self.formalizar("100.00")
