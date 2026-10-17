@@ -29,9 +29,16 @@
 .enrollment-module .field-help { margin-top: .5rem; overflow-wrap: anywhere; }
 .enrollment-module .form-label { font-size: .875rem; }
 .field-required { color: var(--csa-muted); }
-.enrollment-filter-form { display: grid; gap: 1rem; }
-.enrollment-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.enrollment-filter-search { max-width: 40rem; }
+.enrollment-filter-panel { padding: .75rem; }
+.enrollment-filter-form { display: block; }
+.enrollment-filter-row > * { min-width: 0; }
+.enrollment-filter-row + .enrollment-filter-row { margin-top: 0; }
+.enrollment-filter-form .form-label { display: block; margin: 0 0 .125rem; color: var(--csa-muted); font-size: .75rem; font-weight: 400; line-height: 1.5; }
+.enrollment-filter-form .form-control, .enrollment-filter-form .form-select { min-height: 40px; padding-top: .375rem; padding-bottom: .375rem; text-overflow: ellipsis; }
+.enrollment-filter-form .form-control { padding-left: .75rem; padding-right: .75rem; }
+.enrollment-filter-form .form-select { padding-right: 2rem; }
+.enrollment-filter-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
+.enrollment-filter-actions .enrollment-button { min-width: 0; min-height: 40px; width: 100%; padding: .375rem .25rem; font-size: .8125rem; white-space: nowrap; }
 .enrollment-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .875rem; }
 .enrollment-table th { color: var(--csa-muted); font-weight: 500; font-size: .8125rem; }
 .enrollment-table th, .enrollment-table td { padding: 1rem .625rem; vertical-align: top; border-bottom: 1px solid var(--csa-border); text-align: left; overflow-wrap: anywhere; }
@@ -112,12 +119,21 @@
   .enrollment-table th:nth-child(4) { width: 22%; }
 }
 @media (max-width: 1199.98px) {
+  .enrollment-filter-actions .enrollment-button { padding-left: .125rem; padding-right: .125rem; font-size: .75rem; }
   .enrollment-table { table-layout: auto; }
   .enrollment-table th, .enrollment-table td { padding-left: .375rem; padding-right: .375rem; }
   .enrollment-reference { max-width: 9rem; }
 }
+@media (max-width: 991.98px) {
+  .enrollment-filter-search-cell { order: 0; }
+  .enrollment-filter-actions-cell { order: 1; }
+  .enrollment-filter-cycle-cell { order: 2; }
+  .enrollment-filter-state-cell { order: 3; }
+  .enrollment-filter-form[data-mobile-filters="true"] .enrollment-filter-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .enrollment-filter-form .form-control, .enrollment-filter-form .form-select { min-height: 44px; }
+  .enrollment-filter-actions .enrollment-button { min-height: 44px; padding: .5rem; font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
+}
 @media (max-width: 767.98px) {
-  .enrollment-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .enrollment-records { padding: 1rem; }
   .enrollment-table, .enrollment-table tbody, .enrollment-table tr, .enrollment-table td { display: block; width: 100%; }
   .enrollment-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -135,7 +151,7 @@
   .enrollment-heading { align-items: flex-start; }
   .enrollment-heading .enrollment-actions { width: 100%; }
   .enrollment-actions .enrollment-button { flex: 1 1 auto; }
-  .enrollment-form-grid, .enrollment-filter-grid, .record-data-grid { grid-template-columns: minmax(0, 1fr); }
+  .enrollment-form-grid, .record-data-grid { grid-template-columns: minmax(0, 1fr); }
   .enrollment-fees { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .enrollment-submit-row { flex-direction: column; align-items: stretch; }
   .enrollment-submit-row .enrollment-button { width: 100%; }

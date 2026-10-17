@@ -1,5 +1,8 @@
 {% extends "inscripciones/base.html" %}
+{% load static %}
 {% block title %}Inscripciones{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'inscripciones/css/inscripciones.css' %}?v=csaux011">{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/listado_filtros.js' %}?v=csaux011" defer></script>{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading">
   <div><h2>Inscripciones</h2><span class="enrollment-cycle">Ciclo escolar {{ school_year }}</span></div>
@@ -13,19 +16,33 @@
   <span><strong>{{ conteos.preinscritos }}</strong> preinscritos</span>
   <span><strong>{{ conteos.inscritos }}</strong> inscritos</span>
 </div>
-<section class="enrollment-panel" aria-labelledby="filters-title">
-  <h3 id="filters-title" class="section-title">Buscar y filtrar</h3>
-  <form method="get" class="enrollment-filter-form" action="{% url 'inscripciones:listado' %}">
-    <div class="enrollment-filter-search">{% include "inscripciones/includes/campo.html" with field=filtros.q %}</div>
-    <div class="enrollment-filter-grid">
-      {% include "inscripciones/includes/campo.html" with field=filtros.ciclo_escolar %}
-      {% include "inscripciones/includes/campo.html" with field=filtros.jornada %}
-      {% include "inscripciones/includes/campo.html" with field=filtros.nivel %}
-      {% include "inscripciones/includes/campo.html" with field=filtros.carrera %}
-      {% include "inscripciones/includes/campo.html" with field=filtros.grado %}
-      {% include "inscripciones/includes/campo.html" with field=filtros.estado %}
+<section class="enrollment-panel enrollment-filter-panel" aria-labelledby="filters-title">
+  <h3 id="filters-title" class="visually-hidden">Buscar y filtrar</h3>
+  <form method="get" class="enrollment-filter-form" data-enrollment-filters action="{% url 'inscripciones:listado' %}">
+    <div class="row g-2 align-items-end enrollment-filter-row">
+      <div class="col-12 col-lg-5 enrollment-filter-search-cell">
+        <div class="enrollment-field">
+          <label class="form-label" for="{{ filtros.q.id_for_label }}">Buscar estudiante</label>
+          {{ filtros.q }}
+          {% if filtros.q.errors %}<div class="enrollment-field-error" id="q-errors" role="alert">{% for error in filtros.q.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-lg-2 enrollment-filter-cycle-cell" id="enrollment-filter-cycle" data-filter-extra>{% include "inscripciones/includes/campo.html" with field=filtros.ciclo_escolar %}</div>
+      <div class="col-12 col-sm-6 col-lg-3 enrollment-filter-state-cell" id="enrollment-filter-state" data-filter-extra>{% include "inscripciones/includes/campo.html" with field=filtros.estado %}</div>
+      <div class="col-12 col-lg-2 enrollment-filter-actions-cell">
+        <div class="enrollment-filter-actions">
+          <button class="enrollment-button enrollment-button-secondary" type="button" aria-controls="enrollment-filter-cycle enrollment-filter-state enrollment-filter-academic" aria-expanded="true" data-filter-toggle hidden>Filtros</button>
+          <button class="enrollment-button enrollment-button-primary" type="submit">Buscar</button>
+          <a class="enrollment-button enrollment-button-quiet" href="{% url 'inscripciones:listado' %}" aria-label="Limpiar filtros">Limpiar</a>
+        </div>
+      </div>
     </div>
-    <div class="enrollment-filter-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Aplicar filtros</button><a class="enrollment-button enrollment-button-quiet" href="{% url 'inscripciones:listado' %}">Limpiar</a></div>
+    <div class="row g-2 align-items-end enrollment-filter-row" id="enrollment-filter-academic" data-filter-extra>
+      <div class="col-12 col-sm-6 col-lg-2">{% include "inscripciones/includes/campo.html" with field=filtros.jornada %}</div>
+      <div class="col-12 col-sm-6 col-lg-3">{% include "inscripciones/includes/campo.html" with field=filtros.nivel %}</div>
+      <div class="col-12 col-sm-6 col-lg-4">{% include "inscripciones/includes/campo.html" with field=filtros.carrera %}</div>
+      <div class="col-12 col-sm-6 col-lg-3">{% include "inscripciones/includes/campo.html" with field=filtros.grado %}</div>
+    </div>
   </form>
 </section>
 <section class="enrollment-panel enrollment-records" id="registros" aria-labelledby="records-title">
