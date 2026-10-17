@@ -1,0 +1,6 @@
+{% extends "pagos/caja/base.html" %}
+{% block title %}{% if operacion.tipo == 'ENTREGA' %}Entrega de custodia{% else %}Control intermedio{% endif %} {{ operacion.identificador }}{% endblock %}
+{% block enrollment_content %}
+<div class="enrollment-actions receipt-actions"><a class="enrollment-back" href="{% url 'pagos:caja_operacion' operacion.identificador %}">Volver al detalle</a><button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir</button></div>
+<article class="caja-report">{% if operacion.tipo == 'ENTREGA' %}{% include "includes/encabezado_institucional.html" with subtitulo="Entrega de custodia de efectivo" titulo_id="custodia-report-title" clase="enrollment-panel" %}{% else %}{% include "includes/encabezado_institucional.html" with subtitulo="Control intermedio de Caja General" titulo_id="custodia-report-title" clase="enrollment-panel" %}{% endif %}<p class="institution-document-period">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }} · {{ jornada.identificador }}</p>{% include "pagos/caja/custodia/includes/evidencia.html" %}<p class="receipt-disclaimer">Control interno de la misma Caja General. No constituye un cierre, retiro o devolución de efectivo ni una factura fiscal.</p></article>
+{% endblock %}

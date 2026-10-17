@@ -1,0 +1,11 @@
+{% extends "pagos/caja/base.html" %}
+{% block title %}{% if es_entrega %}Entregar caja{% else %}Realizar control de caja{% endif %}{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>{% if es_entrega %}Entregar caja{% else %}Realizar control de caja{% endif %}</h2><span class="enrollment-cycle">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }}</span></div></header>
+{% if es_entrega %}<p class="caja-notice">Al iniciar se reserva temporalmente la caja sin nuevos cobros ni arqueos de cierre. Se mostrará la hora de caducidad. Cuenta la totalidad del efectivo y solicita que la otra persona confirme desde su propia sesión. Puedes cancelar con motivo; al caducar la reserva se permite continuar las operaciones conservando la custodia anterior.</p>{% if custodia %}<p class="field-help">Custodia actual: {{ custodia.responsable.get_full_name|default:custodia.responsable.username }}.</p>{% else %}<p class="caja-notice">Dirección debe registrar primero la custodia inicial, sin inventar una entrega histórica.</p>{% endif %}{% else %}<p class="field-help">El corte conserva los movimientos actuales y no detiene los cobros. Si se reciben pagos durante el conteo, será necesario iniciar un nuevo corte y volver a contar.</p>{% endif %}
+{% include "pagos/mensualidades/includes/errores.html" %}
+<form method="post" class="enrollment-panel payment-form" data-caja-submit>{% csrf_token %}{{ form.token_operacion }}
+{% if es_entrega %}{% include "inscripciones/includes/campo.html" with field=form.receptor %}{% endif %}
+<label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>{{ form.confirmado.label }}</span></label>{% if form.confirmado.errors %}<div class="enrollment-field-error" id="confirmado-errors">{{ form.confirmado.errors }}</div>{% endif %}
+<div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">{% if es_entrega %}Iniciar entrega{% else %}Tomar corte e iniciar conteo{% endif %}</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Volver</a></div></form>
+{% endblock %}

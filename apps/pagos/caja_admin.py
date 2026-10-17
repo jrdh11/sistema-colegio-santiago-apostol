@@ -4,6 +4,7 @@ from django.contrib import admin
 
 from .caja_models import ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja
 from .mensual_admin import ConsultaMensualAdmin
+from .custodia_models import DetalleDenominacionConteo, EventoCustodiaCaja, HistorialOperacionCaja, OperacionConteoCaja
 
 
 @admin.register(CajaInstitucional)
@@ -40,3 +41,29 @@ class DetalleDenominacionArqueoAdmin(ConsultaMensualAdmin):
     list_display = ("arqueo", "tipo", "denominacion", "cantidad", "subtotal")
     list_filter = ("tipo", "arqueo__jornada__fecha_operativa")
     list_select_related = ("arqueo__jornada",)
+
+
+@admin.register(OperacionConteoCaja)
+class OperacionConteoCajaAdmin(ConsultaMensualAdmin):
+    list_display = ("identificador", "jornada", "tipo", "estado", "iniciado_por", "receptor", "total_contado", "fecha_inicio")
+    list_filter = ("tipo", "estado", "jornada__fecha_operativa")
+    list_select_related = ("jornada", "iniciado_por", "receptor")
+    search_fields = ("identificador",)
+
+
+@admin.register(DetalleDenominacionConteo)
+class DetalleDenominacionConteoAdmin(ConsultaMensualAdmin):
+    list_display = ("operacion", "tipo", "denominacion", "cantidad", "subtotal")
+    list_select_related = ("operacion",)
+
+
+@admin.register(HistorialOperacionCaja)
+class HistorialOperacionCajaAdmin(ConsultaMensualAdmin):
+    list_display = ("operacion", "estado_anterior", "estado_nuevo", "actor", "fecha")
+    list_select_related = ("operacion", "actor")
+
+
+@admin.register(EventoCustodiaCaja)
+class EventoCustodiaCajaAdmin(ConsultaMensualAdmin):
+    list_display = ("jornada", "tipo", "responsable", "registrado_por", "fecha")
+    list_select_related = ("jornada", "responsable", "registrado_por")

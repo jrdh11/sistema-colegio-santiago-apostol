@@ -160,6 +160,9 @@ def jornada_para_cobro(*, actor, fecha):
         raise ValidationError("Abre la Caja General antes de registrar efectivo; una jornada en arqueo no admite cobros.")
     if jornada.fecha_operativa != dia:
         raise ValidationError("La jornada pertenece a otra fecha. Debe cerrarse antes de recibir efectivo del día actual.")
+    from .custodia_services import verificar_disponibilidad_operativa
+
+    verificar_disponibilidad_operativa(jornada, actor)
     return jornada
 
 
@@ -384,6 +387,9 @@ def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones
             return anterior, False
         if actual.estado not in (actual.Estado.ABIERTA, actual.Estado.EN_ARQUEO):
             raise ValidationError("La jornada ya está cerrada y no admite nuevos conteos.")
+        from .custodia_services import verificar_disponibilidad_operativa
+
+        verificar_disponibilidad_operativa(actual, actor)
         resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
         diferencia = contado - resumen["efectivo_esperado"]
         if diferencia != CERO and not observaciones:
@@ -421,6 +427,9 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         actual = _jornada_bloqueada(jornada)
         if actual.estado == actual.Estado.CERRADA:
             return actual
+        from .custodia_services import verificar_disponibilidad_operativa
+
+        verificar_disponibilidad_operativa(actual, actor)
         if actual.estado != actual.Estado.EN_ARQUEO:
             raise ValidationError("Registra primero el conteo físico antes de aprobar el cierre.")
         ultimo = ArqueoCaja.objects.select_for_update().prefetch_related("denominaciones").filter(jornada=actual).order_by("-version").first()

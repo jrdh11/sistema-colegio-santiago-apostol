@@ -98,11 +98,25 @@ def estado(request):
     jornadas = jornadas_visibles(request.user).select_related("abierta_por", "cerrada_por")
     jornada = jornadas.filter(estado__in=("ABIERTA", "EN_ARQUEO")).first()
     recientes = jornadas.filter(estado="CERRADA").order_by("-fecha_apertura", "-pk")[:10]
+    from .custodia_policy import puede_control_caja, puede_inicializar_custodia, puede_operar_custodia
+    from .custodia_models import OperacionConteoCaja
+    from .custodia_models import EventoCustodiaCaja
+    from .custodia_services import custodia_actual, operaciones_visibles
+    custodia = custodia_actual(jornada) if jornada else None
+    operaciones_caja = list(operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor").order_by("-fecha_inicio")[:20]) if jornada else []
+    entrega_pendiente = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="ENTREGA", estado__in=("BORRADOR", "PENDIENTE"), vence_en__gt=timezone.now()).only("vence_en", "iniciado_por_id", "receptor_id", "identificador").first() if jornada else None
     return render(request, "pagos/caja/estado.html", _context(
         request, jornada=jornada,
         resumen=resumen_jornada(actor=request.user, jornada=jornada) if jornada else None,
         jornadas_recientes=recientes, fecha_local=timezone.localdate(),
         fuera_fecha=bool(jornada and jornada.fecha_operativa != timezone.localdate()),
+        custodia=custodia, puede_control_caja=puede_control_caja(request.user),
+        puede_inicializar_custodia=puede_inicializar_custodia(request.user),
+        puede_entregar_caja=bool(custodia and custodia.responsable_id == request.user.pk and puede_operar_custodia(request.user)),
+        operaciones_caja=operaciones_caja,
+        entrega_pendiente=entrega_pendiente,
+        puede_ver_entrega=bool(entrega_pendiente and (es_direccion_caja(request.user) or request.user.pk in (entrega_pendiente.iniciado_por_id, entrega_pendiente.receptor_id))),
+        custodia_inicial=EventoCustodiaCaja.objects.filter(jornada=jornada, tipo="INICIALIZACION").select_related("responsable", "registrado_por").first() if jornada and es_direccion_caja(request.user) else None,
     ))
 
 
@@ -291,10 +305,14 @@ def reporte(request, pk):
     _exigir_consulta(request.user)
     jornada = _jornada(request, pk)
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
+    from .custodia_services import operaciones_visibles
+    from .custodia_models import EventoCustodiaCaja
     return render(request, "pagos/caja/reporte.html", _context(
         request, jornada=jornada, resumen=resumen,
         movimientos=movimientos_visibles(request.user, jornada=jornada).order_by("fecha", "pk"),
         arqueos=_arqueos(jornada),
+        operaciones_caja=operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor", "cerrada_por").prefetch_related("denominaciones").order_by("fecha_inicio"),
+        custodia_inicial=EventoCustodiaCaja.objects.filter(jornada=jornada, tipo="INICIALIZACION").select_related("responsable", "registrado_por").first() if es_direccion_caja(request.user) else None,
     ))
 
 

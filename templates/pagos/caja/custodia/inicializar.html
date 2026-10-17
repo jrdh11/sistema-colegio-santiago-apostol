@@ -1,0 +1,11 @@
+{% extends "pagos/caja/base.html" %}
+{% block title %}Asignar custodia inicial{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Asignar custodia inicial</h2><span class="enrollment-cycle">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }}</span></div></header>
+{% if custodia %}<p class="caja-notice">La custodia ya está asignada a {{ custodia.responsable.get_full_name|default:custodia.responsable.username }}. Los cambios posteriores requieren una entrega.</p>{% else %}<p class="field-help">Registra a quien custodia actualmente el efectivo. Esta asignación no inventa una entrega anterior ni modifica el fondo o los movimientos.</p>{% endif %}
+{% include "pagos/mensualidades/includes/errores.html" %}
+{% if not custodia %}<form method="post" class="enrollment-panel payment-form" data-caja-submit>{% csrf_token %}{{ form.token_operacion }}
+{% include "inscripciones/includes/campo.html" with field=form.responsable %}{% include "inscripciones/includes/campo.html" with field=form.motivo wide=True %}
+<label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>{{ form.confirmado.label }}</span></label>{% if form.confirmado.errors %}<div class="enrollment-field-error" id="confirmado-errors">{{ form.confirmado.errors }}</div>{% endif %}
+<div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Asignar custodia inicial</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Cancelar</a></div></form>{% endif %}
+{% endblock %}
