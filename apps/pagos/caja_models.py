@@ -1,20 +1,44 @@
 """Caja compartida: entradas físicas, conteos y cierres históricos inmutables."""
 
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
-from django.db import models
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import connection, models
 from django.db.models import F, Q
 from django.db.models.functions import Round
 from django.utils import timezone
 
 from .mensual_models import EvidenciaMensual
+from .denominaciones import (
+    DENOMINACIONES, MAX_CANTIDAD, POR_TIPO_VALOR, normalizar_desglose,
+    total_desglose, totales_desglose,
+)
 
 
 NOMBRE_CAJA_GENERAL = "Caja General — Colegio Santiago Apóstol"
+
+_REGISTRO_DESGLOSE = ContextVar("registro_desglose_arqueo", default=None)
+
+
+@contextmanager
+def _registro_desglose(cantidades):
+    """Frontera privada de alta: el servicio confirma cabecera y trece detalles."""
+    if not connection.in_atomic_block or _REGISTRO_DESGLOSE.get() is not None:
+        raise ValidationError("El conteo detallado requiere su transacción autorizada.")
+    registro = {"cantidades": normalizar_desglose(cantidades), "arqueo": None}
+    token = _REGISTRO_DESGLOSE.set(registro)
+    try:
+        yield
+        if registro["arqueo"] is None:
+            raise ValidationError("No se registró la evidencia del conteo.")
+        registro["arqueo"].validar_desglose(exigir=True)
+    finally:
+        _REGISTRO_DESGLOSE.reset(token)
 
 
 def referencia_movimiento_caja():
@@ -199,6 +223,105 @@ class ArqueoCaja(EvidenciaMensual):
             raise ValidationError({"observaciones": "Justifica la diferencia detectada en el conteo."})
         if self._state.adding and self.jornada.estado not in (JornadaCaja.Estado.ABIERTA, JornadaCaja.Estado.EN_ARQUEO):
             raise ValidationError("No se puede contar una jornada cerrada.")
+        if self._state.adding:
+            registro = _REGISTRO_DESGLOSE.get()
+            if registro is None or registro["arqueo"] not in (None, self):
+                raise ValidationError("Registra el conteo por denominaciones mediante el servicio de arqueo.")
+            if self.total_contado != total_desglose(registro["cantidades"]):
+                raise ValidationError("El total contado debe coincidir con sus denominaciones.")
+            registro["arqueo"] = self
+
+    def validar_desglose(self, *, exigir=False):
+        detalles = list(self.denominaciones.all())
+        if not detalles and not exigir:
+            return None  # Evidencia anterior a CSA-05.4.1, sin cantidades inventadas.
+        pares = {(detalle.tipo, detalle.denominacion) for detalle in detalles}
+        if len(detalles) != len(DENOMINACIONES) or pares != set(POR_TIPO_VALOR):
+            raise ValidationError("El desglose histórico del conteo está incompleto.")
+        cantidades = {
+            POR_TIPO_VALOR[(detalle.tipo, detalle.denominacion)].campo: detalle.cantidad
+            for detalle in detalles
+        }
+        cantidades = normalizar_desglose(cantidades)
+        if self.total_contado != total_desglose(cantidades):
+            raise ValidationError("El total contado no coincide con su desglose histórico.")
+        return cantidades
+
+    @property
+    def tiene_desglose(self):
+        return bool(self.denominaciones.all())
+
+    @property
+    def grupos_denominaciones(self):
+        cantidades = self.validar_desglose()
+        if cantidades is None:
+            return []
+        return [{
+            "titulo": titulo, "tipo": tipo,
+            "filas": [{
+                "etiqueta": denominacion.etiqueta, "centavos": denominacion.centavos,
+                "tipo": tipo, "denominacion": denominacion.valor,
+                "cantidad": cantidades[denominacion.campo],
+                "subtotal": denominacion.valor * cantidades[denominacion.campo],
+            } for denominacion in DENOMINACIONES if denominacion.tipo == tipo],
+        } for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
+
+    @property
+    def totales_denominaciones(self):
+        cantidades = self.validar_desglose()
+        return ({**totales_desglose(cantidades), "diferencia": self.diferencia}
+                if cantidades is not None else None)
 
     def __str__(self):
         return f"Arqueo {self.version} · {self.jornada}"
+
+
+class DetalleDenominacionArqueo(EvidenciaMensual):
+    class Tipo(models.TextChoices):
+        BILLETE = "BILLETE", "Billete"
+        MONEDA = "MONEDA", "Moneda"
+
+    arqueo = models.ForeignKey(ArqueoCaja, on_delete=models.PROTECT, related_name="denominaciones")
+    tipo = models.CharField(max_length=7, choices=Tipo.choices, editable=False)
+    denominacion = models.DecimalField(max_digits=5, decimal_places=2, editable=False)
+    cantidad = models.PositiveIntegerField(
+        validators=[MinValueValidator(0), MaxValueValidator(MAX_CANTIDAD)], editable=False,
+    )
+
+    class Meta(EvidenciaMensual.Meta):
+        abstract = False
+        verbose_name = "detalle de denominación de arqueo"
+        verbose_name_plural = "detalles de denominaciones de arqueo"
+        ordering = ("tipo", "-denominacion")
+        constraints = [
+            models.UniqueConstraint(fields=("arqueo", "tipo", "denominacion"), name="arqueo_denominacion_unica"),
+            models.CheckConstraint(
+                condition=Q(cantidad__gte=0, cantidad__lte=MAX_CANTIDAD, cantidad=Round(F("cantidad"), precision=0)),
+                name="arqueo_cantidad_entera_valida",
+            ),
+            models.CheckConstraint(
+                condition=Q(tipo="BILLETE", denominacion__in=(Decimal("200.00"), Decimal("100.00"), Decimal("50.00"), Decimal("20.00"), Decimal("10.00"), Decimal("5.00"), Decimal("1.00")))
+                | Q(tipo="MONEDA", denominacion__in=(Decimal("1.00"), Decimal("0.50"), Decimal("0.25"), Decimal("0.10"), Decimal("0.05"), Decimal("0.01"))),
+                name="arqueo_tipo_denominacion_valida",
+            ),
+        ]
+
+    @property
+    def subtotal(self):
+        return self.denominacion * self.cantidad
+
+    def clean(self):
+        super().clean()
+        self._proteger_evidencia()
+        denominacion = POR_TIPO_VALOR.get((self.tipo, self.denominacion))
+        if denominacion is None:
+            raise ValidationError("La denominación no está permitida para ese tipo de efectivo.")
+        if self._state.adding:
+            registro = _REGISTRO_DESGLOSE.get()
+            if registro is None or registro["arqueo"] is None or registro["arqueo"].pk != self.arqueo_id:
+                raise ValidationError("El detalle solo se registra junto al nuevo arqueo autorizado.")
+            if self.cantidad != registro["cantidades"][denominacion.campo]:
+                raise ValidationError("La cantidad no coincide con el conteo validado.")
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} Q{self.denominacion:.2f} × {self.cantidad}"

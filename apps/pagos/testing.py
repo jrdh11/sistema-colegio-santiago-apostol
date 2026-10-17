@@ -10,6 +10,24 @@ import uuid
 from django.utils import timezone
 
 
+def cantidades_para_arqueo_pruebas(monto):
+    """Descomponer un importe ficticio en unidades físicas, sin floats.
+
+    Solo prepara entradas de pruebas. Un monto negativo conserva una cantidad
+    negativa para que el servicio real rechace el escenario anterior de error.
+    """
+    from .denominaciones import DENOMINACIONES
+
+    centavos = int(Decimal(monto) * 100)
+    if centavos < 0:
+        return {"moneda_001": centavos}
+    cantidades = {}
+    for denominacion in DENOMINACIONES:
+        cantidad, centavos = divmod(centavos, denominacion.centavos)
+        cantidades[denominacion.campo] = cantidad
+    return cantidades
+
+
 def asegurar_jornada_pruebas(*, actor):
     from .caja_models import JornadaCaja
     from .caja_services import abrir_caja
@@ -33,7 +51,7 @@ def cerrar_jornada_vacia_pruebas(*, jornada, contador, autoridad):
     if resumen_jornada(actor=autoridad, jornada=jornada)["efectivo_esperado"] != Decimal("0.00"):
         raise AssertionError("Esta preparación solo permite cerrar una jornada vacía.")
     registrar_arqueo(
-        actor=contador, jornada=jornada, total_contado=Decimal("0.00"),
+        actor=contador, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("0.00"),
         token_operacion=uuid.uuid4(), confirmado=True,
         observaciones="Arqueo ficticio de jornada vacía para cambiar la fecha de la prueba.",
     )

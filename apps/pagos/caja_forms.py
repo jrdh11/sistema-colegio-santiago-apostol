@@ -6,6 +6,7 @@ from django import forms
 
 from .mensual_forms import FormularioMensual
 from .forms import _estilizar
+from .denominaciones import DENOMINACIONES, MAX_CANTIDAD, cantidad_validada, normalizar_desglose, total_desglose, totales_desglose
 
 
 def campo_importe(etiqueta):
@@ -32,9 +33,13 @@ class AperturaCajaForm(FormularioMensual):
         return datos
 
 
+class CantidadDenominacionField(forms.IntegerField):
+    def to_python(self, value):
+        return cantidad_validada(value)
+
+
 class ArqueoCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
-    total_contado = campo_importe("Efectivo contado")
     observaciones = forms.CharField(
         label="Observaciones del arqueo", max_length=2000, required=False,
         widget=forms.Textarea(attrs={"rows": 3}),
@@ -43,10 +48,53 @@ class ArqueoCajaForm(FormularioMensual):
 
     def __init__(self, *args, esperado=None, **kwargs):
         self.esperado = esperado
-        super().__init__(*args, **kwargs)
+        # Los campos cerrados deben existir antes del primer full_clean que
+        # realiza el estilizador al consultar los errores del formulario.
+        forms.Form.__init__(self, *args, **kwargs)
+        for denominacion in DENOMINACIONES:
+            self.fields[denominacion.campo] = CantidadDenominacionField(
+                label=f"Cantidad de {denominacion.tipo.lower()} {denominacion.etiqueta}",
+                required=False, min_value=0, max_value=MAX_CANTIDAD,
+                widget=forms.NumberInput(attrs={
+                    "min": "0", "max": str(MAX_CANTIDAD), "step": "1", "inputmode": "numeric",
+                    "placeholder": "0", "data-denominacion": denominacion.centavos,
+                    "data-tipo": denominacion.tipo, "autocomplete": "off",
+                }),
+            )
+        _estilizar(self)
+
+    def _cantidades_visibles(self):
+        cantidades = {}
+        for denominacion in DENOMINACIONES:
+            valor = self[denominacion.campo].value()
+            try:
+                cantidades[denominacion.campo] = cantidad_validada(valor)
+            except forms.ValidationError:
+                cantidades[denominacion.campo] = 0
+        return cantidades
+
+    @property
+    def grupos_denominaciones(self):
+        cantidades = self._cantidades_visibles()
+        return [{
+            "titulo": titulo, "tipo": tipo,
+            "filas": [{
+                "campo": self[denominacion.campo], "etiqueta": denominacion.etiqueta,
+                "centavos": denominacion.centavos, "tipo": tipo,
+                "subtotal": denominacion.valor * cantidades[denominacion.campo],
+            } for denominacion in DENOMINACIONES if denominacion.tipo == tipo],
+        } for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
+
+    @property
+    def totales(self):
+        totales = totales_desglose(self._cantidades_visibles())
+        return {**totales, "diferencia": totales["total"] - (self.esperado or Decimal("0.00"))}
 
     def clean(self):
         datos = super().clean()
+        if all(denominacion.campo in datos for denominacion in DENOMINACIONES):
+            datos["desglose"] = normalizar_desglose({denominacion.campo: datos[denominacion.campo] for denominacion in DENOMINACIONES})
+            datos["total_contado"] = total_desglose(datos["desglose"])
         contado = datos.get("total_contado")
         if contado is not None and self.esperado is not None and contado != self.esperado and not datos.get("observaciones"):
             self.add_error("observaciones", "Justifica la diferencia entre el efectivo contado y el esperado.")

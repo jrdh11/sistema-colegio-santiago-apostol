@@ -99,4 +99,4 @@ class PagoInscripcion(models.Model):
 # Django descubre los modelos normalizados del subdominio desde este módulo.
 from .mensual_models import Mensualidad, NotificacionMensualidad, PagoMensualidad, SolicitudParcialMensualidad  # noqa: E402,F401
 from .anulacion_models import NotificacionAnulacion, ReversionPago, SolicitudAnulacionPago  # noqa: E402,F401
-from .caja_models import ArqueoCaja, CajaInstitucional, JornadaCaja, MovimientoCaja  # noqa: E402,F401
+from .caja_models import ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja  # noqa: E402,F401

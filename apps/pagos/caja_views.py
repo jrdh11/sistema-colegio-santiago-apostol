@@ -87,7 +87,7 @@ def _validar_envio(request, form):
 
 
 def _arqueos(jornada):
-    return ArqueoCaja.objects.filter(jornada=jornada).select_related("contado_por").order_by("-version")
+    return ArqueoCaja.objects.filter(jornada=jornada).select_related("contado_por").prefetch_related("denominaciones").order_by("-version")
 
 
 @active_login_required
@@ -208,7 +208,7 @@ def arqueo(request, pk):
         if form.is_valid():
             try:
                 registro, creado = registrar_arqueo(
-                    actor=request.user, jornada=jornada, total_contado=form.cleaned_data["total_contado"],
+                    actor=request.user, jornada=jornada, desglose=form.cleaned_data["desglose"],
                     token_operacion=form.cleaned_data["token_operacion"], observaciones=form.cleaned_data["observaciones"],
                     confirmado=form.cleaned_data["confirmado"],
                 )

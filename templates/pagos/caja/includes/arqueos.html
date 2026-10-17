@@ -1,1 +1,17 @@
-{% if arqueos %}<section class="enrollment-panel enrollment-records"><h3 class="section-title">Historial de arqueos</h3><table class="enrollment-table payment-table"><thead><tr><th scope="col">Versión / fecha</th><th scope="col">Contado</th><th scope="col">Esperado</th><th scope="col">Diferencia</th><th scope="col">Responsable</th></tr></thead><tbody>{% for registro in arqueos %}<tr><td data-label="Versión / fecha">{{ registro.version }} · {{ registro.fecha|date:"d/m/Y H:i" }}</td><td data-label="Contado">Q{{ registro.total_contado|floatformat:"2u" }}</td><td data-label="Esperado">Q{{ registro.efectivo_esperado|floatformat:"2u" }}</td><td data-label="Diferencia">Q{{ registro.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=registro.diferencia %}</td><td data-label="Responsable">{{ registro.contado_por.get_full_name|default:registro.contado_por.username }}{% if registro.observaciones %}<span class="table-secondary-text">{{ registro.observaciones }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% if arqueos %}
+<section class="enrollment-panel caja-count-history">
+  <h3 class="section-title">Historial de arqueos</h3>
+  {% for registro in arqueos %}
+  <article class="caja-count-record">
+    <header class="caja-count-record-heading"><h4>Versión {{ registro.version }} · {{ registro.fecha|date:"d/m/Y H:i" }}</h4><span class="field-help">{{ registro.contado_por.get_full_name|default:registro.contado_por.username }}</span></header>
+    <dl class="caja-count-totals caja-count-record-totals">
+      <div><dt>Contado</dt><dd>Q{{ registro.total_contado|floatformat:"2u" }}</dd></div>
+      <div><dt>Esperado</dt><dd>Q{{ registro.efectivo_esperado|floatformat:"2u" }}</dd></div>
+      <div><dt>Diferencia</dt><dd>Q{{ registro.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=registro.diferencia %}</dd></div>
+    </dl>
+    {% if registro.tiene_desglose %}{% include "pagos/caja/includes/denominaciones.html" with grupos=registro.grupos_denominaciones editable=False %}{% else %}<p class="field-help">Arqueo histórico sin desglose por denominaciones.</p>{% endif %}
+    {% if registro.observaciones %}<p class="record-notes caja-count-observations">{{ registro.observaciones|linebreaksbr }}</p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}

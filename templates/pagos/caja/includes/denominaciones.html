@@ -1,0 +1,17 @@
+<div class="caja-denomination-groups">
+  {% for grupo in grupos %}
+  <table class="caja-denomination-table">
+    <caption>{{ grupo.titulo }}</caption>
+    <thead><tr><th scope="col">Denominación</th><th scope="col">Cantidad</th><th scope="col">Subtotal</th></tr></thead>
+    <tbody>
+      {% for fila in grupo.filas %}
+      <tr{% if editable %} data-denomination-row data-centavos="{{ fila.centavos }}" data-tipo="{{ grupo.tipo }}"{% endif %}>
+        <th scope="row">{{ fila.etiqueta }}</th>
+        <td>{% if editable %}<label class="visually-hidden" for="{{ fila.campo.id_for_label }}">Cantidad de {{ grupo.titulo|lower }} de {{ fila.etiqueta }}</label>{{ fila.campo }}{% if fila.campo.errors %}<div class="enrollment-field-error" id="{{ fila.campo.name }}-errors" role="alert">{% for error in fila.campo.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}{% else %}{{ fila.cantidad }}{% endif %}</td>
+        <td>{% if editable %}<output data-denomination-subtotal>Q{{ fila.subtotal|floatformat:"2u" }}</output>{% else %}Q{{ fila.subtotal|floatformat:"2u" }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+</div>

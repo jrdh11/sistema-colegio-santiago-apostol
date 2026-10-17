@@ -11,7 +11,11 @@ from django.db.models import F, Max
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .caja_models import ArqueoCaja, CajaInstitucional, JornadaCaja, MovimientoCaja
+from .caja_models import (
+    ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja,
+    MovimientoCaja, _registro_desglose,
+)
+from .denominaciones import DENOMINACIONES, normalizar_desglose, total_desglose
 from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_aprobar_cierre, puede_arqueo, puede_consultar_caja
 from .mensual_models import PagoMensualidad
 from .models import PagoInscripcion
@@ -356,14 +360,15 @@ def resumen_jornada(*, actor, jornada):
     if actual is None:
         raise ValidationError("La jornada seleccionada no existe.")
     movimientos = list(_movimientos_completos().filter(jornada=actual).order_by("fecha", "pk"))
-    ultimo = ArqueoCaja.objects.select_related("contado_por").filter(jornada=actual).order_by("-version").first()
+    ultimo = ArqueoCaja.objects.select_related("contado_por").prefetch_related("denominaciones").filter(jornada=actual).order_by("-version").first()
     return _resumen_visible(actor, actual, movimientos, ultimo)
 
 
-def registrar_arqueo(*, actor, jornada, total_contado, token_operacion, observaciones="", confirmado):
+def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones="", confirmado):
     if confirmado is not True:
         raise ValidationError("Confirma el conteo físico realizado en la Caja General.")
-    contado = _importe_no_negativo(total_contado)
+    cantidades = normalizar_desglose(desglose)
+    contado = _importe_no_negativo(total_desglose(cantidades))
     token = _token_validado(token_operacion)
     observaciones = _texto(observaciones)
     with _transaccion_caja():
@@ -373,7 +378,8 @@ def registrar_arqueo(*, actor, jornada, total_contado, token_operacion, observac
         if anterior is not None:
             if anterior.contado_por_id != actor.pk:
                 raise PermissionDenied
-            if (anterior.jornada_id, anterior.total_contado, anterior.observaciones) != (actual.pk, contado, observaciones):
+            if ((anterior.jornada_id, anterior.total_contado, anterior.observaciones) != (actual.pk, contado, observaciones)
+                    or anterior.validar_desglose(exigir=True) != cantidades):
                 raise ValidationError("La operación de conteo ya se utilizó con datos distintos.")
             return anterior, False
         if actual.estado not in (actual.Estado.ABIERTA, actual.Estado.EN_ARQUEO):
@@ -383,14 +389,20 @@ def registrar_arqueo(*, actor, jornada, total_contado, token_operacion, observac
         if diferencia != CERO and not observaciones:
             raise ValidationError("Justifica la diferencia entre el efectivo contado y el esperado.")
         version = (ArqueoCaja.objects.filter(jornada=actual).aggregate(ultima=Max("version"))["ultima"] or 0) + 1
-        arqueo = ArqueoCaja.objects.create(
-            jornada=actual, version=version, token_operacion=token, contado_por=actor,
-            total_contado=contado, fondo_inicial=resumen["fondo_inicial"],
-            ingresos_brutos=resumen["ingresos_brutos"], importe_reversiones=resumen["importe_reversiones"],
-            neto_academico=resumen["neto_academico"], por_conciliar=resumen["por_conciliar"],
-            efectivo_esperado=resumen["efectivo_esperado"], diferencia=diferencia,
-            observaciones=observaciones, fecha=timezone.now(),
-        )
+        with _registro_desglose(cantidades):
+            arqueo = ArqueoCaja.objects.create(
+                jornada=actual, version=version, token_operacion=token, contado_por=actor,
+                total_contado=contado, fondo_inicial=resumen["fondo_inicial"],
+                ingresos_brutos=resumen["ingresos_brutos"], importe_reversiones=resumen["importe_reversiones"],
+                neto_academico=resumen["neto_academico"], por_conciliar=resumen["por_conciliar"],
+                efectivo_esperado=resumen["efectivo_esperado"], diferencia=diferencia,
+                observaciones=observaciones, fecha=timezone.now(),
+            )
+            for denominacion in DENOMINACIONES:
+                DetalleDenominacionArqueo.objects.create(
+                    arqueo=arqueo, tipo=denominacion.tipo, denominacion=denominacion.valor,
+                    cantidad=cantidades[denominacion.campo],
+                )
         if actual.estado == actual.Estado.ABIERTA:
             cantidad = models.QuerySet(model=JornadaCaja).filter(pk=actual.pk, estado="ABIERTA").update(estado=actual.Estado.EN_ARQUEO)
             if cantidad != 1:
@@ -411,13 +423,14 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
             return actual
         if actual.estado != actual.Estado.EN_ARQUEO:
             raise ValidationError("Registra primero el conteo físico antes de aprobar el cierre.")
-        ultimo = ArqueoCaja.objects.select_for_update().filter(jornada=actual).order_by("-version").first()
+        ultimo = ArqueoCaja.objects.select_for_update().prefetch_related("denominaciones").filter(jornada=actual).order_by("-version").first()
         if ultimo is None:
             raise ValidationError("La jornada no tiene un conteo físico para revisar.")
         if revision is not None and ultimo.identificador != revision:
             raise ValidationError("Existe un nuevo conteo físico. Revisa la última versión antes de aprobar el cierre.")
         if ultimo.contado_por_id == actor.pk:
             raise PermissionDenied("No puedes aprobar el cierre de tu propio conteo.")
+        ultimo.validar_desglose()
         movimientos = list(_movimientos_completos().filter(jornada=actual).order_by("fecha", "pk"))
         resumen = _resumen_actual(actual, movimientos)
         if ultimo.efectivo_esperado != resumen["efectivo_esperado"]:
@@ -436,6 +449,10 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
                 "diferencia": ultimo.diferencia, "contado_por_id": ultimo.contado_por_id,
                 "contado_por": _nombre(ultimo.contado_por), "fecha": ultimo.fecha.isoformat(),
                 "observaciones": ultimo.observaciones,
+                "denominaciones": [{
+                    "tipo": detalle.tipo, "denominacion": detalle.denominacion,
+                    "cantidad": detalle.cantidad, "subtotal": detalle.subtotal,
+                } for detalle in ultimo.denominaciones.all()],
             },
         }
         cantidad = models.QuerySet(model=JornadaCaja).filter(pk=actual.pk, estado="EN_ARQUEO").update(
@@ -460,7 +477,7 @@ def reportes_rango(*, actor, desde, hasta):
     for movimiento in _movimientos_completos().filter(jornada__fecha_operativa__range=(desde, hasta)).order_by("fecha", "pk"):
         movimientos.setdefault(movimiento.jornada_id, []).append(movimiento)
     ultimos = {}
-    for arqueo in ArqueoCaja.objects.select_related("contado_por").filter(jornada__fecha_operativa__range=(desde, hasta)).order_by("jornada_id", "-version"):
+    for arqueo in ArqueoCaja.objects.select_related("contado_por").prefetch_related("denominaciones").filter(jornada__fecha_operativa__range=(desde, hasta)).order_by("jornada_id", "-version"):
         ultimos.setdefault(arqueo.jornada_id, arqueo)
     filas = [_resumen_visible(actor, jornada, movimientos.get(jornada.pk, ()), ultimos.get(jornada.pk)) for jornada in jornadas]
     totales = {campo: sum((fila[campo] for fila in filas), CERO) for campo in MONTOS_RESUMEN}

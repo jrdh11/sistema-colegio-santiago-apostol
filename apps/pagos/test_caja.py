@@ -25,6 +25,7 @@ from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import aprobar_parcialidad, confirmar_pago_mensualidad, solicitar_parcialidad
 from .models import PagoInscripcion
 from .services import confirmar_pago
+from .testing import cantidades_para_arqueo_pruebas
 
 
 class CajaCompartidaTests(RegistroHTTPBase):
@@ -50,7 +51,7 @@ class CajaCompartidaTests(RegistroHTTPBase):
         return confirmar_pago(actor=actor or self.caja, inscripcion=inscripcion, monto=monto, token_operacion=token or uuid.uuid4(), confirmado=True)
 
     def contar(self, jornada, monto, actor=None, observaciones=""):
-        return registrar_arqueo(actor=actor or self.caja, jornada=jornada, total_contado=Decimal(monto), token_operacion=uuid.uuid4(), confirmado=True, observaciones=observaciones)[0]
+        return registrar_arqueo(actor=actor or self.caja, jornada=jornada, desglose=cantidades_para_arqueo_pruebas(monto), token_operacion=uuid.uuid4(), confirmado=True, observaciones=observaciones)[0]
 
     def cerrar(self, jornada, **extra):
         return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True, **extra)

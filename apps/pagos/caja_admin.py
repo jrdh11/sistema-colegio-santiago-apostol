@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .caja_models import ArqueoCaja, CajaInstitucional, JornadaCaja, MovimientoCaja
+from .caja_models import ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja
 from .mensual_admin import ConsultaMensualAdmin
 
 
@@ -33,3 +33,10 @@ class ArqueoCajaAdmin(ConsultaMensualAdmin):
     list_filter = ("jornada__fecha_operativa",)
     list_select_related = ("jornada", "contado_por")
     search_fields = ("identificador",)
+
+
+@admin.register(DetalleDenominacionArqueo)
+class DetalleDenominacionArqueoAdmin(ConsultaMensualAdmin):
+    list_display = ("arqueo", "tipo", "denominacion", "cantidad", "subtotal")
+    list_filter = ("tipo", "arqueo__jornada__fecha_operativa")
+    list_select_related = ("arqueo__jornada",)

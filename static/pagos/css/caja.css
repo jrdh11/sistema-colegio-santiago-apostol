@@ -17,8 +17,36 @@
 .caja-report { max-width: 70rem; margin: 1.25rem auto; }
 .caja-incidences { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .75rem; }
 .caja-incidences li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; border-top: 1px solid var(--csa-border); padding-top: .75rem; }
+.caja-count-form { max-width: 70rem; }
+.caja-denomination-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1.5rem; }
+.caja-denomination-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.caja-denomination-table caption { caption-side: top; padding: 0 0 .5rem; color: var(--csa-midnight); font-size: 1rem; font-weight: 600; }
+.caja-denomination-table th, .caja-denomination-table td { padding: .375rem .25rem; border-bottom: 1px solid var(--csa-border); vertical-align: top; overflow-wrap: anywhere; }
+.caja-denomination-table thead th { color: var(--csa-muted); font-size: .75rem; font-weight: 500; }
+.caja-denomination-table th:first-child { width: 29%; padding-left: 0; }
+.caja-denomination-table th:nth-child(2) { width: 34%; }
+.caja-denomination-table th:last-child, .caja-denomination-table td:last-child { text-align: right; padding-right: 0; }
+.caja-denomination-table tbody th { color: var(--csa-midnight); font-weight: 500; padding-top: .9375rem; }
+.caja-denomination-table td:last-child { padding-top: .9375rem; }
+.caja-denomination-table input { width: 100%; min-width: 0; min-height: 44px; padding: .5rem; text-align: right; }
+.caja-denomination-table .enrollment-field-error { font-size: .75rem; }
+.caja-denomination-table .enrollment-field-error p { margin: .25rem 0 0; }
+.caja-count-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--csa-border); font-variant-numeric: tabular-nums; }
+.caja-count-totals > div { min-width: 0; }
+.caja-count-totals dt { margin: 0 0 .25rem; color: var(--csa-muted); font-size: .8125rem; font-weight: 400; }
+.caja-count-totals dd { margin: 0; color: var(--csa-midnight); font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+.caja-count-totals .caja-count-total dd { font-size: 1.25rem; }
+.caja-count-help { margin-top: 1rem; }
+.caja-count-record { border-top: 1px solid var(--csa-border); margin-top: 1.25rem; padding-top: 1.25rem; }
+.caja-count-record-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+.caja-count-record-heading h4 { margin: 0; color: var(--csa-midnight); font-size: .9375rem; font-weight: 600; }
+.caja-count-record-totals { border: 0; padding-top: 0; margin: .875rem 0; }
+.caja-count-record .caja-denomination-table tbody th, .caja-count-record .caja-denomination-table td:last-child { padding-top: .375rem; }
+.caja-count-record .caja-denomination-table td:nth-child(2) { text-align: right; }
+.caja-count-observations { margin: 1rem 0 0; font-size: .875rem; }
 @media (max-width: 767.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 575.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767.98px) { .caja-denomination-groups { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+@media (max-width: 575.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: minmax(0, 1fr); } .caja-count-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media print {
   .caja-report { max-width: none; margin: 0; }
   .caja-report > .enrollment-panel { border: 0; padding: 0 0 1rem; margin-bottom: 1rem; break-inside: avoid; }
@@ -30,4 +58,15 @@
   .caja-report .enrollment-table th, .caja-report .enrollment-table td { display: table-cell; width: auto; padding: .5rem; }
   .caja-report .enrollment-table td::before { display: none; }
   .caja-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .caja-report > .caja-count-history { break-inside: auto; }
+  .caja-count-history > .section-title { break-after: avoid; }
+  .caja-count-record { break-inside: avoid; margin-top: .5rem; padding-top: .5rem; }
+  .caja-count-record-totals { margin: .5rem 0; }
+  .caja-count-observations { margin-top: .5rem; }
+  .caja-denomination-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .caja-denomination-table { font-size: 9pt; }
+  .caja-denomination-table caption { font-size: 10pt; }
+  .caja-denomination-table th, .caja-denomination-table td { padding: .2rem .25rem; }
+  .caja-count-record .caja-denomination-table tbody th, .caja-count-record .caja-denomination-table td:last-child { padding-top: .2rem; }
+  .caja-count-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
