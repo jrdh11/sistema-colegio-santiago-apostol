@@ -1,0 +1,31 @@
+{% extends "dashboard_base.html" %}
+{% load static %}
+{% block title %}Configuración institucional{% endblock %}
+{% block topbar_title %}Configuración institucional{% endblock %}
+{% block extra_js %}<script src="{% static 'core/js/identidad.js' %}?v=csaux02" defer></script>{% endblock %}
+{% block content %}
+<div class="identity-settings">
+  <header class="identity-settings-heading"><h2>Configuración institucional</h2></header>
+  {% if form.non_field_errors %}<div class="identity-form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <section class="identity-settings-current" aria-labelledby="identity-current-title">
+    <h3 id="identity-current-title">Identidad actual</h3>
+    {% include "includes/brand.html" %}
+    {% if not identidad.logo_url %}<p class="identity-help">Sin logotipo cargado.</p>{% endif %}
+  </section>
+  <form method="post" enctype="multipart/form-data" class="identity-settings-form" data-identity-form>
+    {% csrf_token %}{{ form.revision_revisada }}
+    {% if form.revision_revisada.errors %}<div class="identity-form-error" role="alert">{{ form.revision_revisada.errors }}</div>{% endif %}
+    <div class="form-field">
+      <label for="{{ form.logotipo.id_for_label }}" class="form-label">{% if identidad.logo_url %}Sustituir logotipo{% else %}Cargar logotipo{% endif %}</label>
+      {{ form.logotipo }}
+      <p class="identity-help" id="identity-logo-help">PNG o JPEG. Máximo 2 MiB.</p>
+      {% if form.logotipo.errors %}<div class="identity-form-error" id="identity-logo-errors" role="alert">{{ form.logotipo.errors }}</div>{% endif %}
+    </div>
+    <figure class="identity-preview" data-identity-preview hidden><figcaption>Vista previa del nuevo logotipo</figcaption><img data-identity-preview-image alt="Vista previa del logotipo seleccionado"></figure>
+    <p class="identity-form-error" data-identity-preview-error role="alert" hidden></p>
+    <div class="identity-confirmation">{{ form.confirmar }}<label for="{{ form.confirmar.id_for_label }}">Confirmo el cambio de logotipo institucional.</label></div>
+    {% if form.confirmar.errors %}<div class="identity-form-error" role="alert">{{ form.confirmar.errors }}</div>{% endif %}
+    <button type="submit" class="btn btn-institution">Guardar logotipo</button>
+  </form>
+</div>
+{% endblock %}

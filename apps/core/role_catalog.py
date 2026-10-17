@@ -42,6 +42,7 @@ PERMISSION_DEFINITIONS = (
     PermissionDefinition("aprobar_cierre_caja", "Aprobar cierre de caja", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("configurar_requisitos_documentales", "Configurar requisitos documentales", "documentacion", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("registrar_documentacion", "Registrar documentación estudiantil", "documentacion", frozenset({DIRECTION, ACADEMIC_COORDINATION, SECRETARIAT})),
+    PermissionDefinition("configurar_identidad_institucional", "Configurar identidad institucional", "identidad", frozenset({DIRECTION})),
     PermissionDefinition("consultar_personal_autorizado", "Consultar personal autorizado", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("habilitar_acceso_docentes", "Habilitar acceso de docentes a módulos permitidos", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("crear_personal_institucional", "Crear cuentas institucionales autorizadas", "usuarios", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
@@ -59,6 +60,7 @@ ROLE_PERMISSIONS = MappingProxyType({
         "autorizar_anulacion_pago", "consultar_personal_autorizado", "habilitar_acceso_docentes",
         "consultar_caja_general", "aprobar_cierre_caja",
         "configurar_requisitos_documentales", "registrar_documentacion",
+        "configurar_identidad_institucional",
         "crear_personal_institucional", "gestionar_estado_personal", "restablecer_credenciales_personal",
     }),
     ACADEMIC_COORDINATION: frozenset({

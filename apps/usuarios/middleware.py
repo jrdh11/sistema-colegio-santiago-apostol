@@ -9,10 +9,10 @@ from .privacy import CredencialesExceptionReporterFilter
 
 
 class CambioPasswordObligatorioMiddleware(MiddlewareMixin):
-    permitidas = frozenset({"usuarios:login", "usuarios:logout", "usuarios:cambiar_password"})
+    permitidas = frozenset({"usuarios:login", "usuarios:logout", "usuarios:cambiar_password", "core:logotipo_institucional"})
 
     def process_request(self, request):
-        if request.path in {"/login/", "/cambiar-contrasena/"} or request.path.startswith(("/usuarios/", "/correcciones/", "/pagos/", "/inscripciones/", "/documentacion/")):
+        if request.path in {"/login/", "/cambiar-contrasena/", "/configuracion-institucional/"} or request.path.startswith(("/usuarios/", "/correcciones/", "/pagos/", "/inscripciones/", "/documentacion/", "/admin/core/configuracioninstitucional/")):
             request.exception_reporter_filter = CredencialesExceptionReporterFilter()
             request.sensitive_post_parameters = "__ALL__"
 

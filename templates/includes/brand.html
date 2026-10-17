@@ -1,2 +1,1 @@
-{# La marca tipográfica podrá acompañarse del logotipo oficial cuando esté disponible. #}
-<span class="institution-brand"><span class="institution-name">Colegio Santiago Apóstol</span></span>
+<span class="institution-brand{% if identidad.logo_url %} has-logo{% endif %}">{% if identidad.logo_url %}<img class="institution-brand-logo" src="{{ identidad.logo_url }}" alt="" decoding="async">{% endif %}<span class="institution-name">{{ identidad.nombre|default:"Colegio Santiago Apóstol" }}</span></span>

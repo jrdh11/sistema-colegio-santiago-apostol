@@ -1,0 +1,6 @@
+<header class="institution-document-heading{% if clase %} {{ clase }}{% endif %}">
+  {% if identidad.logo_url %}<img class="institution-document-logo" src="{{ identidad.logo_url }}" alt="" decoding="async">{% endif %}
+  <h2 class="institution-document-name" id="{{ titulo_id|default:'receipt-title' }}">{{ identidad.nombre|default:"Colegio Santiago Apóstol" }}</h2>
+  {% if subtitulo %}<p class="institution-document-subtitle">{{ subtitulo }}</p>{% endif %}
+  {% if referencia %}<span class="payment-reference institution-document-reference">{{ referencia }}</span>{% endif %}
+</header>
