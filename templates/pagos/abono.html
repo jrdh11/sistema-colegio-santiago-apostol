@@ -3,6 +3,7 @@
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#pagos-inscripcion">Volver al expediente</a><h2>Registrar abono</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
 <section class="enrollment-panel">{% include "pagos/includes/resumen.html" %}</section>
+{% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=True %}
 {% if form %}
 {% if form.errors %}<div class="enrollment-error-summary" role="alert"><h3>Revisa el cobro</h3>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}<ul>{% for field in form %}{% for error in field.errors %}<li>{{ field.label }}: {{ error }}</li>{% endfor %}{% endfor %}</ul></div>{% endif %}
 <form method="post" class="enrollment-panel payment-form" data-payment-form data-saldo="{{ resumen.saldo|floatformat:'2u' }}">

@@ -15,6 +15,7 @@ from apps.core.permissions import active_login_required, has_institutional_permi
 from apps.inscripciones.models import Inscripcion
 
 from .forms import AbonoForm
+from .context import contexto_operativo_cobros
 from .anulacion_context import preparar_pago, preparar_pagos
 from .models import PagoInscripcion
 from .policy import puede_consultar_pagos, puede_registrar_cobro
@@ -102,7 +103,10 @@ def registrar_abono(request, pk):
                 return redirect("pagos:comprobante", identificador=pago.identificador)
     elif resumen["saldo"] > 0 and inscripcion.estado != Inscripcion.Estado.ANULADO:
         form = AbonoForm(saldo=resumen["saldo"], initial={"token_operacion": _emitir_token(request, inscripcion)})
-    return render(request, "pagos/abono.html", _context(request, inscripcion=inscripcion, resumen=resumen, form=form))
+    return render(request, "pagos/abono.html", _context(
+        request, **contexto_operativo_cobros(request.user),
+        inscripcion=inscripcion, resumen=resumen, form=form,
+    ))
 
 
 @active_login_required
@@ -116,7 +120,8 @@ def historial(request, pk):
     pagina = Paginator(registros, 25).get_page(request.GET.get("page"))
     pagina.object_list = preparar_pagos(request.user, pagina.object_list)
     return render(request, "pagos/historial.html", _context(
-        request, inscripcion=inscripcion, resumen=resumen_inscripcion(inscripcion), page_obj=pagina,
+        request, **contexto_operativo_cobros(request.user),
+        inscripcion=inscripcion, resumen=resumen_inscripcion(inscripcion), page_obj=pagina,
         puede_cobrar=puede_registrar_cobro(request.user),
     ))
 

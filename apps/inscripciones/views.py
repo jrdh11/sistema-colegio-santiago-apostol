@@ -18,6 +18,7 @@ from apps.core.permissions import has_institutional_permission, institutional_pe
 from apps.estudiantes.models import Estudiante
 from apps.correcciones.policy import puede_solicitar
 from apps.pagos.forms import PagoInicialForm
+from apps.pagos.context import contexto_operativo_cobros
 from apps.pagos.models import PagoInscripcion
 from apps.pagos.policy import puede_consultar_pagos, puede_registrar_cobro
 from apps.pagos.registration import registrar_inscripcion_con_pago
@@ -249,7 +250,8 @@ def nueva(request):
         costo = oferta_seleccionada.tarifa_vigente.inscripcion
         saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
     return render(request, "inscripciones/nueva.html", _context(
-        request, form=form, estudiante_existente=estudiante, relacion_principal=_principal(estudiante),
+        request, **contexto_operativo_cobros(request.user),
+        form=form, estudiante_existente=estudiante, relacion_principal=_principal(estudiante),
         posibles_duplicados=form.posibles_duplicados, ofertas_data=_ofertas_json(), local_today=timezone.localdate().isoformat(),
         edad_calculada=estudiante.edad if estudiante else edad_en_fecha(nacimiento),
         oferta_seleccionada=oferta_seleccionada, saldo_pago_resultante=saldo_pago_resultante,
@@ -264,7 +266,7 @@ def ficha(request, pk):
     puede_ver_pagos = puede_consultar_pagos(request.user)
     resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
     return render(request, "inscripciones/ficha.html", _context(
-        request, inscripcion=registro, estudiante=registro.estudiante,
+        request, **contexto_operativo_cobros(request.user), inscripcion=registro, estudiante=registro.estudiante,
         relacion_principal=_principal(registro.estudiante),
         puede_solicitar_correccion=puede_solicitar(request.user),
         puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),

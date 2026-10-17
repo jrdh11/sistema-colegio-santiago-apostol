@@ -2,5 +2,6 @@
 {% block title %}Historial de {{ mensualidad.get_mes_display|lower }}{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Volver al expediente</a><h2>{{ mensualidad.get_mes_display }} {{ inscripcion.ciclo_escolar.anio }}</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }}</span></div>{% if resumen.habilitada and resumen.saldo > 0 %}<div class="enrollment-actions">{% if puede_cobrar %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:mensualidad_pagar' mensualidad.pk %}">Pago completo</a>{% endif %}{% if puede_solicitar %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:mensualidad_solicitar' mensualidad.pk %}">Solicitar parcial</a>{% endif %}</div>{% endif %}</header>
+{% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_mensualidad autorizado=cuenta_autorizada_mensualidad %}
 <section class="enrollment-panel">{% include "pagos/mensualidades/includes/resumen.html" %}</section><section class="enrollment-panel enrollment-records">{% include "pagos/mensualidades/includes/tabla.html" with pagos=page_obj %}{% include "inscripciones/includes/paginacion.html" %}</section>
 {% endblock %}

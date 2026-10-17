@@ -1,6 +1,7 @@
 {% if mensualidades_filas %}
 <section class="enrollment-panel enrollment-records" id="mensualidades" aria-labelledby="monthly-title">
   <div class="section-heading"><h3 class="section-title" id="monthly-title">Mensualidades {{ inscripcion.ciclo_escolar.anio }}</h3>{% if puede_ver_parcialidades %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:parcialidades' %}">Solicitudes de parcialidad</a>{% endif %}</div>
+  {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_mensualidad autorizado=cuenta_autorizada_mensualidad %}
   {% if inscripcion.estado == 'INSCRITO' or tiene_mensualidades_registradas %}
     {% if puede_preparar_mensualidades %}<form method="post" action="{% url 'pagos:mensualidad_preparar' inscripcion.pk %}" class="monthly-prepare">{% csrf_token %}<label class="enrollment-check"><input type="checkbox" name="confirmar" required><span>Preparar las mensualidades de este expediente</span></label><button class="enrollment-button enrollment-button-secondary" type="submit">Preparar mensualidades</button></form>{% endif %}
     <table class="enrollment-table payment-table monthly-table"><caption class="visually-hidden">Mensualidades y saldos del ciclo {{ inscripcion.ciclo_escolar.anio }}</caption><thead><tr><th scope="col">Mes</th><th scope="col">Importe</th><th scope="col">Abonado</th><th scope="col">Saldo</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead><tbody>

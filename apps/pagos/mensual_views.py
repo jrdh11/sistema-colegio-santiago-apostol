@@ -22,6 +22,7 @@ from .mensual_forms import (
     RechazarParcialForm, SolicitudParcialForm,
 )
 from .anulacion_context import preparar_pago, preparar_pagos
+from .context import contexto_operativo_cobros
 from .mensual_models import Mensualidad, NotificacionMensualidad, PagoMensualidad, SolicitudParcialMensualidad
 from .mensual_policy import (
     puede_autorizar_parcialidad, puede_consultar_mensualidades,
@@ -180,7 +181,7 @@ def pagar(request, pk):
             "token_operacion": _emitir_token(request, mensualidad, "COMPLETO", resumen["saldo"]),
         })
     return render(request, "pagos/mensualidades/cobro.html", _context(
-        request, mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
+        request, **contexto_operativo_cobros(request.user), mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
         resumen=resumen, monto_cobro=resumen["saldo"], saldo_resultante=Decimal("0.00"), form=form,
     ))
 
@@ -359,7 +360,7 @@ def cobrar_parcial(request, identificador):
             "token_operacion": _emitir_token(request, mensualidad, str(solicitud.identificador), resumen["saldo"]),
         })
     return render(request, "pagos/mensualidades/cobro.html", _context(
-        request, mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
+        request, **contexto_operativo_cobros(request.user), mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
         solicitud=solicitud, resumen=resumen, monto_cobro=solicitud.monto,
         saldo_resultante=resumen["saldo"] - solicitud.monto, form=form,
     ))
@@ -375,7 +376,7 @@ def historial(request, pk):
     pagina = Paginator(pagos, 25).get_page(request.GET.get("page"))
     pagina.object_list = preparar_pagos(request.user, pagina.object_list)
     return render(request, "pagos/mensualidades/historial.html", _context(
-        request, mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
+        request, **contexto_operativo_cobros(request.user), mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
         resumen=resumen_mensualidad(mensualidad),
         page_obj=pagina,
         puede_cobrar=mensualidad.inscripcion.estado == Inscripcion.Estado.INSCRITO and puede_registrar_mensualidad(request.user),

@@ -1,0 +1,3 @@
+{% if aviso %}
+<p class="field-help" role="status"><strong>{{ aviso }}</strong> {% if autorizado %}{% if puede_consultar_estado_caja %}<a class="enrollment-link" href="{% url 'pagos:caja_estado' %}">Ir a Caja</a>{% endif %}{% else %}{{ orientacion_habilitacion_caja }}{% endif %}</p>
+{% endif %}

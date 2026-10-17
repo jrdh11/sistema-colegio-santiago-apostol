@@ -28,10 +28,13 @@
   {% if puede_consultar_pagos %}
   <section class="enrollment-panel enrollment-records" id="pagos-inscripcion" aria-labelledby="payments-title">
     <div class="section-heading"><h3 id="payments-title" class="section-title">Pagos de inscripción</h3><div class="enrollment-actions">{% if puede_cobrar and resumen_pagos.saldo > 0 and inscripcion.estado != 'ANULADO' %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:registrar_abono' inscripcion.pk %}">Registrar abono</a>{% endif %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:historial' inscripcion.pk %}">Ver historial</a></div></div>
+    {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
     {% include "pagos/includes/resumen.html" with resumen=resumen_pagos %}
     <p class="field-help">{% if resumen_pagos.estado_financiero == 'INSCRITO_PAGADO' %}Inscrito pagado{% elif resumen_pagos.estado_financiero == 'INSCRITO_CON_SALDO' %}Inscrito con saldo{% else %}Preinscrito{% endif %}{% if inscripcion.fecha_formalizacion %} · Formalizado el {{ inscripcion.fecha_formalizacion|date:"d/m/Y H:i" }}{% endif %}</p>
     {% include "pagos/includes/tabla.html" with pagos=pagos_recientes %}
   </section>
+  {% else %}
+  {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
   {% endif %}
   {% include "pagos/mensualidades/includes/ficha.html" %}
   <section class="enrollment-panel" aria-labelledby="notes-title"><h3 id="notes-title" class="section-title">Observaciones internas</h3><div class="record-notes">{{ inscripcion.observaciones|default:"Sin observaciones."|linebreaksbr }}</div></section>

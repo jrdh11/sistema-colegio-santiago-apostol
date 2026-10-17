@@ -3,6 +3,7 @@
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Volver al expediente</a><h2>{% if solicitud %}Abono parcial autorizado{% else %}Pago completo de mensualidad{% endif %}</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ mensualidad.get_mes_display }} {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
 <section class="enrollment-panel">{% include "pagos/mensualidades/includes/resumen.html" %}</section>
+{% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_mensualidad autorizado=True %}
 {% if form %}
 {% include "pagos/mensualidades/includes/errores.html" %}
 <form method="post" class="enrollment-panel payment-form" data-monthly-submit>

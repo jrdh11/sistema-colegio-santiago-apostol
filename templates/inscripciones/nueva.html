@@ -101,6 +101,7 @@
     {% endif %}
     {% if posibles_duplicados or form.confirmar_nuevo.errors %}<div class="enrollment-confirmation"><label class="enrollment-check" for="{{ form.confirmar_nuevo.id_for_label }}">{{ form.confirmar_nuevo }}<span>Confirmo que los datos corresponden a otro estudiante y debe crearse un expediente nuevo.</span></label>{% if form.confirmar_nuevo.errors %}<div class="enrollment-field-error" role="alert" id="confirmar_nuevo-errors">{{ form.confirmar_nuevo.errors }}</div>{% endif %}</div>{% endif %}
   </fieldset>
+  {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
   <div class="enrollment-submit-row"><p class="field-help">La fecha y hora de registro se guardarán automáticamente.</p><div class="enrollment-actions"><button type="submit" name="accion_registro" value="PREINSCRIPCION" class="enrollment-button enrollment-button-primary" data-registration-submit>Guardar preinscripción</button>{% if puede_cobrar %}<button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-secondary" data-registration-submit>Inscribir y registrar pago</button>{% endif %}</div></div>
 </form>
 {{ ofertas_data|json_script:"academic-offers-data" }}
