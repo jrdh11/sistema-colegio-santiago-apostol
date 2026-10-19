@@ -20,6 +20,7 @@ from apps.documentacion.policy import puede_configurar_requisitos, puede_consult
 
 
 def dashboard_context(request):
+    from apps.inscripciones.reportes import puede_consultar_reportes
     modules = []
     for module in DASHBOARD_MODULES:
         accessible = can_access_module(request.user, module)
@@ -29,6 +30,7 @@ def dashboard_context(request):
         })
     return {
         "modules": modules, "school_year": SCHOOL_YEAR,
+        "puede_ver_reportes_inscripciones": puede_consultar_reportes(request.user),
         "puede_administrar_usuarios": puede_administrar_personal(request.user, "consultar"),
         "puede_ver_bandeja_correcciones": bool(
             has_institutional_permission(request.user, "usuarios.consultar_inscripciones")

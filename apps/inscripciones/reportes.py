@@ -1,0 +1,164 @@
+"""Consultas administrativas de lectura, sin detalles ni autorizaciones de caja."""
+
+from django import forms
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Case, CharField, Count, Exists, OuterRef, Q, Value, When
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Cast
+
+from apps.core.constants import SCHOOL_YEAR
+from apps.academico.models import CicloEscolar
+from apps.core.permissions import has_institutional_permission, is_active_authenticated
+from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
+from apps.documentacion.models import DocumentoInscripcion, ListaDocumental
+from apps.pagos.models import PagoInscripcion
+
+from .forms import FiltrosInscripcionForm
+from .models import Inscripcion
+from .busqueda import filtrar_estudiantes as _search
+
+
+ESTADOS_DOCUMENTALES = (("SIN_CONFIGURAR", "Sin configurar"), ("PENDIENTE", "Pendiente"), ("COMPLETA", "Completa"))
+ESTADOS_MATRICULA = (*Inscripcion.Estado.choices, ("REVISION", "Revisar matrícula"))
+ETIQUETAS_DOCUMENTALES = dict(ESTADOS_DOCUMENTALES)
+ETIQUETAS_MATRICULA = dict(ESTADOS_MATRICULA)
+RELACIONES = ("estudiante", "ciclo_escolar", "oferta__nivel", "oferta__jornada", "oferta__carrera", "oferta__grado")
+COLUMNAS = ("Expediente", "Estudiante", "Ciclo", "Jornada", "Nivel", "Carrera", "Grado", "Matrícula", "Documentación")
+
+
+def puede_consultar_reportes(actor):
+    return bool(
+        is_active_authenticated(actor) and not actor.is_staff and not actor.is_superuser
+        and actor.groups.filter(name__in=(DIRECTION, ACADEMIC_COORDINATION, SECRETARIAT)).exists()
+        and has_institutional_permission(actor, "usuarios.consultar_inscripciones")
+    )
+
+
+def exigir_reportes(actor):
+    # Reconsulta también al exportar; un objeto con caché de permisos no amplía acceso.
+    actual = get_user_model().objects.filter(pk=getattr(actor, "pk", None)).first()
+    if actual is None or not puede_consultar_reportes(actual):
+        raise PermissionDenied
+    return actual
+
+
+class FiltrosReporteForm(FiltrosInscripcionForm):
+    documentacion = forms.ChoiceField(label="Documentación", required=False, choices=(("", "Todos los estados"), *ESTADOS_DOCUMENTALES))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["estado"].choices = (("", "Todos los estados"), *ESTADOS_MATRICULA)
+
+    def clean(self):
+        datos = super().clean()
+        if self.is_bound and (
+            set(self.data) - set(self.fields) - {"page"}
+            or any(len(self.data.getlist(nombre)) != 1 for nombre in self.data if hasattr(self.data, "getlist"))
+        ):
+            raise ValidationError("Los filtros contienen parámetros desconocidos o repetidos.")
+        return datos
+
+
+def parametros_reporte(parametros):
+    valores = parametros.copy()
+    if "ciclo_escolar" not in valores:
+        ciclo = CicloEscolar.objects.filter(anio=SCHOOL_YEAR).first()
+        if ciclo:
+            valores["ciclo_escolar"] = str(ciclo.pk)
+    return valores
+
+
+def consulta_reporte(*, actor, filtros):
+    exigir_reportes(actor)
+    if not filtros.is_valid():
+        return Inscripcion.objects.none()
+    datos = filtros.cleaned_data
+    pagos = PagoInscripcion.objects.filter(inscripcion_id=OuterRef("pk"), estado="CONFIRMADO", reversion__isnull=True)
+    listas = ListaDocumental.objects.filter(inscripcion_id=OuterRef("pk"), configurada=True, documentos__isnull=False)
+    # Cast usa igualdad de texto: el lookup JSON de SQLite intentaría decodificar
+    # los literales NUEVO/CONTINUA de la expresión exterior como documentos JSON.
+    coincidentes = listas.annotate(_condicion_aplicada=Cast(KeyTextTransform("condicion", "snapshot_configuracion"), CharField())).filter(
+        snapshot_configuracion__ciclo_escolar_id=OuterRef("ciclo_escolar_id"),
+        snapshot_configuracion__oferta_id=OuterRef("oferta_id"),
+        snapshot_configuracion__nivel_id=OuterRef("oferta__nivel_id"),
+        snapshot_configuracion__grado_id=OuterRef("oferta__grado_id"),
+        _condicion_aplicada=OuterRef("_condicion_documental"),
+    ).filter(
+        Q(snapshot_configuracion__carrera_id=OuterRef("oferta__carrera_id"))
+        | (Q(inscripcion__oferta__carrera_id__isnull=True) & (
+            Q(snapshot_configuracion__carrera_id=None) | Q(snapshot_configuracion__carrera_id__isnull=True)
+        ))
+    )
+    faltantes = DocumentoInscripcion.objects.filter(lista__inscripcion_id=OuterRef("pk"), obligatorio=True).exclude(estado__in=("RECIBIDO", "NO_APLICA"))
+    registros = Inscripcion.objects.select_related(*RELACIONES).only(
+        "estado", "estudia_en_colegio", "estudiante__numero_expediente",
+        "estudiante__nombres", "estudiante__apellidos", "ciclo_escolar__anio",
+        "oferta__jornada__nombre", "oferta__nivel__nombre", "oferta__carrera__nombre",
+        "oferta__grado__nombre",
+    ).annotate(
+        _condicion_documental=Case(When(estudia_en_colegio=True, then=Value("CONTINUA")), default=Value("NUEVO"), output_field=CharField()),
+    ).annotate(
+        _pago_vigente=Exists(pagos), _lista_configurada=Exists(listas),
+        _contexto_coincide=Exists(coincidentes), _documentos_faltantes=Exists(faltantes),
+    ).annotate(
+        estado_reporte=Case(
+            When(estado="INSCRITO", _pago_vigente=False, then=Value("REVISION")),
+            default="estado", output_field=CharField(),
+        ),
+        estado_documental=Case(
+            When(_lista_configurada=False, then=Value("SIN_CONFIGURAR")),
+            When(_contexto_coincide=True, _documentos_faltantes=False, then=Value("COMPLETA")),
+            default=Value("PENDIENTE"), output_field=CharField(),
+        ),
+    )
+    registros = _search(registros, datos.get("q", ""), "estudiante__")
+    for campo in ("ciclo_escolar", "jornada", "nivel", "carrera", "grado"):
+        if datos.get(campo):
+            registros = registros.filter(**{campo if campo == "ciclo_escolar" else f"oferta__{campo}": datos[campo]})
+    if datos.get("estado"):
+        registros = registros.filter(estado_reporte=datos["estado"])
+    if datos.get("documentacion"):
+        registros = registros.filter(estado_documental=datos["documentacion"])
+    return registros.order_by("estudiante__apellidos", "estudiante__nombres", "ciclo_escolar__anio", "pk")
+
+
+def resumen_reporte(registros):
+    resumen = registros.aggregate(
+        registros=Count("pk"), estudiantes=Count("estudiante_id", distinct=True),
+        preinscritos=Count("estudiante_id", filter=Q(estado_reporte="PREINSCRITO"), distinct=True),
+        inscritos=Count("estudiante_id", filter=Q(estado_reporte="INSCRITO"), distinct=True),
+        anulados=Count("estudiante_id", filter=Q(estado_reporte="ANULADO"), distinct=True),
+        revision=Count("estudiante_id", filter=Q(estado_reporte="REVISION"), distinct=True),
+    )
+    distribuciones = []
+    for campo, titulo in (("jornada", "Jornada"), ("nivel", "Nivel"), ("grado", "Grado"), ("carrera", "Carrera")):
+        # Agrupa por identidad académica, no solo por nombres que pueden repetirse.
+        claves = [f"oferta__{campo}_id", f"oferta__{campo}__nombre"]
+        if campo == "grado":
+            claves.append("oferta__nivel__nombre")
+        grupos = registros.order_by().values(*claves).annotate(total=Count("estudiante_id", distinct=True)).order_by(*claves[1:])
+        filas = [{"nombre": ((f"{grupo['oferta__nivel__nombre']} · {grupo['oferta__grado__nombre']}") if campo == "grado" else grupo[f"oferta__{campo}__nombre"]) or "Sin carrera", "total": grupo["total"]} for grupo in grupos]
+        if campo != "carrera" or any(fila["nombre"] != "Sin carrera" for fila in filas):
+            distribuciones.append({"titulo": titulo, "filas": filas})
+    return {**resumen, "distribuciones": distribuciones}
+
+
+def filtros_utilizados(filtros):
+    if not filtros.is_valid():
+        return []
+    resultado = []
+    for nombre, valor in filtros.cleaned_data.items():
+        if valor not in (None, ""):
+            etiqueta = ETIQUETAS_DOCUMENTALES.get(valor, valor) if nombre == "documentacion" else ETIQUETAS_MATRICULA.get(valor, valor) if nombre == "estado" else valor
+            resultado.append({"nombre": filtros.fields[nombre].label, "valor": str(etiqueta)})
+    return resultado
+
+
+def fila_reporte(registro):
+    return (
+        registro.estudiante.codigo_expediente, registro.estudiante.nombre_completo,
+        registro.ciclo_escolar.anio, registro.oferta.jornada.nombre, registro.oferta.nivel.nombre,
+        registro.oferta.carrera.nombre if registro.oferta.carrera_id else "—", registro.oferta.grado.nombre,
+        ETIQUETAS_MATRICULA[registro.estado_reporte], ETIQUETAS_DOCUMENTALES[registro.estado_documental],
+    )

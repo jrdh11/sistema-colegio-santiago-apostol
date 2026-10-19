@@ -568,3 +568,25 @@ y acceso autenticado; no existe una ruta pública de documentos.
 
 Reportes y verificaciones: [CSA-06.1](docs/CSA-06.1-control-documental.md) y
 [CSA-06.1.1](docs/CSA-06.1.1-configuracion-documental-2027.md).
+
+## Reportes administrativos de inscripciones
+
+Desde **Reportes de inscripciones**, Dirección, Coordinación y Secretaría con
+`usuarios.consultar_inscripciones` consultan búsqueda, filtros académicos y estado
+documental, resúmenes y distribuciones. Se selecciona 2027 inicialmente; se puede
+consultar otro ciclo o todos. Cada fila corresponde a una matrícula; los totales
+cuentan estudiantes distintos y no se multiplican por pagos o documentos.
+
+La exportación Excel y la vista imprimible incluyen todo el listado filtrado,
+independientemente de la página consultada. El Excel conserva los textos como
+literales, sin fórmulas o enlaces ejecutables. Requiere `openpyxl==3.1.5` y su
+dependencia `et_xmlfile==2.0.0`, incluidas en `requirements.txt`. La impresión
+reutiliza el logotipo y encabezado institucional, con páginas tamaño carta horizontal.
+
+No se exportan datos de encargados, fotografías, domicilios ni detalles financieros.
+Una matrícula marcada Inscrito sin pago de inscripción confirmado vigente se señala
+**Revisar matrícula**, sin modificar su estado ni contarla como formalizada.
+Los requisitos sin configurar o con contexto pendiente de revisión no se consideran
+documentación completa. No se crean permisos nuevos ni se modifican datos al consultar.
+
+Validación y límites: [CSA-REP-01](docs/CSA-REP-01-reportes-inscripciones.md).

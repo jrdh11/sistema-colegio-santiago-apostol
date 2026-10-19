@@ -1,0 +1,11 @@
+{% extends "inscripciones/reportes/base.html" %}
+{% block enrollment_content %}
+<div class="enrollment-actions report-web-actions"><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes' %}?{{ pagination_query }}">Volver al reporte</a><button class="enrollment-button enrollment-button-primary" type="button" data-report-print>Imprimir</button></div>
+<div class="report-print-pages">{% for filas in paginas %}<article class="report-print-page">
+{% with numero=forloop.counter|stringformat:"s" %}{% include "includes/encabezado_institucional.html" with subtitulo="Reporte administrativo de inscripciones" titulo_id="report-heading-"|add:numero %}{% endwith %}
+<p class="report-print-meta">{% if filtros.cleaned_data.ciclo_escolar %}Ciclo escolar {{ filtros.cleaned_data.ciclo_escolar }}{% else %}Todos los ciclos escolares{% endif %} · Generado {{ generado|date:"d/m/Y H:i" }} · {{ resumen.registros }} registros · {{ resumen.estudiantes }} estudiantes únicos</p>
+<p class="report-print-filters"><strong>Filtros:</strong> {% for filtro in filtros_aplicados %}{{ filtro.nombre }}: {{ filtro.valor }}{% if not forloop.last %} · {% endif %}{% empty %}Todos{% endfor %}</p>
+{% include "inscripciones/reportes/tabla.html" %}
+<footer class="report-page-number">Página {{ forloop.counter }} de {{ paginas|length }}</footer>
+</article>{% endfor %}</div>
+{% endblock %}

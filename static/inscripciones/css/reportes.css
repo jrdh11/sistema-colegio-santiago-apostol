@@ -1,0 +1,68 @@
+.report-filter-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: .5rem .75rem; align-items: end; }
+.report-filter-row + .report-filter-row { margin-top: .5rem; }
+.report-filter-row > div { min-width: 0; }
+.report-filter-first > div { grid-column: span 2; }
+.report-filter-first > .report-search { grid-column: span 4; }
+.report-filter-second > div:nth-child(1) { grid-column: span 2; }
+.report-filter-second > div:nth-child(2) { grid-column: span 3; }
+.report-filter-second > div:nth-child(3) { grid-column: span 4; }
+.report-filter-second > div:nth-child(4) { grid-column: span 3; }
+.report-filter-form .enrollment-field { margin: 0; gap: .2rem; }
+.report-filter-form label { font-size: .75rem; font-weight: 500; margin: 0 0 .2rem; }
+.report-filter-form input, .report-filter-form select { width: 100%; min-width: 0; min-height: 40px; font-size: .875rem; }
+.report-filter-actions { display: flex; gap: .25rem; }
+.report-filter-actions .enrollment-button { padding: .5rem .375rem; min-height: 40px; font-size: .8125rem; flex: 1 1 auto; white-space: normal; }
+.report-distributions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.report-distributions .enrollment-panel { min-width: 0; margin: 0; }
+.report-distribution { margin: 0; }
+.report-distribution > div { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--csa-border); padding: .5rem 0; }
+.report-distribution dt { font-weight: 400; overflow-wrap: anywhere; }
+.report-distribution dd { font-variant-numeric: tabular-nums; margin: 0; }
+.report-notice { padding: .75rem; border-left: 3px solid #F8D447; color: #101E3B; background: #fff9e3; font-size: .875rem; }
+.report-table { width: 100%; table-layout: fixed; }
+.report-table th, .report-table td { width: auto !important; overflow-wrap: anywhere; font-size: .8125rem; }
+.report-table th:nth-child(1) { width: 15% !important; }
+.report-table th:nth-child(2) { width: 16% !important; }
+.report-table th:nth-child(6) { width: 17% !important; }
+.report-table th:nth-child(9) { width: 12% !important; }
+.report-table th { font-size: .75rem; }
+.report-print-page { background: #FFFFFF; color: #101E3B; padding: 1.5rem; margin: 1rem 0; border: 1px solid var(--csa-border); }
+.report-print-meta, .report-print-filters { font-size: .8125rem; overflow-wrap: anywhere; margin: .5rem 0; }
+.report-page-number { text-align: right; margin-top: .75rem; font-size: .75rem; }
+@media (max-width: 991.98px) {
+  .report-filter-first > div { grid-column: span 6; }
+  .report-filter-first > .report-search, .report-filter-first > .report-filter-actions { grid-column: span 12; }
+  .report-filter-first > .report-filter-actions { order: -1; }
+  .report-filter-first > .report-search { order: -2; }
+  .report-filter-second > div:nth-child(n) { grid-column: span 6; }
+  .report-filter-form input, .report-filter-form select { min-height: 44px; }
+}
+@media (max-width: 575.98px) {
+  .report-filter-row > div:nth-child(n) { grid-column: 1 / -1; }
+  .report-distributions { grid-template-columns: minmax(0, 1fr); }
+  .report-print-page { padding: .75rem; }
+}
+@page {
+  size: letter landscape;
+  margin: 12mm;
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #101E3B; }
+}
+@media print {
+  html, body, .dashboard-body { background: #FFFFFF !important; }
+  .app-sidebar, .institution-topbar, .report-web-actions, .skip-link { display: none !important; }
+  .app-shell, .app-workspace { display: block !important; width: 100%; margin: 0 !important; }
+  .dashboard-main, .enrollment-module { padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; }
+  .report-print-page { padding: 0; border: 0; margin: 0; break-after: page; }
+  .report-print-page:last-child { break-after: auto; }
+  .report-print-page .institution-document-heading { margin: 0; padding: 0; }
+  .report-print-page .institution-document-logo { max-height: 12mm; }
+  .report-print-page .institution-document-name { font-size: 16pt; }
+  .report-print-meta, .report-print-filters { font-size: 8pt; margin: 2mm 0; }
+  .report-table { display: table !important; table-layout: fixed; }
+  .report-table thead { display: table-header-group !important; position: static; width: auto; height: auto; clip-path: none; }
+  .report-table tbody { display: table-row-group !important; }
+  .report-table tr { display: table-row !important; padding: 0; break-inside: avoid; }
+  .report-table td, .report-table th { display: table-cell !important; font-size: 8pt; padding: 2mm 1mm; border-bottom: 1px solid #ccd2dc; }
+  .report-table td::before { display: none; }
+  .report-page-number { display: none; }
+}

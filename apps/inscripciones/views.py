@@ -29,6 +29,7 @@ from apps.pagos.anulacion_context import preparar_pagos
 from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, ofertas_disponibles
 from .models import Inscripcion, requiere_procedencia
 from .services import registrar_preinscripcion
+from .busqueda import filtrar_estudiantes as _search
 
 
 SESSION_TOKENS = "csa_preinscripcion_tokens"
@@ -53,19 +54,6 @@ def _pagination_query(request):
 
 def _principal(estudiante):
     return estudiante.encargados.select_related("encargado").filter(principal=True).first() if estudiante else None
-
-
-def _search(queryset, query, prefix=""):
-    if not query:
-        return queryset
-    nombres = Q()
-    for palabra in query.split():
-        nombres &= Q(**{f"{prefix}nombres__icontains": palabra}) | Q(**{f"{prefix}apellidos__icontains": palabra})
-    condition = nombres | Q(**{f"{prefix}codigo_personal__icontains": query})
-    expediente = query.removeprefix("CSA-").removeprefix("csa-").replace("-", "")
-    if expediente and len(expediente) <= 32 and all(char.lower() in "0123456789abcdef" for char in expediente):
-        condition |= Q(**{f"{prefix}numero_expediente__icontains": expediente})
-    return queryset.filter(condition)
 
 
 def _emitir_token(request):

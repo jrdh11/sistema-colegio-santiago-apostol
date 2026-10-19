@@ -1,0 +1,6 @@
+{% extends "inscripciones/base.html" %}
+{% load static %}
+{% block title %}Reportes de inscripciones{% endblock %}
+{% block topbar_title %}Reportes de inscripciones{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'inscripciones/css/reportes.css' %}?v=csarep01">{% endblock %}
+{% block extra_js %}<script src="{% static 'inscripciones/js/listado_filtros.js' %}?v=csaux011" defer></script><script src="{% static 'inscripciones/js/reportes.js' %}?v=csarep01" defer></script>{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "inscripciones/reportes/base.html" %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><h2>Reportes de inscripciones</h2><span class="enrollment-cycle">Consulta administrativa</span></div><div class="enrollment-actions">{% if filtros.is_valid %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_excel' %}?{{ pagination_query }}">Exportar Excel</a><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_imprimir' %}?{{ pagination_query }}">Vista imprimible</a>{% endif %}</div></header>
+<section class="enrollment-panel enrollment-filter-panel" aria-label="Filtros del reporte">
+<form method="get" action="{% url 'inscripciones:reportes' %}" class="enrollment-filter-form report-filter-form" data-enrollment-filters>
+{% include "pagos/mensualidades/includes/errores.html" with form=filtros %}
+<div class="report-filter-row report-filter-first">
+  <div class="report-search">{% include "inscripciones/includes/campo.html" with field=filtros.q %}</div>
+  <div id="report-cycle" data-filter-extra>{% include "inscripciones/includes/campo.html" with field=filtros.ciclo_escolar %}</div>
+  <div id="report-state" data-filter-extra>{% include "inscripciones/includes/campo.html" with field=filtros.estado %}</div>
+  <div id="report-docs" data-filter-extra>{% include "inscripciones/includes/campo.html" with field=filtros.documentacion %}</div>
+  <div class="report-filter-actions"><button class="enrollment-button enrollment-button-secondary" type="button" aria-controls="report-cycle report-state report-docs report-academic" aria-expanded="true" data-filter-toggle hidden>Filtros</button><button class="enrollment-button enrollment-button-primary" type="submit">Buscar</button><a class="enrollment-button enrollment-button-quiet" href="{% url 'inscripciones:reportes' %}">Limpiar</a></div>
+</div>
+<div class="report-filter-row report-filter-second" id="report-academic" data-filter-extra>
+  <div>{% include "inscripciones/includes/campo.html" with field=filtros.jornada %}</div><div>{% include "inscripciones/includes/campo.html" with field=filtros.nivel %}</div><div>{% include "inscripciones/includes/campo.html" with field=filtros.carrera %}</div><div>{% include "inscripciones/includes/campo.html" with field=filtros.grado %}</div>
+</div></form></section>
+<div class="enrollment-summary" aria-label="Resumen filtrado"><span><strong>{{ resumen.estudiantes }}</strong> estudiantes únicos</span><span><strong>{{ resumen.preinscritos }}</strong> preinscritos</span><span><strong>{{ resumen.inscritos }}</strong> inscritos</span><span><strong>{{ resumen.registros }}</strong> matrículas</span>{% if resumen.anulados %}<span><strong>{{ resumen.anulados }}</strong> anulados</span>{% endif %}{% if resumen.revision %}<span><strong>{{ resumen.revision }}</strong> para revisión de matrícula</span>{% endif %}</div>
+{% if resumen.revision %}<p class="report-notice">Hay matrículas registradas como inscritas sin respaldo de formalización vigente. Se señalan para revisión y no se incluyen como inscritos. Este reporte no modifica sus estados.</p>{% endif %}
+{% if todos_ciclos or resumen.registros > resumen.estudiantes %}<p class="field-help">Cada fila corresponde a una matrícula y su ciclo. Los resúmenes cuentan estudiantes distintos; una persona puede tener varias matrículas históricas o pertenecer a varios grupos.</p>{% endif %}
+<section class="enrollment-panel enrollment-records"><div class="section-heading"><h3 class="section-title">Listado filtrado</h3><span class="field-help">{{ resumen.registros }} registros</span></div>{% include "inscripciones/reportes/tabla.html" %}{% include "inscripciones/includes/paginacion.html" %}</section>
+<div class="report-distributions">{% for distribucion in resumen.distribuciones %}<section class="enrollment-panel"><h3 class="section-title">Por {{ distribucion.titulo|lower }}</h3><dl class="report-distribution">{% for fila in distribucion.filas %}<div><dt>{{ fila.nombre }}</dt><dd>{{ fila.total }}</dd></div>{% empty %}<p class="field-help">Sin registros.</p>{% endfor %}</dl></section>{% endfor %}</div>
+{% endblock %}
