@@ -48,7 +48,22 @@ class ConteoOperacionForm(ArqueoCajaForm):
 
 class ConfirmarRecepcionForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    conciliacion = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    confirmar_separados = forms.BooleanField(required=False, label="Confirmo personalmente el conteo de los ingresos posteriores separados y el total recibido")
     confirmado = forms.BooleanField(label="Confirmo personalmente la recepción de la totalidad del efectivo contado")
+
+
+class ConteoEntregaForm(ConteoOperacionForm):
+    fondos_separados = forms.BooleanField(required=False, label="Los ingresos posteriores permanecieron separados del efectivo de este conteo")
+
+
+class ConciliarEntregaForm(ConteoOperacionForm):
+    separados = forms.BooleanField(label="Confirmo que estos ingresos posteriores permanecieron físicamente separados del conteo original")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["observaciones"].required = True
+        self.fields["observaciones"].label = "Justificación de la separación y conciliación"
 
 
 class CancelarEntregaForm(FormularioMensual):

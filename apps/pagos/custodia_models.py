@@ -89,6 +89,7 @@ class OperacionConteoCaja(EvidenciaCustodia):
     fecha_recepcion = models.DateTimeField(null=True, blank=True, editable=False)
     huella_sesion_salida = models.CharField(max_length=64, blank=True, editable=False)
     huella_sesion_recepcion = models.CharField(max_length=64, blank=True, editable=False)
+    separados_en_salida = models.BooleanField(default=False, editable=False)
     cerrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="operaciones_conteo_cerradas")
     fecha_cierre = models.DateTimeField(null=True, blank=True, editable=False)
     motivo_cierre = models.TextField(max_length=2000, blank=True)
@@ -204,6 +205,7 @@ class EventoCustodiaCaja(EvidenciaCustodia):
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="custodias_caja_registradas")
     fecha = models.DateTimeField(default=timezone.now, editable=False)
     operacion = models.OneToOneField(OperacionConteoCaja, on_delete=models.PROTECT, null=True, blank=True, related_name="evento_custodia")
+    conciliacion = models.OneToOneField("ConciliacionEntregaCaja", on_delete=models.PROTECT, null=True, blank=True, related_name="aceptacion")
     anterior = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="siguiente")
     motivo = models.TextField(max_length=2000, blank=True)
     token_operacion = models.UUIDField(unique=True, editable=False)
@@ -220,3 +222,47 @@ class EventoCustodiaCaja(EvidenciaCustodia):
         super().clean()
         if self.tipo == self.Tipo.ENTREGA and self.operacion_id and (self.operacion.estado != OperacionConteoCaja.Estado.CONFIRMADA or self.operacion.receptor_id != self.responsable_id or self.operacion.jornada_id != self.jornada_id):
             raise ValidationError("La nueva custodia requiere una entrega confirmada de la misma jornada.")
+        if self.conciliacion_id and (self.tipo != self.Tipo.ENTREGA or self.conciliacion.operacion_id != self.operacion_id):
+            raise ValidationError("La conciliación debe corresponder a esta entrega.")
+
+
+class ConciliacionEntregaCaja(EvidenciaCustodia):
+    """Propuesta inmutable del emisor; su aceptación queda en el evento bilateral."""
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    operacion = models.ForeignKey(OperacionConteoCaja, on_delete=models.PROTECT, related_name="conciliaciones")
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="conciliaciones_entrega")
+    fecha = models.DateTimeField(default=timezone.now, editable=False)
+    corte = models.JSONField(editable=False)
+    corte_huella = models.CharField(max_length=64, editable=False)
+    movimientos_posteriores = models.JSONField(editable=False)
+    cantidades = models.JSONField(editable=False)
+    total_posterior = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    separados = models.BooleanField(default=False, editable=False)
+    motivo = models.TextField(max_length=2000)
+    huella_sesion = models.CharField(max_length=64, editable=False)
+    token_operacion = models.UUIDField(unique=True, editable=False)
+
+    class Meta(EvidenciaCustodia.Meta):
+        abstract = False
+        ordering = ("-pk",)
+        constraints = [models.CheckConstraint(condition=Q(total_posterior__gt=0, separados=True) & ~Q(motivo="") & ~Q(huella_sesion=""), name="custodia_conciliacion_evidencia")]
+
+    def clean(self):
+        super().clean()
+        if self.operacion.tipo != "ENTREGA" or self.operacion.estado != "PENDIENTE" or self.operacion.iniciado_por_id != self.registrado_por_id:
+            raise ValidationError("La conciliación requiere el conteo previo y al emisor autorizado.")
+        if total_desglose(self.cantidades) != self.total_posterior or not self.movimientos_posteriores:
+            raise ValidationError("Cuenta exactamente los ingresos posteriores que permanecieron separados.")
+
+    @property
+    def total_transferencia(self):
+        return self.operacion.total_contado + self.total_posterior
+
+    @property
+    def esperado_transferencia(self):
+        return self.operacion.efectivo_esperado + self.total_posterior
+
+    @property
+    def grupos_denominaciones(self):
+        cantidades = normalizar_desglose(self.cantidades)
+        return [{"titulo": titulo, "tipo": tipo, "filas": [{"etiqueta": d.etiqueta, "tipo": tipo, "denominacion": d.valor, "cantidad": cantidades[d.campo], "subtotal": d.valor * cantidades[d.campo]} for d in DENOMINACIONES if d.tipo == tipo]} for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]

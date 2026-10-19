@@ -12,6 +12,7 @@ urlpatterns = [
     path("caja/operacion/<uuid:identificador>/", views.detalle, name="caja_operacion"),
     path("caja/operacion/<uuid:identificador>/conteo/", views.contar, name="caja_operacion_contar"),
     path("caja/operacion/<uuid:identificador>/recibir/", views.recibir, name="caja_operacion_recibir"),
+    path("caja/operacion/<uuid:identificador>/conciliar/", views.conciliar, name="caja_operacion_conciliar"),
     path("caja/operacion/<uuid:identificador>/cancelar/", views.cancelar, name="caja_operacion_cancelar"),
     path("caja/operacion/<uuid:identificador>/reporte/", views.reporte, name="caja_operacion_reporte"),
 ]

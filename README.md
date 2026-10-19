@@ -604,7 +604,17 @@ Desde CSA-CAJA-01, una nueva entrega reserva caja **cinco minutos** por defecto.
 El ajuste Django `CSA_CAJA_ENTREGA_MINUTOS`, si está definido explícitamente, conserva
 prioridad y debe ser entero entre 1 y 60. No se modifican reservas ya creadas ni
 se cambia `.env`. El estado y detalle de entrega muestran su hora de vencimiento.
-Confirmar ambas personas, cancelar con motivo o vencer libera la reserva;
-la caducidad conserva al custodio anterior y no genera movimientos.
+Desde CSA-CAJA-01.1, esa reserva no bloquea los cobros de ningún cajero autorizado.
+El arqueo y cierre esperan a resolverla. No se necesita ser custodio ni recibir
+una entrega para cubrir temporalmente a otro cajero.
+
+Los ingresos posteriores al corte se muestran aparte. Si permanecieron físicamente
+separados, el emisor los cuenta por denominaciones y propone su conciliación; el
+receptor confirma desde su sesión la versión vigente y el total recibido. Un nuevo
+cobro obliga a revisar otra propuesta. Si el efectivo se mezcló o no coincide,
+se cancela la entrega y se inicia otro corte y recuento completo, sin detener
+los cobros. El corte original y las propuestas anteriores permanecen auditados.
+La caducidad conserva al custodio anterior y no genera movimientos.
 
 Verificación y procedimiento: [CSA-CAJA-01](docs/CSA-CAJA-01-ajuste-operativo.md).
+Continuidad y conciliación: [CSA-CAJA-01.1](docs/CSA-CAJA-01.1-relevo-cajeros.md).

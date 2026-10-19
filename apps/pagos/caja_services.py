@@ -162,7 +162,7 @@ def jornada_para_cobro(*, actor, fecha):
         raise ValidationError("La jornada pertenece a otra fecha. Debe cerrarse antes de recibir efectivo del día actual.")
     from .custodia_services import verificar_disponibilidad_operativa
 
-    verificar_disponibilidad_operativa(jornada, actor)
+    verificar_disponibilidad_operativa(jornada, actor, cobro=True)
     return jornada
 
 

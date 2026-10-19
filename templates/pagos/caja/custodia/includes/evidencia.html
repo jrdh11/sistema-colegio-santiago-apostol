@@ -5,3 +5,5 @@
 {% if operacion.observaciones %}<p class="record-notes caja-count-observations">{{ operacion.observaciones|linebreaksbr }}</p>{% endif %}
 {% if operacion.motivo_cierre %}<dl class="record-data-grid caja-form-section"><div><dt>Motivo de la resolución</dt><dd class="record-notes">{{ operacion.motivo_cierre|linebreaksbr }}</dd></div><div><dt>Registrado por</dt><dd>{{ operacion.cerrada_por.get_full_name|default:operacion.cerrada_por.username|default:"Sistema" }}</dd></div><div><dt>Fecha</dt><dd>{{ operacion.fecha_cierre|date:"d/m/Y H:i:s" }}</dd></div></dl>{% endif %}
 </section>
+{% if conciliaciones %}<p class="field-help">El conteo anterior corresponde al corte original. Los ingresos posteriores se documentan por separado, sin modificarlo.</p>{% endif %}
+{% include "pagos/caja/custodia/includes/conciliaciones.html" %}

@@ -4,7 +4,7 @@ from django.contrib import admin
 
 from .caja_models import ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja
 from .mensual_admin import ConsultaMensualAdmin
-from .custodia_models import DetalleDenominacionConteo, EventoCustodiaCaja, HistorialOperacionCaja, OperacionConteoCaja
+from .custodia_models import ConciliacionEntregaCaja, DetalleDenominacionConteo, EventoCustodiaCaja, HistorialOperacionCaja, OperacionConteoCaja
 
 
 @admin.register(CajaInstitucional)
@@ -67,3 +67,9 @@ class HistorialOperacionCajaAdmin(ConsultaMensualAdmin):
 class EventoCustodiaCajaAdmin(ConsultaMensualAdmin):
     list_display = ("jornada", "tipo", "responsable", "registrado_por", "fecha")
     list_select_related = ("jornada", "responsable", "registrado_por")
+
+
+@admin.register(ConciliacionEntregaCaja)
+class ConciliacionEntregaCajaAdmin(ConsultaMensualAdmin):
+    list_display = ("identificador", "operacion", "registrado_por", "fecha", "total_posterior")
+    list_select_related = ("operacion", "registrado_por")

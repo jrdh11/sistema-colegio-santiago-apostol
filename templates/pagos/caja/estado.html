@@ -12,7 +12,7 @@
     {% if puede_aprobar_cierre %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_revision' jornada.pk %}">Revisar cierre</a>{% endif %}
   </div></div>
   {% if fuera_fecha %}<p class="caja-notice">Esta jornada pertenece al {{ jornada.fecha_operativa|date:"d/m/Y" }} y no admite nuevos cobros.</p>{% elif jornada.estado == 'EN_ARQUEO' %}<p class="caja-notice">Los cobros están detenidos mientras se revisa el arqueo.</p>{% endif %}
-  {% if entrega_pendiente %}<p class="caja-notice">Entrega de custodia en curso: no se admiten nuevos cobros ni arqueos de cierre hasta confirmar, cancelar o caducar a las {{ entrega_pendiente.vence_en|date:"H:i" }}.{% if puede_ver_entrega %} <a class="enrollment-link" href="{% url 'pagos:caja_operacion' entrega_pendiente.identificador %}">Revisar entrega</a>{% endif %}</p>{% endif %}
+  {% if entrega_pendiente %}<p class="caja-notice">Entrega de custodia pendiente. Los cobros continúan habilitados para el personal autorizado. El arqueo de cierre espera a confirmar, cancelar o caducar a las {{ entrega_pendiente.vence_en|date:"H:i" }}.{% if puede_ver_entrega %} <a class="enrollment-link" href="{% url 'pagos:caja_operacion' entrega_pendiente.identificador %}">Revisar entrega</a>{% endif %}</p>{% endif %}
   {% include "pagos/caja/includes/resumen.html" with datos=resumen %}
 </section>
 {% include "pagos/caja/includes/desglose.html" with datos=resumen %}

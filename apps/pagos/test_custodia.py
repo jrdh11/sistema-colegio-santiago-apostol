@@ -290,10 +290,10 @@ class ControlCustodiaTests(RegistroHTTPBase):
         registro = self.preinscribir()
         self.inicializar(jornada)
         operacion, _ = self.entrega(jornada)
-        with self.assertRaises(ValidationError):
-            self.cobrar(registro)
-        self.assertFalse(PagoInscripcion.objects.exists())
-        self.assertFalse(MovimientoCaja.objects.exists())
+        self.cobrar(registro, "50.00")
+        self.assertTrue(PagoInscripcion.objects.exists())
+        self.assertTrue(MovimientoCaja.objects.exists())
+        self.assertEqual(MovimientoCaja.objects.count(), 1)
         with self.assertRaises(ValidationError):
             registrar_arqueo(actor=self.caja, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("387.91"), token_operacion=uuid.uuid4(), confirmado=True)
         with self.assertRaises(ValidationError):
@@ -306,7 +306,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertTrue(cancelada.historial.filter(estado_nuevo="CANCELADA").exists())
         self.cobrar(registro, "50.00")
         caduca, _ = self.entrega(jornada)
-        self.salida(caduca, monto="437.91")
+        self.salida(caduca, monto="487.91")
         with patch("django.utils.timezone.now", return_value=self.instante + timedelta(minutes=2)):
             self.cobrar(registro, "50.00")
             with self.assertRaises(ValidationError):
@@ -315,8 +315,8 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertEqual(caduca.estado, "CADUCADA")
         self.assertTrue(caduca.historial.filter(estado_nuevo="CADUCADA").exists())
         self.assertEqual(custodia_actual(jornada).responsable_id, self.caja.pk)
-        self.assertEqual(MovimientoCaja.objects.count(), 2)
-        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("487.91"))
+        self.assertEqual(MovimientoCaja.objects.count(), 3)
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("537.91"))
 
     def test_permisos_csrf_sesiones_vigentes_e_idempotencia_de_control(self):
         jornada = self.abrir()
@@ -359,7 +359,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         evidencias = (OperacionConteoCaja.objects.count(), HistorialOperacionCaja.objects.count())
         estado_tercero = self.tercero_http.get(reverse("pagos:caja_estado"))
         self.assertEqual(estado_tercero.status_code, 200)
-        self.assertContains(estado_tercero, "Entrega de custodia en curso")
+        self.assertContains(estado_tercero, "Entrega de custodia pendiente. Los cobros continúan habilitados")
         self.assertContains(estado_tercero, "caducar a las " + timezone.localtime(entrega.vence_en).strftime("%H:%M"))
         self.assertNotContains(estado_tercero, str(entrega.identificador))
         self.assertNotContains(estado_tercero, str(control.identificador))

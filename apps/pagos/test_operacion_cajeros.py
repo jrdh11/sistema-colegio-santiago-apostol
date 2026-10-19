@@ -152,8 +152,8 @@ class OperacionCajerosTests(RegistroHTTPBase):
         with self.assertRaises(PermissionDenied):
             self.recibir(entrega)
         self.assertEqual(custodia_actual(jornada).responsable_id, self.caja.pk)
-        with self.assertRaises(ValidationError):
-            confirmar_pago(actor=self.tercero, inscripcion=registro, monto="20.00", token_operacion=uuid.uuid4(), confirmado=True)
+        confirmar_pago(actor=self.tercero, inscripcion=registro, monto="20.00", token_operacion=uuid.uuid4(), confirmado=True)
+        self.assertEqual(MovimientoCaja.objects.count(), 1)
         cancelar_entrega(actor=self.direccion, operacion=entrega, motivo="Receptor ficticio ya no habilitado.", token_operacion=uuid.uuid4(), confirmado=True)
         self.caja.has_perm("usuarios.registrar_cobro_inscripcion")
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=False)
@@ -163,10 +163,10 @@ class OperacionCajerosTests(RegistroHTTPBase):
         with self.assertRaises(PermissionDenied):
             self.entrega(jornada, receptor=self.tercero)
         confirmar_pago(actor=self.tercero, inscripcion=registro, monto="20.00", token_operacion=uuid.uuid4(), confirmado=True)
-        self.assertEqual(MovimientoCaja.objects.count(), 1)
+        self.assertEqual(MovimientoCaja.objects.count(), 2)
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=True, tipo_cobro="MENSUALIDAD")
         entrega, _ = self.entrega(jornada, receptor=self.tercero)
-        self.salida(entrega, monto="407.91")
+        self.salida(entrega, monto="427.91")
         for cambios in (
             {"actor": self.caja, "sesion_clave": self.emisor_http.session.session_key},
             {"actor": self.tercero, "sesion_clave": self.emisor_http.session.session_key},
@@ -176,6 +176,6 @@ class OperacionCajerosTests(RegistroHTTPBase):
         final, _ = self.recibir(entrega, actor=self.tercero, sesion_clave=self.tercero_http.session.session_key)
         self.assertEqual(final.estado, "CONFIRMADA")
         self.assertEqual(custodia_actual(jornada).responsable_id, self.tercero.pk)
-        self.assertEqual(MovimientoCaja.objects.count(), 1)
-        self.assertEqual(PagoInscripcion.objects.count(), 1)
-        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("407.91"))
+        self.assertEqual(MovimientoCaja.objects.count(), 2)
+        self.assertEqual(PagoInscripcion.objects.count(), 2)
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("427.91"))
