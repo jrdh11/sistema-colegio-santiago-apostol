@@ -123,7 +123,7 @@ def consulta_reporte(*, actor, filtros):
     return registros.order_by("estudiante__apellidos", "estudiante__nombres", "ciclo_escolar__anio", "pk")
 
 
-def resumen_reporte(registros):
+def resumen_reporte(registros, *, distribuir=("jornada", "nivel", "grado", "carrera")):
     resumen = registros.aggregate(
         registros=Count("pk"), estudiantes=Count("estudiante_id", distinct=True),
         preinscritos=Count("estudiante_id", filter=Q(estado_reporte="PREINSCRITO"), distinct=True),
@@ -133,6 +133,8 @@ def resumen_reporte(registros):
     )
     distribuciones = []
     for campo, titulo in (("jornada", "Jornada"), ("nivel", "Nivel"), ("grado", "Grado"), ("carrera", "Carrera")):
+        if campo not in distribuir:
+            continue
         # Agrupa por identidad académica, no solo por nombres que pueden repetirse.
         claves = [f"oferta__{campo}_id", f"oferta__{campo}__nombre"]
         if campo == "grado":

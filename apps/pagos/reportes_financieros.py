@@ -184,11 +184,15 @@ def _sumar(pagos):
     mens = sum((p.monto for t, p in pagos if t == "MENSUALIDAD"), CERO)
     reversos = sum((p.monto for _, p in pagos if not _vigente(p)), CERO)
     fisico = sum((p.movimiento_caja.monto for _, p in pagos if getattr(p, "movimiento_caja", None)), CERO)
-    por_conciliar = reversos
     sin_caja = sum((p.monto for _, p in pagos if getattr(p, "movimiento_caja", None) is None), CERO)
+    return componer_recaudacion(ins, mens, reversos, fisico, sin_caja)
+
+
+def componer_recaudacion(ins, mens, reversos, fisico, sin_caja):
+    """Definición común a los listados y a su resumen SQL del dashboard."""
     return [("Inscripciones", ins), ("Mensualidades", mens), ("Bruto académico", ins + mens),
             ("Anulaciones administrativas", reversos), ("Neto académico vigente", ins + mens - reversos),
-            ("Entradas físicas registradas", fisico), ("Por conciliar institucional", por_conciliar),
+            ("Entradas físicas registradas", fisico), ("Por conciliar institucional", reversos),
             ("Cobros sin integración de caja", sin_caja)]
 
 

@@ -1,0 +1,132 @@
+"""Indicadores del panel existente; autorización antes de consultar cada ámbito."""
+
+from urllib.parse import urlencode
+
+from django import forms
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db.models import Count, Q, Sum
+from django.http import QueryDict
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.academico.models import CicloEscolar
+from apps.inscripciones.reportes import FiltrosReporteForm, consulta_reporte, puede_consultar_reportes, resumen_reporte
+from apps.pagos.anulacion_models import ReversionPago
+from apps.pagos.caja_models import ArqueoCaja
+from apps.pagos.caja_policy import puede_consultar_caja
+from apps.pagos.caja_services import jornadas_visibles
+from apps.pagos.custodia_models import OperacionConteoCaja
+from apps.pagos.indicadores import centavos, importe, resumen_financiero_ciclo
+from apps.pagos.reportes_financieros import es_direccion_financiera, puede_ver_reportes_financieros
+
+from .constants import SCHOOL_YEAR
+from .identidad_policy import puede_configurar_identidad
+
+
+class CicloDashboardForm(forms.Form):
+    ciclo_escolar = forms.ModelChoiceField(label="Ciclo escolar", queryset=CicloEscolar.objects.none(), empty_label=None)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["ciclo_escolar"].queryset = CicloEscolar.objects.order_by("-anio")
+        self.fields["ciclo_escolar"].widget.attrs["class"] = "form-select"
+
+    def clean(self):
+        datos = super().clean()
+        if set(self.data) - {"ciclo_escolar"} or any(len(self.data.getlist(n)) != 1 for n in self.data if hasattr(self.data, "getlist")):
+            raise ValidationError("Selecciona únicamente un ciclo escolar válido.")
+        return datos
+
+
+def _caja(actor):
+    if not puede_consultar_caja(actor):
+        return None
+    visibles = jornadas_visibles(actor)
+    jornada = visibles.filter(estado__in=("ABIERTA", "EN_ARQUEO")).order_by("-fecha_apertura", "-pk").first()
+    activa = jornada is not None
+    financiero = es_direccion_financiera(actor)
+    if not activa:
+        jornada = visibles.order_by("-fecha_apertura", "-pk").first()
+    resultado = {"estado": jornada.get_estado_display() if jornada else "Sin jornada", "activa": activa, "jornada": jornada}
+    if jornada:
+        arqueo = ArqueoCaja.objects.filter(jornada=jornada).order_by("-version").values("fecha", "diferencia").first()
+        control = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="CONTROL", estado="CONFIRMADA").order_by("-fecha_cierre", "-pk").values("fecha_cierre", "diferencia").first()
+        ultimos = ([{"tipo": "Arqueo de cierre", "fecha": arqueo["fecha"]}] if arqueo else []) + ([{"tipo": "Control intermedio", "fecha": control["fecha_cierre"]}] if control else [])
+        resultado["ultimo"] = max(ultimos, key=lambda item: item["fecha"]) if ultimos else None
+        resultado["fuera_fecha"] = activa and jornada.fecha_operativa != timezone.localdate()
+        if financiero:
+            resultado["arqueo_con_diferencia"] = bool(jornada.estado == "EN_ARQUEO" and arqueo and arqueo["diferencia"] != 0)
+            resultado["control_con_diferencia"] = bool(activa and control and control["diferencia"] != 0)
+    if financiero:
+        # Todas las reversiones siguen sin tratamiento físico en la política actual.
+        # No filtrar por ciclo: es una incidencia institucional, no ingreso del ciclo.
+        reversiones = ReversionPago.objects.aggregate(cantidad=Count("pk"), monto=Sum(centavos("monto")))
+        resultado["anulaciones"] = {"cantidad": reversiones["cantidad"], "monto": importe(reversiones["monto"])}
+    return resultado
+
+
+def _academico(actor, ciclo):
+    parametros = QueryDict(mutable=True); parametros["ciclo_escolar"] = str(ciclo.pk)
+    registros = consulta_reporte(actor=actor, filtros=FiltrosReporteForm(parametros))
+    resumen = resumen_reporte(registros, distribuir=("jornada", "nivel"))
+    documentacion = registros.aggregate(
+        completos=Count("pk", filter=Q(estado_documental="COMPLETA")),
+        pendientes=Count("pk", filter=Q(estado_documental="PENDIENTE")),
+        sin_configurar=Count("pk", filter=Q(estado_documental="SIN_CONFIGURAR")),
+    )
+    return resumen, documentacion
+
+
+def _accesos(actor, ciclo, financiero, finanzas_visibles, caja_visible):
+    parametros = {"ciclo_escolar": str(ciclo.pk)} if ciclo else {}
+    query = "?" + urlencode(parametros) if parametros else ""
+    # El llamador ya comprobó acceso académico y cada ámbito contra la cuenta actual.
+    accesos = [("Inscripciones", reverse("inscripciones:listado") + query), ("Reportes de inscripciones", reverse("inscripciones:reportes") + query)]
+    if finanzas_visibles:
+        accesos += [("Pagos por expediente", reverse("inscripciones:listado") + query),
+                    ("Reportes financieros" if financiero else "Mis cobros", reverse("pagos:finanzas", kwargs={"apartado": "recaudacion" if financiero else "cajeros"}) + query)]
+    if caja_visible:
+        accesos.append(("Caja General", reverse("pagos:caja_estado")))
+    if puede_configurar_identidad(actor):
+        accesos.append(("Configuración institucional", reverse("core:configuracion_institucional")))
+    return accesos
+
+
+def indicadores_dashboard(*, actor, parametros):
+    actual = get_user_model().objects.filter(pk=getattr(actor, "pk", None)).first()
+    # El docente, la cuenta técnica y cuentas sin alcance conservan su panel previo.
+    if actual is None or not puede_consultar_reportes(actual):
+        return None
+    ciclos = list(CicloEscolar.objects.order_by("-anio"))
+    datos = parametros.copy()
+    if "ciclo_escolar" not in datos and ciclos:
+        inicial = next((c for c in ciclos if c.anio == SCHOOL_YEAR), ciclos[0])
+        datos["ciclo_escolar"] = str(inicial.pk)
+    form = CicloDashboardForm(datos)
+    ciclo = form.cleaned_data["ciclo_escolar"] if form.is_valid() else None
+    financiero = es_direccion_financiera(actual)
+    finanzas_visibles = financiero or puede_ver_reportes_financieros(actual)
+    caja = _caja(actual)
+    resultado = {"form": form, "ciclo": ciclo, "sin_ciclos": not ciclos, "caja": caja,
+                 "accesos": _accesos(actual, ciclo, financiero, finanzas_visibles, caja is not None)}
+    if ciclo is None:
+        return resultado
+    resultado["academico"], resultado["documentacion"] = _academico(actual, ciclo)
+    if finanzas_visibles:
+        try:
+            finanzas = resumen_financiero_ciclo(actor=actual, ciclo=ciclo, propio=not financiero)
+        except ValidationError as error:
+            resultado["error_financiero"] = " ".join(error.messages)
+        else:
+            recaudacion = finanzas["recaudacion"]
+            resultado["finanzas"] = {
+                "propia": not financiero, "cantidad": finanzas["cantidad"],
+                "tarjetas": [(etiqueta, recaudacion[clave]) for tipo, etiqueta, clave in (
+                    ("INSCRIPCION", "Inscripciones recibidas", "Inscripciones"),
+                    ("MENSUALIDAD", "Mensualidades recibidas", "Mensualidades"),
+                ) if tipo in finanzas["tipos"]] + [("Neto académico propio" if not financiero else "Neto académico vigente", recaudacion["Neto académico vigente"])],
+            }
+            if financiero:
+                resultado["finanzas"]["tarjetas"] += [("Saldo de inscripción", finanzas["saldo_inscripcion"]), ("Saldo mensual habilitado", finanzas["saldo_mensualidades"])]
+    return resultado

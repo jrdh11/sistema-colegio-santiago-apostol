@@ -634,3 +634,16 @@ separados; una anulación no simula una salida de efectivo. Consultar no crea
 obligaciones, movimientos ni cambios de matrícula.
 
 Criterios y límites: [CSA-REP-02](docs/CSA-REP-02-reportes-financieros.md).
+
+## Dashboard institucional
+
+El panel existente permite elegir un ciclo y consultar matrícula, documentación
+y distribución académica. Dirección dispone de recaudación y saldos autorizados;
+Secretaría ve únicamente su recaudación de los tipos habilitados. Coordinación
+no recibe cifras financieras y Docente conserva su panel anterior.
+
+Caja General muestra su jornada real, independiente del ciclo elegido. Las
+consultas no generan obligaciones ni operaciones; los indicadores usan
+agregaciones de lectura y las definiciones de los reportes existentes.
+
+Alcance y verificación: [CSA-DASH-01](docs/CSA-DASH-01-dashboard-institucional.md).
