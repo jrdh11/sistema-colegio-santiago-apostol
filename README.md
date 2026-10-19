@@ -618,3 +618,19 @@ La caducidad conserva al custodio anterior y no genera movimientos.
 
 Verificación y procedimiento: [CSA-CAJA-01](docs/CSA-CAJA-01-ajuste-operativo.md).
 Continuidad y conciliación: [CSA-CAJA-01.1](docs/CSA-CAJA-01.1-relevo-cajeros.md).
+
+## Reportes financieros institucionales
+
+Dirección consulta recaudación, saldos de inscripción y mensualidades, cajeros y
+anulaciones desde **Reportes financieros**, con filtros combinados, Excel e
+impresión. La ficha autorizada ofrece **Estado de cuenta** del ciclo. Secretaría
+consulta sus cobros y el estado individual dentro de sus tipos habilitados;
+una autorización para cobrar no concede acceso a los reportes globales.
+
+Las fechas seleccionan cobros por recepción original y el neto refleja las
+reversiones vigentes al consultar. Los saldos siempre usan el historial completo.
+Entradas físicas, recaudación académica y pendientes de conciliación se mantienen
+separados; una anulación no simula una salida de efectivo. Consultar no crea
+obligaciones, movimientos ni cambios de matrícula.
+
+Criterios y límites: [CSA-REP-02](docs/CSA-REP-02-reportes-financieros.md).

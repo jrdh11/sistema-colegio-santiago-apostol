@@ -1,0 +1,41 @@
+{% extends "inscripciones/base.html" %}
+{% load static finanzas %}
+{% block title %}{{ datos.titulo }}{% endblock %}
+{% block topbar_title %}Reportes financieros{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/reportes-financieros.css' %}">{% endblock %}
+{% block enrollment_content %}
+<div class="finance-report">
+  <header class="enrollment-heading"><div><h2>{{ datos.titulo }}</h2>{% if estado_cuenta %}<p>{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.estudiante.codigo_expediente }} · Ciclo {{ inscripcion.ciclo_escolar.anio }}</p>{% elif propio %}<p>Operaciones propias de los tipos de cobro habilitados.</p>{% endif %}</div><div class="enrollment-actions">
+    {% if estado_cuenta %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Ficha</a><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:estado_cuenta_excel' inscripcion.pk %}">Excel</a><a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:estado_cuenta_imprimir' inscripcion.pk %}">Vista imprimible</a>
+    {% else %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:finanzas_excel' apartado %}?{{ query }}">Excel</a><a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:finanzas_imprimir' apartado %}?{{ query }}">Vista imprimible</a>{% endif %}
+  </div></header>
+  {% if apartados %}<nav class="finance-tabs" aria-label="Reportes financieros">{% for codigo, titulo in apartados %}<a href="{% url 'pagos:finanzas' codigo %}?{{ tabs_query }}"{% if codigo == apartado %} aria-current="page"{% endif %}>{{ titulo }}</a>{% endfor %}</nav>{% endif %}
+  {% if filtros %}
+  <form method="get" class="finance-filters enrollment-panel" aria-label="Filtros financieros">
+    {% for error in filtros.non_field_errors %}<p class="finance-filter-error" role="alert">{{ error }}</p>{% endfor %}
+    <div class="finance-filter-grid">
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.ciclo_escolar clase="ff-cycle" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.desde clase="ff-from" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.hasta clase="ff-to" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.tipo clase="ff-type" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.estado clase="ff-state" %}
+      <div class="ff-actions"><button type="submit" class="enrollment-button enrollment-button-primary">Filtrar</button><a href="{% url 'pagos:finanzas' apartado %}" class="enrollment-button enrollment-button-secondary">Limpiar</a></div>
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.cajero clase="ff-cashier" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.jornada clase="ff-shift" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.nivel clase="ff-level" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.carrera clase="ff-career" %}
+      {% include "pagos/reportes/includes/campo.html" with campo=filtros.grado clase="ff-grade" %}
+    </div>
+  </form>
+  {% endif %}
+  <p class="finance-note">{{ datos.nota }}</p>
+  {% if datos.resumen %}<dl class="finance-summary">{% for nombre, valor in datos.resumen %}<div><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>{% endif %}
+  {% for seccion in secciones %}
+  <section class="enrollment-panel finance-section"><h3>{{ seccion.titulo }} <span class="finance-count">{{ seccion.pagina.paginator.count }}</span></h3>
+    {% include "pagos/reportes/includes/tabla.html" %}
+    {% if seccion.pagina.has_other_pages %}<nav class="finance-pagination" aria-label="Paginación de {{ seccion.titulo }}">{% if seccion.pagina.has_previous %}<a href="?{{ seccion.query }}&amp;{{ seccion.parametro }}={{ seccion.pagina.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ seccion.pagina.number }} de {{ seccion.pagina.paginator.num_pages }}</span>{% if seccion.pagina.has_next %}<a href="?{{ seccion.query }}&amp;{{ seccion.parametro }}={{ seccion.pagina.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
+  </section>
+  {% empty %}<p>No hay resultados para los filtros seleccionados.</p>{% endfor %}
+  <p class="finance-disclaimer">Reporte interno — No constituye factura fiscal</p>
+</div>
+{% endblock %}

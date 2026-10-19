@@ -1,0 +1,19 @@
+{% extends "inscripciones/base.html" %}
+{% load static finanzas %}
+{% block title %}{{ datos.titulo }} · Impresión{% endblock %}
+{% block topbar_title %}Reportes financieros{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/reportes-financieros.css' %}">{% endblock %}
+{% block enrollment_content %}
+<div class="finance-report finance-print">
+  <div class="finance-print-actions"><a class="enrollment-button enrollment-button-secondary" href="{% if estado_cuenta %}{% url 'pagos:estado_cuenta' inscripcion.pk %}{% else %}{% url 'pagos:finanzas' apartado %}?{{ query }}{% endif %}">Volver</a><button type="button" class="enrollment-button enrollment-button-primary" id="finance-print-button">Imprimir</button><noscript>Usa Imprimir del navegador.</noscript></div>
+  {% include "includes/encabezado_institucional.html" with subtitulo=datos.titulo %}
+  {% if estado_cuenta %}<p>{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.estudiante.codigo_expediente }} · Ciclo {{ inscripcion.ciclo_escolar.anio }}</p>{% endif %}
+  <p>Generado: {{ generado|date:"d/m/Y H:i" }} · America/Guatemala</p>
+  <p>Filtros: {% for filtro in filtros_aplicados %}{{ filtro.nombre }}: {{ filtro.valor }}{% if not forloop.last %} · {% endif %}{% empty %}Todos los ciclos y fechas{% endfor %}</p>
+  <p class="finance-note">{{ datos.nota }}</p>
+  <dl class="finance-summary">{% for nombre, valor in datos.resumen %}<div><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>
+  {% for seccion in datos.secciones %}<section class="finance-section"><h3>{{ seccion.titulo }} · {{ seccion.filas|length }} registros</h3>{% include "pagos/reportes/includes/tabla.html" %}</section>{% endfor %}
+  <p class="finance-disclaimer">Reporte interno — No constituye factura fiscal</p>
+</div>
+<script src="{% static 'pagos/js/reportes-financieros.js' %}" defer></script>
+{% endblock %}
