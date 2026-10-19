@@ -590,3 +590,21 @@ Los requisitos sin configurar o con contexto pendiente de revisión no se consid
 documentación completa. No se crean permisos nuevos ni se modifican datos al consultar.
 
 Validación y límites: [CSA-REP-01](docs/CSA-REP-01-reportes-inscripciones.md).
+
+## Habilitación de cajeros y entrega de custodia
+
+Dirección crea la cuenta ordinaria con rol Secretaría desde Administración de
+usuarios. En **Ver cuenta** encuentra **Puede cobrar inscripciones** y **Puede cobrar
+mensualidades**, cada una con su estado, confirmación y acción independiente de
+habilitar, guardar o revocar. Crear una cuenta no concede cobros. La persona debe
+cambiar su contraseña inicial antes de operar; los cobros también requieren caja
+abierta de la fecha actual. Las anulaciones siguen siendo una autorización aparte.
+
+Desde CSA-CAJA-01, una nueva entrega reserva caja **cinco minutos** por defecto.
+El ajuste Django `CSA_CAJA_ENTREGA_MINUTOS`, si está definido explícitamente, conserva
+prioridad y debe ser entero entre 1 y 60. No se modifican reservas ya creadas ni
+se cambia `.env`. El estado y detalle de entrega muestran su hora de vencimiento.
+Confirmar ambas personas, cancelar con motivo o vencer libera la reserva;
+la caducidad conserva al custodio anterior y no genera movimientos.
+
+Verificación y procedimiento: [CSA-CAJA-01](docs/CSA-CAJA-01-ajuste-operativo.md).

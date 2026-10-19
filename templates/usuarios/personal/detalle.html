@@ -8,7 +8,7 @@
 <div class="personal-actions">{% if puede_gestionar_estado %}<form method="post" action="{% url 'personal:estado' cuenta.pk %}">{% csrf_token %}<input type="hidden" name="is_active" value="{% if cuenta.is_active %}false{% else %}true{% endif %}"><button type="submit" class="personal-button personal-secondary">{% if cuenta.is_active %}Desactivar cuenta{% else %}Activar cuenta{% endif %}</button></form>{% endif %}{% if puede_restablecer %}<a class="personal-button personal-secondary" href="{% url 'personal:restablecer' cuenta.pk %}">Restablecer credenciales</a>{% endif %}</div>
 </section>
 {% if rol_cuenta == "Secretaría" %}
-{% include "usuarios/personal/caja.html" with titulo_caja="Cobro de inscripción" titulo_id="cashier-title" nombre_cobro="inscripción" caja_habilitada=caja_habilitada ultima_caja=ultima_autorizacion_caja form_caja=form_caja ruta_caja="personal:caja" %}
-{% include "usuarios/personal/caja.html" with titulo_caja="Cobro de mensualidades" titulo_id="monthly-cashier-title" nombre_cobro="mensualidades" caja_habilitada=caja_mensualidad_habilitada ultima_caja=ultima_autorizacion_caja_mensualidad form_caja=form_caja_mensualidad ruta_caja="personal:caja_mensualidad" %}
+{% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar inscripciones" titulo_id="cashier-title" nombre_cobro="inscripción" caja_habilitada=caja_habilitada ultima_caja=ultima_autorizacion_caja form_caja=form_caja ruta_caja="personal:caja" %}
+{% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar mensualidades" titulo_id="monthly-cashier-title" nombre_cobro="mensualidades" caja_habilitada=caja_mensualidad_habilitada ultima_caja=ultima_autorizacion_caja_mensualidad form_caja=form_caja_mensualidad ruta_caja="personal:caja_mensualidad" %}
 {% endif %}
 {% endblock %}

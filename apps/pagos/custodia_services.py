@@ -28,7 +28,7 @@ def _confirmar(valor):
 
 
 def _minutos_reserva():
-    valor = getattr(settings, "CSA_CAJA_ENTREGA_MINUTOS", 15)
+    valor = getattr(settings, "CSA_CAJA_ENTREGA_MINUTOS", 5)
     if isinstance(valor, bool) or not isinstance(valor, int) or not 1 <= valor <= 60:
         raise ValidationError("La reserva técnica de entrega debe configurarse entre 1 y 60 minutos.")
     return valor
