@@ -16,7 +16,7 @@ from .caja_models import (
     MovimientoCaja, _registro_desglose,
 )
 from .denominaciones import DENOMINACIONES, normalizar_desglose, total_desglose
-from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_aprobar_cierre, puede_arqueo, puede_consultar_caja
+from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_cerrar_caja, puede_arqueo, puede_consultar_caja
 from .mensual_models import PagoMensualidad
 from .models import PagoInscripcion
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
@@ -130,8 +130,6 @@ def abrir_caja(*, actor, fondo_inicial, token_operacion, confirmado, motivo_exce
         ultima = JornadaCaja.objects.filter(caja=caja, fecha_operativa=dia).aggregate(ultima=Max("secuencia"))["ultima"] or 0
         secuencia = ultima + 1
         if secuencia > 1:
-            if not puede_aprobar_cierre(actor):
-                raise PermissionDenied("Una apertura adicional en la misma fecha requiere Dirección.")
             if confirmar_excepcional is not True or not motivo:
                 raise ValidationError("Confirma y justifica expresamente la apertura excepcional en esta fecha.")
         elif motivo or confirmar_excepcional:
@@ -367,7 +365,24 @@ def resumen_jornada(*, actor, jornada):
     return _resumen_visible(actor, actual, movimientos, ultimo)
 
 
-def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones="", confirmado):
+def iniciar_arqueo_cierre(*, actor, jornada, confirmado):
+    """POST previo al conteo humano: detiene cobros sin mantener un bloqueo abierto."""
+    if confirmado is not True:
+        raise ValidationError("Confirma el inicio del arqueo final; se detendrán los cobros.")
+    with _transaccion_caja():
+        actor = _actor_actual(actor, puede_arqueo)
+        actual = _jornada_bloqueada(jornada)
+        if actual.estado == actual.Estado.CERRADA:
+            raise ValidationError("La jornada ya está cerrada.")
+        from .custodia_services import verificar_disponibilidad_operativa
+        verificar_disponibilidad_operativa(actual, actor)
+        if actual.estado == actual.Estado.ABIERTA:
+            models.QuerySet(model=JornadaCaja).filter(pk=actual.pk, estado="ABIERTA").update(estado="EN_ARQUEO")
+            actual.refresh_from_db()
+        return actual
+
+
+def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones="", confirmado, corte_revisado=None):
     if confirmado is not True:
         raise ValidationError("Confirma el conteo físico realizado en la Caja General.")
     cantidades = normalizar_desglose(desglose)
@@ -390,6 +405,10 @@ def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones
         from .custodia_services import verificar_disponibilidad_operativa
 
         verificar_disponibilidad_operativa(actual, actor)
+        if corte_revisado is not None:
+            from .custodia_services import _corte_actual
+            if corte_revisado != _corte_actual(actual)[1]:
+                raise ValidationError("El corte cambió. Actualiza el formulario y realiza un nuevo recuento.")
         resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
         diferencia = contado - resumen["efectivo_esperado"]
         if diferencia != CERO and not observaciones:
@@ -423,22 +442,24 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
     motivo_fuera_fecha = _texto(motivo_fuera_fecha)
     revision = None if arqueo_revisado is None else _token_validado(arqueo_revisado)
     with _transaccion_caja():
-        actor = _actor_actual(actor, puede_aprobar_cierre)
+        actor = _actor_actual(actor, puede_cerrar_caja)
         actual = _jornada_bloqueada(jornada)
         if actual.estado == actual.Estado.CERRADA:
+            if actual.cerrada_por_id != actor.pk:
+                raise PermissionDenied("Esta jornada ya fue cerrada por otra persona.")
+            if revision is not None and actual.arqueo_cierre.identificador != revision:
+                raise ValidationError("El arqueo indicado no es el utilizado en este cierre.")
             return actual
         from .custodia_services import verificar_disponibilidad_operativa
 
         verificar_disponibilidad_operativa(actual, actor)
         if actual.estado != actual.Estado.EN_ARQUEO:
-            raise ValidationError("Registra primero el conteo físico antes de aprobar el cierre.")
+            raise ValidationError("Registra primero el conteo físico antes de confirmar el cierre.")
         ultimo = ArqueoCaja.objects.select_for_update().prefetch_related("denominaciones").filter(jornada=actual).order_by("-version").first()
         if ultimo is None:
             raise ValidationError("La jornada no tiene un conteo físico para revisar.")
-        if revision is not None and ultimo.identificador != revision:
-            raise ValidationError("Existe un nuevo conteo físico. Revisa la última versión antes de aprobar el cierre.")
-        if ultimo.contado_por_id == actor.pk:
-            raise PermissionDenied("No puedes aprobar el cierre de tu propio conteo.")
+        if revision is None or ultimo.identificador != revision:
+            raise ValidationError("Revisa y confirma la última versión del arqueo antes de cerrar.")
         ultimo.validar_desglose()
         movimientos = list(_movimientos_completos().filter(jornada=actual).order_by("fecha", "pk"))
         resumen = _resumen_actual(actual, movimientos)
@@ -450,7 +471,7 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         if actual.fecha_operativa != timezone.localtime(fecha).date() and not motivo_fuera_fecha:
             raise ValidationError("Justifica el cierre de una jornada correspondiente a otra fecha.")
         snapshot = {
-            **resumen, "version": 1, "fecha_cierre": fecha.isoformat(),
+            **resumen, "version": 2, "modalidad_cierre": "AUTONOMO", "fecha_cierre": fecha.isoformat(),
             "cerrada_por_id": actor.pk, "cerrada_por": _nombre(actor),
             "arqueo": {
                 "identificador": str(ultimo.identificador), "version": ultimo.version,

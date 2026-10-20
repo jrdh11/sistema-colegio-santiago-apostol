@@ -54,7 +54,8 @@ class CajaCompartidaTests(RegistroHTTPBase):
         return registrar_arqueo(actor=actor or self.caja, jornada=jornada, desglose=cantidades_para_arqueo_pruebas(monto), token_operacion=uuid.uuid4(), confirmado=True, observaciones=observaciones)[0]
 
     def cerrar(self, jornada, **extra):
-        return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True, **extra)
+        extra.setdefault("arqueo_revisado", ArqueoCaja.objects.filter(jornada=jornada).order_by("-version").values_list("identificador", flat=True).first())
+        return cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, **extra)
 
     def anular(self, pago):
         solicitud, _ = crear_solicitud_anulacion(actor=self.caja, pago=pago, motivo="Registro ficticio por error", token_operacion=uuid.uuid4())
@@ -63,15 +64,15 @@ class CajaCompartidaTests(RegistroHTTPBase):
 
     def test_caja_unica_apertura_compartida_y_autorizaciones(self):
         self.assertEqual(CajaInstitucional.objects.count(), 1)
-        for actor in (self.ordinario, self.coordinacion, self.tecnico):
+        for actor in (self.ordinario, self.coordinacion, self.tecnico, self.direccion):
             with self.subTest(actor=actor.pk), self.assertRaises(PermissionDenied):
                 self.abrir(actor=actor)
         with self.assertRaises(IntegrityError), transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("INSERT INTO pagos_cajainstitucional (id,nombre,moneda,activa) VALUES (2,%s,'GTQ',1)", ["Otra caja no permitida"])
-        jornada = self.abrir(actor=self.direccion)
+        jornada = self.abrir(actor=self.caja)
         self.assertEqual(jornada.fecha_operativa, timezone.localdate())
-        self.assertEqual(jornada.abierta_por_id, self.direccion.pk)
+        self.assertEqual(jornada.abierta_por_id, self.caja.pk)
         self.assertEqual(jornada.fondo_inicial, Decimal("50.00"))
         with self.assertRaises(ValidationError):
             self.abrir(actor=self.otra_caja)
@@ -174,9 +175,9 @@ class CajaCompartidaTests(RegistroHTTPBase):
         self.cobrar(self.preinscribir())
         with self.assertRaises(ValidationError):
             self.cerrar(jornada)
-        self.contar(jornada, "300", actor=self.direccion)
         with self.assertRaises(PermissionDenied):
-            self.cerrar(jornada)
+            self.contar(jornada, "300", actor=self.direccion)
+        self.contar(jornada, "300", actor=self.caja)
         revisado = self.contar(jornada, "299", observaciones="Faltante reconocido en prueba")
         self.contar(jornada, "299", observaciones="Nuevo conteo conservado como evidencia")
         with self.assertRaises(ValidationError):
@@ -186,24 +187,24 @@ class CajaCompartidaTests(RegistroHTTPBase):
             )
         jornada.refresh_from_db()
         self.assertEqual(jornada.estado, "EN_ARQUEO")
-        for actor in (self.caja, self.coordinacion, self.tecnico):
+        for actor in (self.direccion, self.coordinacion, self.tecnico):
             with self.subTest(actor=actor.pk), self.assertRaises(PermissionDenied):
                 cerrar_caja(actor=actor, jornada=jornada, confirmado=True)
         with self.assertRaises(ValidationError):
             self.cerrar(jornada)
-        cerrada = self.cerrar(jornada, confirmar_incidencias=True, observaciones="Diferencia revisada por Dirección")
+        cerrada = self.cerrar(jornada, confirmar_incidencias=True, observaciones="Diferencia revisada por el cajero habilitado")
         self.assertEqual(cerrada.estado, "CERRADA")
         repetida = self.cerrar(cerrada)
         self.assertEqual(repetida.fecha_cierre, cerrada.fecha_cierre)
         self.assertEqual(repetida.arqueo_cierre_id, cerrada.arqueo_cierre_id)
-        with self.assertRaises(PermissionDenied):
+        with self.assertRaises(ValidationError):
             self.abrir(fondo="0")
         with self.assertRaises(ValidationError):
-            self.abrir(actor=self.direccion, fondo="0")
-        segunda = self.abrir(actor=self.direccion, fondo="0", confirmar_excepcional=True, motivo_excepcional="Segunda apertura institucional autorizada")
+            self.abrir(actor=self.caja, fondo="0")
+        segunda = self.abrir(actor=self.caja, fondo="0", confirmar_excepcional=True, motivo_excepcional="Segunda apertura institucional autorizada")
         self.assertEqual(segunda.secuencia, 2)
         self.assertEqual(segunda.fondo_inicial, Decimal("0.00"))
-        self.assertEqual(segunda.autorizado_por_id, self.direccion.pk)
+        self.assertEqual(segunda.autorizado_por_id, self.caja.pk)
         with self.assertRaises(ValidationError):
             cerrada.fondo_inicial = Decimal("0.00")
             cerrada.save()

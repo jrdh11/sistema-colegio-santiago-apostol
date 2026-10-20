@@ -5,7 +5,7 @@ from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 
 
 def puede_control_caja(actor):
-    return puede_arqueo(actor)
+    return bool(es_direccion_caja(actor) or puede_arqueo(actor))
 
 
 def puede_operar_custodia(actor):

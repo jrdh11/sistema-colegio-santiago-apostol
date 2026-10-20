@@ -150,6 +150,9 @@ def _replay_accion(operacion, actor, token, estados):
 
 def _nuevo_corte(actor, jornada, tipo, token, receptor=None):
     corte, huella, bruto, esperado = _corte_actual(jornada)
+    # Metadato de finalidad, separado de la huella de entradas físicas/custodia.
+    if tipo == "CONTROL" and es_direccion_caja(actor):
+        corte["finalidad"] = "SORPRESIVO"
     with _alta_custodia():
         operacion = OperacionConteoCaja.objects.create(jornada=jornada, tipo=tipo, iniciado_por=actor, receptor=receptor, token_operacion=token, corte=corte, corte_huella=huella, fondo_inicial=jornada.fondo_inicial, ingresos_brutos=bruto, efectivo_esperado=esperado, vence_en=timezone.now() + timedelta(minutes=_minutos_reserva()) if tipo == "ENTREGA" else None)
     _historial(operacion, actor, "", "BORRADOR", "Corte de entradas físicas y custodia registrado.", token)
@@ -188,7 +191,7 @@ def iniciar_control(*, actor, jornada, token_operacion):
         if anterior is not None:
             return anterior, False
         actual = _jornada_operativa(jornada)
-        verificar_disponibilidad_operativa(actual, actor)
+        verificar_disponibilidad_operativa(actual, actor, cobro=es_direccion_caja(actor))
         return _nuevo_corte(actor, actual, "CONTROL", token), True
 
 
@@ -320,7 +323,7 @@ def _confirmar_conteo(*, actor, operacion, desglose, token_operacion, observacio
         else:
             jornada = _jornada_operativa(actual.jornada)
             if tipo == "CONTROL":
-                verificar_disponibilidad_operativa(jornada, actor)
+                verificar_disponibilidad_operativa(jornada, actor, cobro=es_direccion_caja(actor))
             situacion = _situacion_entrega(actual, jornada) if tipo == "ENTREGA" else None
             if situacion and situacion["coherente"]:
                 if situacion["posteriores"] and not fondos_separados:

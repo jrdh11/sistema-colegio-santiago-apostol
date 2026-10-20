@@ -453,23 +453,31 @@ Reporte, respaldo y resultados: [CSA-05.3](docs/CSA-05.3-anulaciones.md).
 
 ## Caja institucional única
 
-**Caja** abre `/pagos/caja/`. Dirección puede consultar todos los movimientos,
-abrir y aprobar el cierre. Secretaría necesita una habilitación auditada de
-cobro vigente para abrir, contar y consultar sus operaciones; puede ver los
-totales compartidos necesarios para el arqueo. El superusuario técnico conserva
-consulta en Admin, sin autoridad institucional automática de cierre.
+**Caja** abre `/pagos/caja/`. El personal ordinario de Secretaría con habilitación
+auditada vigente de inscripción o mensualidades puede abrir, contar y cerrar sin
+aprobación de otra persona. Consulta sus movimientos y los totales compartidos
+necesarios para el arqueo. Dirección supervisa, consulta todos los movimientos y
+realiza arqueos sorpresivos sin recibir habilitación automática de cobro, apertura
+o cierre. El superusuario técnico conserva consulta en Admin.
 
 Antes de cobrar debe existir una jornada abierta de la fecha local actual. El
 fondo inicial es efectivo existente declarado expresamente, sin arrastre del
 día anterior. Cada pago nuevo y su entrada física se confirman atómicamente.
 Sin caja abierta continúa disponible **Guardar preinscripción**, sin pago.
 
-El conteo pasa la caja a **EN ARQUEO** y detiene nuevos cobros. Cada corrección
-del conteo conserva una versión nueva. Dirección revisa el último arqueo y
-aprueba el cierre; no puede aprobar su propio conteo. Diferencias e importes por
-conciliar exigen confirmación y justificación. Cerrar fuera de la fecha operativa
-requiere motivo; una segunda apertura del mismo día solo la autoriza Dirección
-con justificación, creando otra jornada. Los cierres permanecen inmutables.
+Iniciar el arqueo final mediante POST pasa la caja a **EN ARQUEO** y detiene
+cobros antes del conteo humano. Cada corrección conserva una versión nueva. El
+mismo cajero puede contar y confirmar el cierre definitivo revisando el último
+arqueo. Diferencias e importes por conciliar exigen confirmación y justificación,
+sin aprobación de Dirección. Cerrar fuera de fecha requiere motivo y conserva
+la hora efectiva. Una segunda apertura del día requiere confirmación adicional,
+motivo y su propio fondo inicial. Los cierres permanecen inmutables y distinguen
+la aprobación histórica de Dirección de la confirmación autónoma actual.
+
+El arqueo sorpresivo de Dirección reutiliza el control intermedio y su corte
+verificable. No detiene cobros, cierra jornadas o cambia custodios; un corte
+desactualizado exige otro recuento. Las diferencias quedan disponibles para
+supervisión. Procedimiento vigente: [CSA-CAJA-02](docs/CSA-CAJA-02-apertura-cierre-autonomos.md).
 
 El efectivo esperado es fondo inicial más entradas físicas. Una anulación
 administrativa reduce los cobros académicos netos y queda pendiente de

@@ -4,10 +4,18 @@
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Arqueo de efectivo</h2><span class="enrollment-cycle">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }}</span></div></header>
 <section class="enrollment-panel">{% include "pagos/caja/includes/resumen.html" with datos=resumen %}</section>
 {% include "pagos/mensualidades/includes/errores.html" %}
+{% if inicio_form %}
+{% include "pagos/mensualidades/includes/errores.html" with form=inicio_form %}
+<form method="post" class="enrollment-panel payment-form" data-caja-submit>{% csrf_token %}{{ inicio_form.token_operacion }}
+<p class="caja-notice">Al iniciar el arqueo final se detienen los cobros hasta cerrar la jornada. Cuenta el efectivo después de confirmar el inicio.</p>
+<label class="enrollment-check caja-confirmation" for="{{ inicio_form.confirmado.id_for_label }}">{{ inicio_form.confirmado }}<span>Confirmo el inicio del arqueo final y la pausa de cobros.</span></label>
+{% if inicio_form.confirmado.errors %}<div class="enrollment-field-error">{{ inicio_form.confirmado.errors }}</div>{% endif %}
+<div class="enrollment-actions caja-form-actions"><button type="submit" class="enrollment-button enrollment-button-primary">Iniciar arqueo de cierre</button></div>
+</form>{% else %}
 <form method="post" class="enrollment-panel payment-form caja-count-form" data-caja-submit data-caja-arqueo data-esperado="{{ resumen.efectivo_esperado|floatformat:'2u' }}">
   {% csrf_token %}{{ form.token_operacion }}
   {% include "pagos/caja/includes/formulario_conteo.html" with esperado=resumen.efectivo_esperado %}
-  <div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Guardar arqueo</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Cancelar</a></div>
-</form>
+  <div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Guardar arqueo y revisar cierre</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Cancelar</a></div>
+</form>{% endif %}
 {% include "pagos/caja/includes/arqueos.html" %}
 {% endblock %}

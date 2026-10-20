@@ -13,7 +13,7 @@ from django.utils import timezone
 from apps.academico.models import CicloEscolar
 from apps.inscripciones.reportes import FiltrosReporteForm, consulta_reporte, puede_consultar_reportes, resumen_reporte
 from apps.pagos.anulacion_models import ReversionPago
-from apps.pagos.caja_models import ArqueoCaja
+from apps.pagos.caja_models import ArqueoCaja, JornadaCaja
 from apps.pagos.caja_policy import puede_consultar_caja
 from apps.pagos.caja_services import jornadas_visibles
 from apps.pagos.custodia_models import OperacionConteoCaja
@@ -51,14 +51,18 @@ def _caja(actor):
     resultado = {"estado": jornada.get_estado_display() if jornada else "Sin jornada", "activa": activa, "jornada": jornada}
     if jornada:
         arqueo = ArqueoCaja.objects.filter(jornada=jornada).order_by("-version").values("fecha", "diferencia").first()
-        control = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="CONTROL", estado="CONFIRMADA").order_by("-fecha_cierre", "-pk").values("fecha_cierre", "diferencia").first()
-        ultimos = ([{"tipo": "Arqueo de cierre", "fecha": arqueo["fecha"]}] if arqueo else []) + ([{"tipo": "Control intermedio", "fecha": control["fecha_cierre"]}] if control else [])
+        control = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="CONTROL", estado="CONFIRMADA").order_by("-fecha_cierre", "-pk").values("fecha_cierre", "diferencia", "corte").first()
+        ultimos = ([{"tipo": "Arqueo de cierre", "fecha": arqueo["fecha"]}] if arqueo else []) + ([{"tipo": "Arqueo sorpresivo" if control["corte"].get("finalidad") == "SORPRESIVO" else "Control intermedio", "fecha": control["fecha_cierre"]}] if control else [])
         resultado["ultimo"] = max(ultimos, key=lambda item: item["fecha"]) if ultimos else None
         resultado["fuera_fecha"] = activa and jornada.fecha_operativa != timezone.localdate()
         if financiero:
+            resultado["cierre_con_incidencias"] = bool(jornada.estado == "CERRADA" and (jornada.confirmar_incidencias or jornada.arqueo_cierre.diferencia != 0))
             resultado["arqueo_con_diferencia"] = bool(jornada.estado == "EN_ARQUEO" and arqueo and arqueo["diferencia"] != 0)
             resultado["control_con_diferencia"] = bool(activa and control and control["diferencia"] != 0)
     if financiero:
+        resultado["cierres_con_incidencias"] = JornadaCaja.objects.filter(
+            estado="CERRADA", resumen_cierre__modalidad_cierre="AUTONOMO",
+        ).filter(Q(confirmar_incidencias=True) | ~Q(arqueo_cierre__diferencia=0)).count()
         # Todas las reversiones siguen sin tratamiento físico en la política actual.
         # No filtrar por ciclo: es una incidencia institucional, no ingreso del ciclo.
         reversiones = ReversionPago.objects.aggregate(cantidad=Count("pk"), monto=Sum(centavos("monto")))

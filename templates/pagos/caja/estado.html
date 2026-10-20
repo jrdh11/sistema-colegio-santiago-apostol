@@ -4,14 +4,14 @@
 {% if jornada %}
 <section class="enrollment-panel">
   <div class="section-heading"><h3 class="section-title">{{ jornada.get_estado_display }}</h3><div class="enrollment-actions">
-    {% if jornada.estado == 'ABIERTA' and not fuera_fecha and not entrega_pendiente %}
-      {% if puede_control_caja %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_control_iniciar' jornada.pk %}">Realizar control de caja</a>{% endif %}
-      {% if puede_entregar_caja %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_entrega_iniciar' jornada.pk %}">Entregar caja</a>{% endif %}
+    {% if jornada.estado == 'ABIERTA' and not fuera_fecha %}
+      {% if puede_control_caja %}{% if not entrega_pendiente or es_direccion_caja %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_control_iniciar' jornada.pk %}">{% if es_direccion_caja %}Arqueo sorpresivo{% else %}Realizar control{% endif %}</a>{% endif %}{% endif %}
+      {% if puede_entregar_caja and not entrega_pendiente %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_entrega_iniciar' jornada.pk %}">Entregar caja</a>{% endif %}
     {% endif %}
     {% if puede_arqueo and not entrega_pendiente %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:caja_arqueo' jornada.pk %}">{% if jornada.estado == 'EN_ARQUEO' %}Nuevo arqueo{% else %}Realizar arqueo de cierre{% endif %}</a>{% endif %}
-    {% if puede_aprobar_cierre %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_revision' jornada.pk %}">Revisar cierre</a>{% endif %}
+    {% if jornada.estado == 'EN_ARQUEO' %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_revision' jornada.pk %}">{% if puede_cerrar_caja %}Confirmar cierre{% else %}Consultar arqueo{% endif %}</a>{% endif %}
   </div></div>
-  {% if fuera_fecha %}<p class="caja-notice">Esta jornada pertenece al {{ jornada.fecha_operativa|date:"d/m/Y" }} y no admite nuevos cobros.</p>{% elif jornada.estado == 'EN_ARQUEO' %}<p class="caja-notice">Los cobros están detenidos mientras se revisa el arqueo.</p>{% endif %}
+  {% if fuera_fecha %}<p class="caja-notice">Esta jornada pertenece al {{ jornada.fecha_operativa|date:"d/m/Y" }} y no admite nuevos cobros.</p>{% elif jornada.estado == 'EN_ARQUEO' %}<p class="caja-notice">Los cobros están detenidos. El personal habilitado puede confirmar el cierre al terminar el conteo.</p>{% endif %}
   {% if entrega_pendiente %}<p class="caja-notice">Entrega de custodia pendiente. Los cobros continúan habilitados para el personal autorizado. El arqueo de cierre espera a confirmar, cancelar o caducar a las {{ entrega_pendiente.vence_en|date:"H:i" }}.{% if puede_ver_entrega %} <a class="enrollment-link" href="{% url 'pagos:caja_operacion' entrega_pendiente.identificador %}">Revisar entrega</a>{% endif %}</p>{% endif %}
   {% include "pagos/caja/includes/resumen.html" with datos=resumen %}
 </section>

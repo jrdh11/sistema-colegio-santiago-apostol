@@ -120,6 +120,10 @@ class OperacionConteoCaja(EvidenciaCustodia):
         return bool(self.tipo == self.Tipo.ENTREGA and self.estado in (self.Estado.BORRADOR, self.Estado.PENDIENTE) and self.vence_en and self.vence_en > timezone.now())
 
     @property
+    def control_sorpresivo(self):
+        return self.tipo == self.Tipo.CONTROL and self.corte.get("finalidad") == "SORPRESIVO"
+
+    @property
     def estado_efectivo(self):
         if self.tipo == self.Tipo.ENTREGA and self.estado in (self.Estado.BORRADOR, self.Estado.PENDIENTE) and self.vence_en and self.vence_en <= timezone.now():
             return self.Estado.CADUCADA

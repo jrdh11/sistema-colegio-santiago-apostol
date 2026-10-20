@@ -1,4 +1,4 @@
-"""Entrada cerrada de apertura, conteo físico y aprobación de cierre."""
+"""Entrada cerrada de apertura, conteo físico y confirmación de cierre."""
 
 from decimal import Decimal
 
@@ -20,7 +20,7 @@ class AperturaCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     fondo_inicial = campo_importe("Fondo inicial en efectivo")
     confirmado = forms.BooleanField(label="Confirmo el fondo inicial y la apertura", required=True)
-    confirmar_excepcional = forms.BooleanField(label="Autorizo una nueva jornada en esta misma fecha", required=False)
+    confirmar_excepcional = forms.BooleanField(label="Confirmo una nueva jornada en esta misma fecha", required=False)
     motivo_excepcional = forms.CharField(
         label="Motivo excepcional", max_length=2000, required=False,
         widget=forms.Textarea(attrs={"rows": 2}),
@@ -102,6 +102,7 @@ class ArqueoCajaForm(FormularioMensual):
 
 
 class CierreCajaForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     arqueo_revisado = forms.UUIDField(widget=forms.HiddenInput)
     confirmado = forms.BooleanField(label="Confirmo el cierre definitivo de esta jornada", required=True)
     confirmar_incidencias = forms.BooleanField(label="Confirmo la revisión de las diferencias y los importes por conciliar", required=False)

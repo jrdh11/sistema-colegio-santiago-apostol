@@ -29,6 +29,8 @@ def cantidades_para_arqueo_pruebas(monto):
 
 
 def asegurar_jornada_pruebas(*, actor):
+    from django.contrib.auth import get_user_model
+    from .caja_policy import puede_abrir_caja
     from .caja_models import JornadaCaja
     from .caja_services import abrir_caja
 
@@ -37,6 +39,10 @@ def asegurar_jornada_pruebas(*, actor):
         if jornada.fecha_operativa != timezone.localdate() or jornada.estado != "ABIERTA":
             raise AssertionError("La prueba debe cerrar explícitamente la jornada anterior.")
         return jornada
+    if not puede_abrir_caja(actor):
+        actor = next((cuenta for cuenta in get_user_model().objects.order_by("pk") if puede_abrir_caja(cuenta)), None)
+        if actor is None:
+            raise AssertionError("La preparación debe disponer de un cajero habilitado; no se conceden permisos automáticamente.")
     jornada, _ = abrir_caja(
         actor=actor, fondo_inicial=Decimal("0.00"),
         token_operacion=uuid.uuid4(), confirmado=True,
@@ -45,17 +51,17 @@ def asegurar_jornada_pruebas(*, actor):
 
 
 def cerrar_jornada_vacia_pruebas(*, jornada, contador, autoridad):
-    """Cambiar el reloj de una prueba exige antes un cierre real y separado."""
+    """Cambiar el reloj de una prueba exige antes un cierre por el cajero habilitado."""
     from .caja_services import cerrar_caja, registrar_arqueo, resumen_jornada
 
     if resumen_jornada(actor=autoridad, jornada=jornada)["efectivo_esperado"] != Decimal("0.00"):
         raise AssertionError("Esta preparación solo permite cerrar una jornada vacía.")
-    registrar_arqueo(
+    arqueo, _ = registrar_arqueo(
         actor=contador, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("0.00"),
         token_operacion=uuid.uuid4(), confirmado=True,
         observaciones="Arqueo ficticio de jornada vacía para cambiar la fecha de la prueba.",
     )
     return cerrar_caja(
-        actor=autoridad, jornada=jornada, confirmado=True,
-        observaciones="Cierre de preparación con contador y autoridad distintos.",
+        actor=contador, jornada=jornada, confirmado=True, arqueo_revisado=arqueo.identificador,
+        observaciones="Cierre autónomo de preparación por el cajero habilitado.",
     )

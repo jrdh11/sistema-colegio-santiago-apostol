@@ -133,6 +133,10 @@ class JornadaCaja(EvidenciaMensual):
     def __str__(self):
         return f"Caja General · {self.fecha_operativa} · {self.secuencia}"
 
+    @property
+    def cierre_autonomo(self):
+        return self.resumen_cierre.get("modalidad_cierre") == "AUTONOMO"
+
 
 class MovimientoCaja(EvidenciaMensual):
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)

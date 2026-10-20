@@ -214,7 +214,7 @@ def cancelar(request, identificador):
 @require_GET
 def reporte(request, identificador):
     operacion = _operacion(request, identificador)
-    return render(request, "pagos/caja/custodia/reporte.html", _context(request, jornada=operacion.jornada, operacion=operacion, reporte_completo=True, **_datos_entrega(request, operacion)))
+    return render(request, "pagos/caja/custodia/reporte.html", _context(request, jornada=operacion.jornada, operacion=operacion, nombre_control="Arqueo sorpresivo de Caja General" if operacion.control_sorpresivo else "Control intermedio de Caja General", reporte_completo=True, **_datos_entrega(request, operacion)))
 
 
 @active_login_required

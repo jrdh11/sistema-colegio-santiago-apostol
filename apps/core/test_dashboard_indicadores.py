@@ -73,7 +73,7 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
 
     def test_recaudacion_y_saldos_coinciden_con_reportes_con_precision_y_sin_n_mas_uno(self):
         from apps.pagos.caja_services import abrir_caja
-        abrir_caja(actor=self.direccion, fondo_inicial="100.01", token_operacion=uuid.uuid4(), confirmado=True)
+        abrir_caja(actor=self.caja, fondo_inicial="100.01", token_operacion=uuid.uuid4(), confirmado=True)
         registro = self.registrar(nombres="Importes ficticios exactos")
         self.pago(registro, "1.01"); self.pago(registro, "0.29", self.otra_caja)
         self.mes(registro)
