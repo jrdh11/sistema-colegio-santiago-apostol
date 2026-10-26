@@ -47,6 +47,7 @@
 @media (max-width: 767.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767.98px) { .caja-denomination-groups { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
 @media (max-width: 575.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: minmax(0, 1fr); } .caja-count-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.caja-conciliation-title { color: var(--csa-midnight); font-size: .9375rem; font-weight: 600; margin: 0 0 .5rem; }
 @media print {
   .caja-report { max-width: none; margin: 0; }
   .caja-report > .enrollment-panel { border: 0; padding: 0 0 1rem; margin-bottom: 1rem; break-inside: avoid; }
@@ -69,4 +70,21 @@
   .caja-denomination-table th, .caja-denomination-table td { padding: .2rem .25rem; }
   .caja-count-record .caja-denomination-table tbody th, .caja-count-record .caja-denomination-table td:last-child { padding-top: .2rem; }
   .caja-count-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media print {
+  .caja-count-record-with-conciliations { break-inside: auto; }
+  .caja-count-record-with-conciliations > .caja-count-record-heading { break-after: avoid; }
+  .caja-count-record-with-conciliations > .field-help { break-after: avoid; }
+  .caja-conciliation { break-inside: avoid; margin-top: .5rem; }
+  .caja-conciliation > summary { break-after: avoid; }
+  .caja-conciliation-title { break-after: avoid; }
+  .caja-conciliation .record-data-grid { break-inside: avoid; gap: .5rem 1rem; }
+  .caja-conciliation .caja-denomination-table tbody th,
+  .caja-conciliation .caja-denomination-table td:last-child { padding-top: .2rem; }
+  .caja-count-record-with-conciliations > .enrollment-panel { padding: .5rem; margin: .5rem 0; line-height: 1.3; }
+  .caja-count-record-with-conciliations > .enrollment-panel .record-data-grid { gap: .5rem 1rem; }
+  .caja-count-record-with-conciliations > .enrollment-panel .record-data-grid dt { margin-bottom: .15rem; }
+  .caja-count-record-with-conciliations > .enrollment-panel .record-data-grid dd { font-size: 9pt; }
+  .caja-count-record-with-conciliations .caja-denomination-table { line-height: 1.3; }
 }

@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -335,12 +335,20 @@ def reporte(request, pk):
     jornada = _jornada(request, pk)
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
     from .custodia_services import operaciones_visibles
-    from .custodia_models import EventoCustodiaCaja
+    from .custodia_models import ConciliacionEntregaCaja, EventoCustodiaCaja
+    from .custodia_presentacion import datos_entrega
+    operaciones = list(operaciones_visibles(request.user, jornada=jornada).select_related(
+        "iniciado_por", "receptor", "cerrada_por", "evento_custodia__conciliacion",
+    ).prefetch_related("denominaciones", Prefetch(
+        "conciliaciones", queryset=ConciliacionEntregaCaja.objects.select_related("registrado_por", "operacion"),
+    )).order_by("fecha_inicio"))
+    for operacion in operaciones:
+        operacion.evidencia_entrega = datos_entrega(actor=request.user, operacion=operacion)
     return render(request, "pagos/caja/reporte.html", _context(
         request, jornada=jornada, resumen=resumen,
         movimientos=movimientos_visibles(request.user, jornada=jornada).order_by("fecha", "pk"),
         arqueos=_arqueos(jornada),
-        operaciones_caja=operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor", "cerrada_por").prefetch_related("denominaciones").order_by("fecha_inicio"),
+        operaciones_caja=operaciones,
         custodia_inicial=EventoCustodiaCaja.objects.filter(jornada=jornada, tipo="INICIALIZACION").select_related("responsable", "registrado_por").first() if es_direccion_caja(request.user) else None,
     ))
 

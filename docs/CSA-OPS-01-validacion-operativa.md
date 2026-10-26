@@ -2,6 +2,12 @@
 
 Fecha: 19 de octubre de 2026, America/Guatemala.
 
+**Actualización CSA-OPS-01.1:** OPS-I01 está corregido; el reporte general ya muestra
+las conciliaciones de cada entrega. La sección 7 documenta la corrección y sus
+verificaciones. Las secciones 1–6 conservan la validación operativa anterior; para
+apertura y cierre rige posteriormente CSA-CAJA-02, sin aprobación obligatoria de
+Dirección y sin alterar la jornada real pendiente.
+
 Los flujos existentes de inscripción, documentación, cobros, caja, custodia,
 reportes y dashboard funcionan en el recorrido aislado. La operación real tiene
 una jornada anterior **EN ARQUEO** que debe resolver Dirección. Se identificó
@@ -139,6 +145,8 @@ expreso. Esta revisión no contó efectivo real ni aprobó ese cierre.
 
 ### OPS-I01 — Importante: conciliación omitida en el reporte general
 
+**Resuelto en CSA-OPS-01.1; ver sección 7.** Se conserva la reproducción original.
+
 Reproducción aislada: abrir una jornada con Q100.00; confirmar el conteo de una
 entrega por Q100.00; registrar después un cobro de Q20.00; contar esos Q20.00
 físicamente separados y confirmar bilateralmente la conciliación. La transferencia
@@ -155,7 +163,7 @@ La vista general no aporta al fragmento compartido el contexto de conciliaciones
 que sí proporciona la vista individual. No se modificó esa vista ni código
 financiero en esta etapa.
 
-Medida provisional: adjuntar el **Reporte imprimible** de la entrega al resumen de
+Medida provisional de CSA-OPS-01, levantada con esta corrección: adjuntar el **Reporte imprimible** de la entrega al resumen de
 jornada cuando existan ingresos conciliados posteriores al corte. Queda pendiente
 una corrección acotada del reporte general, con cobertura de regresión.
 
@@ -259,3 +267,159 @@ Evidencia local privada excluida: `tmp/csaops01/integracion-results.json`, diagn
 agregado, reproducción del hallazgo, auditoría y `visual/` con capturas y PDF.
 No se añadieron dependencias, pruebas permanentes, cambios de permisos, datos
 ficticios reales, despliegues o modificaciones a WordPress. Se detiene para revisión.
+
+## 7. CSA-OPS-01.1 — Corrección del historial de conciliaciones
+
+Fecha: 19 de octubre de 2026, America/Guatemala.
+
+### Versionado de las etapas anteriores
+
+Se verificaron rama `main`, diferencias, exclusiones y la auditoría de los 376
+candidatos anteriores. Los cambios funcionales correspondían exclusivamente a
+CSA-CAJA-02; el informe operativo era el único documento adicional sin rastrear.
+Las 17 pruebas focalizadas de cierre autónomo, relevos y custodia aprobaron en
+8.043 segundos. `check`, comprobación de modelos y plan de migraciones aprobaron.
+
+Se crearon y verificaron dos commits locales separados:
+
+| Etapa | Commit | Contenido |
+| --- | --- | --- |
+| CSA-CAJA-02: apertura y cierre autonomos de caja | `f2bb00a0441001417e61e0b7e88a0ba4ce8df5ba` | 30 rutas de código, pruebas, plantillas y documentación. |
+| CSA-OPS-01: validacion operativa integral y guia institucional | `3082678d6a094d744b0c8c9d462af9377e3704d0` | Únicamente este informe, en su versión anterior. |
+
+El árbol quedó limpio antes de corregir OPS-I01. No se incluyeron SQLite, `.env`,
+logo cargado, fotografías, respaldos o evidencia temporal. No hubo push ni
+escrituras institucionales.
+
+### Fuente compartida y significado de los estados
+
+El reporte individual ya recuperaba las propuestas y la conciliación vinculada
+al evento de custodia confirmado. El reporte general incluía la entrega, pero
+no aportaba esos datos al fragmento compartido. Ahora ambos utilizan
+`datos_entrega` de `custodia_presentacion.py` y el mismo componente documental.
+El reporte general carga las relaciones de propuestas, responsables y evento de
+custodia y entrega un contexto independiente a cada operación.
+
+Cada conciliación aparece junto a su entrega con referencia, conteo original,
+ingresos posteriores, total considerado, responsable del recuento, fecha,
+observaciones, movimientos incluidos y trece denominaciones. La propuesta aceptada
+identifica también al receptor y la fecha efectiva de su confirmación. La entrega
+conserva sus confirmaciones originales y su estado.
+
+**Aceptada** procede exclusivamente de la relación persistida desde el evento
+bilateral de custodia. Una propuesta por sí sola no prueba aceptación. La
+presentación distingue la pendiente vigente, la que perdió validez para recepción
+por un corte desactualizado, las propuestas de entregas canceladas o caducadas y
+las propuestas históricas no aceptadas. Los rótulos de vigencia y estado derivan
+de la evidencia existente; no añaden estados almacenados ni cambian operaciones.
+
+Las consultas no caducan reservas mediante escrituras ni modifican custodia,
+pagos, arqueos o cierres. Se conservan las autorizaciones de servidor: Dirección
+ve su alcance institucional y otro cajero no obtiene referencias de una entrega
+ajena mediante el reporte general. Las respuestas mantienen `no-store`.
+
+No se modificaron servicios de cobro o custodia, modelos, permisos, cálculos de
+recaudación o saldos. Una jornada sin conciliaciones conserva su información
+anterior y no muestra secciones vacías. No se añaden dependencias o migraciones.
+
+### Reproducción y pruebas focalizadas
+
+En una base aislada se abrió una jornada con Q100.00; se contó la entrega original,
+se registró un ingreso posterior de Q20.00, se propuso su conciliación como efectivo
+separado y se confirmó bilateralmente. Ambos reportes muestran:
+
+| Evidencia | Importe |
+| --- | --- |
+| Conteo original conservado | Q100.00 |
+| Ingresos posteriores conciliados | Q20.00 |
+| Total original más lo separado, recibido | Q120.00 |
+| Recaudación de la jornada | Q20.00 |
+| Efectivo esperado, incluido el fondo | Q120.00 |
+| Entradas físicas | Una, por Q20.00. |
+
+Las conciliaciones se presentan como evidencia, sin sumarlas nuevamente a la
+recaudación. Las propuestas pendientes o canceladas no se muestran como recibidas.
+Se comprobó también un historial con varias entregas: la aceptación de una no se
+propaga a las propuestas de otra.
+
+Se agregaron exactamente dos pruebas agrupadas: visibilidad en ambos reportes y
+aceptación real; historial sin conciliación, cortes desactualizados, cancelación,
+caducidad y ausencia de doble contabilización. Las pruebas comparan la evidencia
+antes y después de consultar, verifican ausencia de INSERT/UPDATE/DELETE y el
+alcance de un tercer cajero. Las 358 pruebas anteriores no se modificaron.
+
+Aprobaron 14 pruebas focalizadas de historial, relevos y custodia en 7.827 segundos.
+Después de los ajustes de impresión, las seis de historial y relevos aprobaron en
+5.379 segundos, incluyendo la consulta de una propuesta caducada sin cambiar su
+estado persistido.
+
+### Chrome e impresión
+
+Chrome temporal completó **40 comprobaciones** con WSGI real y SQLite en memoria,
+en 1440, 1024, 390 y 320 px. Se revisaron ambos reportes sin conciliación, con
+propuesta pendiente, aceptada, desactualizada y cancelada. Cada consulta y cada
+impresión conservaron la evidencia ficticia. No se detectaron desbordamientos,
+IDs duplicados, imágenes o recursos rotos, errores JavaScript ni fallos en las
+comprobaciones de contraste utilizadas. No se declara certificación completa de
+accesibilidad. La herramienta integrada de navegador no ofrecía ejecutor utilizable;
+la comprobación se realizó con Chrome local y un perfil temporal propio.
+
+Se generaron cuatro PDF temporales de tamaño carta, 612 × 792 puntos: reporte
+general e individual de una entrega aceptada, de tres y dos páginas; y general e
+individual de una entrega cancelada, de cinco y tres páginas. Se renderizaron e
+inspeccionaron páginas con identidad, original, conciliación, confirmaciones y
+observaciones. El logotipo fue ficticio y estuvo únicamente en medios de QA.
+No se cambió el oficial.
+
+Los bloques imprimibles completos utilizan secciones abiertas con título y
+contenido juntos. El detalle interactivo conserva sus desplegables. Se compactó
+exclusivamente la impresión de operaciones con conciliaciones para eliminar
+páginas con una nota aislada y evitar separar innecesariamente sus datos. Si una
+entrega necesita más de una página, cada conciliación conserva la referencia y el
+importe del conteo original. No se ocultan denominaciones u observaciones para
+reducir páginas. La revisión siguió la habilidad de PDF y utilizó el renderizador
+temporal ya disponible, sin añadir una dependencia al proyecto.
+
+Chrome, servidor y perfil temporal quedaron cerrados. Evidencia privada excluida:
+`tmp/csaops011/visual/results.json`, capturas y PDF.
+
+### Verificaciones finales y conservación
+
+```powershell
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py test --noinput
+.\.venv\Scripts\python.exe manage.py migrate --plan
+```
+
+`check` sin problemas; modelos sin cambios y plan sin operaciones pendientes.
+Se conservan **37 migraciones aplicadas**, sin crear ni ejecutar migraciones
+institucionales. No se necesita un nuevo respaldo porque esta corrección realiza
+únicamente consultas sobre la base principal.
+
+La única suite integral final aprobó **360 pruebas en 104.136 segundos**,
+conservando las 358 anteriores y agregando dos. No se repitió la suite integral.
+
+La auditoría final confirmó las mismas huellas completas de SQLite principal,
+`.env` y logo oficial y la igualdad por fila de sus 50 tablas. Integridad `ok` y
+cero infracciones de claves foráneas. La jornada real sigue en `EN_ARQUEO`;
+no se abrieron o cerraron jornadas reales, crearon cuentas, modificaron permisos
+o registraron movimientos ficticios institucionales. El historial y las cifras
+financieras permanecen fuera de las escrituras de esta etapa.
+
+Git: `main`, HEAD `3082678`. CSA-OPS-01.1 queda sin commit ni archivos preparados;
+no hubo push. Los servicios financieros, datos privados, respaldos y evidencias
+temporales permanecen intactos o excluidos según corresponda.
+
+Se revisaron 378 candidatos sin secretos ni archivos privados. Los 369 archivos
+previos fuera del alcance mantienen sus huellas, incluidos todos los servicios
+financieros, modelos, permisos y archivos de las 358 pruebas anteriores. Los
+métodos anteriores se conservaron por AST y se añadieron únicamente dos.
+`git diff --check` aprobó y el índice permanece vacío.
+
+OPS-I01 queda resuelto. Ya no es necesario adjuntar otro reporte para suplir esa
+omisión del historial general. Continúa pendiente resolver la jornada real desde
+la interfaz ordinaria, según la política de CSA-CAJA-02, y las decisiones
+institucionales previas sobre conciliación física de anulaciones. No se implementan
+depósitos, devoluciones, documentos digitales, despliegues o CSA-07. Se detiene
+para revisión.

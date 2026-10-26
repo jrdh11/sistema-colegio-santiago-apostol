@@ -19,6 +19,7 @@ from .custodia_policy import (
     puede_cancelar_entrega, puede_control_caja, puede_inicializar_custodia,
     puede_operar_custodia,
 )
+from .custodia_presentacion import datos_entrega
 from .custodia_services import (
     cancelar_entrega, confirmar_control, confirmar_recepcion,
     confirmar_salida_entrega, custodia_actual, inicializar_custodia,
@@ -97,12 +98,7 @@ def iniciar(request, pk, tipo):
 
 
 def _datos_entrega(request, operacion):
-    if operacion.tipo != "ENTREGA":
-        return {}
-    evento = getattr(operacion, "evento_custodia", None)
-    return {"situacion": situacion_entrega(actor=request.user, operacion=operacion),
-            "conciliaciones": operacion.conciliaciones.select_related("registrado_por", "operacion"),
-            "conciliacion_aceptada": evento.conciliacion if evento else None}
+    return datos_entrega(actor=request.user, operacion=operacion)
 
 
 def _detalle(request, operacion, form=None, recepcion_form=None, cancelacion_form=None, conciliacion_form=None):
