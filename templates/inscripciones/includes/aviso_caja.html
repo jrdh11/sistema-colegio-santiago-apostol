@@ -1,0 +1,7 @@
+<div id="registration-cash-notice">
+{% if aviso_caja_registro %}<aside class="enrollment-duplicate-warning" aria-label="Estado de Caja General">
+  <p>{{ aviso_caja_registro }}</p>
+  {% if registro_puede_abrir_caja %}<a href="{% url 'pagos:caja_abrir' %}" target="_blank" rel="noopener" class="enrollment-link">Abrir caja (otra pestaña)</a>
+  {% elif registro_puede_ver_caja %}<a href="{% url 'pagos:caja_estado' %}" target="_blank" rel="noopener" class="enrollment-link">Consultar Caja General (otra pestaña)</a>{% endif %}
+</aside>{% endif %}
+</div>

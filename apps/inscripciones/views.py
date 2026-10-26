@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -30,6 +30,7 @@ from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, of
 from .models import Inscripcion, requiere_procedencia
 from .services import registrar_preinscripcion
 from .busqueda import filtrar_estudiantes as _search
+from .encargados import puede_reutilizar_encargados
 
 
 SESSION_TOKENS = "csa_preinscripcion_tokens"
@@ -238,8 +239,10 @@ def nueva(request):
         costo = oferta_seleccionada.tarifa_vigente.inscripcion
         saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
     return render(request, "inscripciones/nueva.html", _context(
-        request, **contexto_operativo_cobros(request.user),
+        request, **contexto_operativo_cobros(request.user), **_aviso_caja_registro(request.user),
         form=form, estudiante_existente=estudiante, relacion_principal=_principal(estudiante),
+        puede_reutilizar_encargados=not estudiante and puede_reutilizar_encargados(request.user),
+        fotografia_recibida=bool(request.FILES),
         posibles_duplicados=form.posibles_duplicados, ofertas_data=_ofertas_json(), local_today=timezone.localdate().isoformat(),
         edad_calculada=estudiante.edad if estudiante else edad_en_fecha(nacimiento),
         oferta_seleccionada=oferta_seleccionada, saldo_pago_resultante=saldo_pago_resultante,
@@ -262,3 +265,45 @@ def ficha(request, pk):
         pagos_recientes=preparar_pagos(request.user, PagoInscripcion.objects.filter(inscripcion=registro).select_related("reversion").order_by("-fecha_confirmacion", "-pk")[:10]) if puede_ver_pagos else (),
         **contexto_mensualidades(request.user, registro),
     ))
+
+
+def _aviso_caja_registro(actor):
+    from apps.pagos.caja_models import JornadaCaja
+    from apps.pagos.caja_policy import puede_abrir_caja, puede_consultar_caja
+    jornada = JornadaCaja.objects.filter(caja_id=1, estado__in=("ABIERTA", "EN_ARQUEO")).select_related("caja").first()
+    mensaje = ""
+    if jornada and jornada.estado == "EN_ARQUEO":
+        mensaje = "Caja General en arqueo. Debe finalizarse esa jornada antes de abrir otra y registrar pagos. Puedes guardar una preinscripción sin pago."
+    elif jornada and jornada.fecha_operativa != timezone.localdate():
+        mensaje = "Caja General tiene una jornada de fecha anterior. Debe finalizarse y abrir una jornada vigente para registrar pagos. Puedes guardar una preinscripción sin pago."
+    elif not jornada or not jornada.caja.activa:
+        mensaje = "Caja General cerrada. Para registrar un pago de inscripción, primero debes abrir una jornada de caja. Puedes continuar guardando una preinscripción sin pago."
+    return {"aviso_caja_registro": mensaje, "registro_puede_ver_caja": puede_consultar_caja(actor),
+            "registro_puede_abrir_caja": not jornada and puede_abrir_caja(actor)}
+
+
+@institutional_permission_required("usuarios.registrar_preinscripciones")
+@never_cache
+@require_http_methods(("GET",))
+def buscar_encargados(request):
+    from .encargados import CAMPOS, autorizar_encargados, encargados_disponibles, seleccion_encargado
+    autorizar_encargados(request.user)
+    if any(k not in {"q", "page", "token_registro"} or len(request.GET.getlist(k)) != 1 for k in request.GET):
+        return JsonResponse({"error": "Parámetros no válidos."}, status=400)
+    token = request.GET.get("token_registro")
+    if not _token_valido(request, token):
+        return JsonResponse({"error": "El formulario expiró. Abre un nuevo formulario."}, status=400)
+    query = request.GET.get("q", "").strip()
+    try:
+        page = int(request.GET.get("page", "1"))
+        if len(query) < 3 or len(query) > 100 or not 1 <= page <= 100:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "Escribe entre 3 y 100 caracteres y una página válida."}, status=400)
+    contactos = encargados_disponibles()
+    for palabra in query.split():
+        contactos = contactos.filter(Q(nombres__icontains=palabra) | Q(apellidos__icontains=palabra) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
+    filas = list(contactos.order_by("apellidos", "nombres", "pk")[(page-1)*10:page*10+1])
+    return JsonResponse({"resultados": [{**{c: getattr(e, c) for c in CAMPOS},
+                         "seleccion": seleccion_encargado(request.user, e, token)} for e in filas[:10]],
+                         "siguiente": len(filas) > 10, "pagina": page})

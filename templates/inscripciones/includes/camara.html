@@ -1,0 +1,15 @@
+<section class="enrollment-field enrollment-field-wide photo-capture" data-photo-capture hidden aria-label="Fotografía del estudiante">
+  <div class="enrollment-actions"><button type="button" class="enrollment-button enrollment-button-secondary" data-photo-upload>Subir fotografía</button><button type="button" class="enrollment-button enrollment-button-secondary" data-camera-open>Tomar foto</button></div>
+  <p class="field-help" data-photo-status role="status"></p>
+  <img data-photo-preview alt="Vista previa de la fotografía seleccionada" hidden>
+  <div data-camera-panel hidden role="group" aria-label="Captura de cámara">
+    <video data-camera-video autoplay muted playsinline aria-label="Imagen en vivo de la cámara"></video>
+    <img data-camera-preview alt="Captura pendiente de confirmar" hidden>
+    <div class="enrollment-actions">
+      <button type="button" class="enrollment-button enrollment-button-secondary" data-camera-capture>Capturar</button>
+      <button type="button" class="enrollment-button enrollment-button-secondary" data-camera-repeat hidden>Repetir</button>
+      <button type="button" class="enrollment-button enrollment-button-primary" data-camera-confirm hidden>Usar fotografía</button>
+      <button type="button" class="enrollment-button enrollment-button-secondary" data-camera-cancel>Cancelar</button>
+    </div>
+  </div>
+</section>

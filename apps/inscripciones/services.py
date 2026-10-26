@@ -49,6 +49,8 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                 raise ValidationError({"oferta": "La oferta no tiene una tarifa vigente."})
             expediente = datos.get("estudiante_existente")
             if expediente:
+                if datos.get("encargado_seleccion"):
+                    raise ValidationError("El expediente existente conserva su encargado principal.")
                 if not has_institutional_permission(actor, "usuarios.consultar_inscripciones"):
                     raise PermissionDenied
                 estudiante = Estudiante.objects.select_for_update().filter(numero_expediente=expediente).first()
@@ -64,10 +66,15 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                     raise ValidationError({"confirmar_nuevo": "Hay un posible expediente coincidente. Revisa antes de crear uno nuevo."})
                 estudiante_nuevo.save()
                 estudiante = estudiante_nuevo
-                encargado = Encargado.objects.create(
-                    nombres=datos.get("encargado_nombres", ""), apellidos=datos.get("encargado_apellidos", ""),
-                    telefono=datos.get("encargado_telefono", ""), telefono_alternativo=datos.get("encargado_telefono_alternativo", ""),
-                )
+                if datos.get("encargado_seleccion"):
+                    from .encargados import validar_encargado
+                    encargado = validar_encargado(actor=actor, seleccion=datos["encargado_seleccion"],
+                                                   token_registro=token_registro, datos=datos)
+                else:
+                    encargado = Encargado.objects.create(
+                        nombres=datos.get("encargado_nombres", ""), apellidos=datos.get("encargado_apellidos", ""),
+                        telefono=datos.get("encargado_telefono", ""), telefono_alternativo=datos.get("encargado_telefono_alternativo", ""),
+                    )
                 EstudianteEncargado.objects.create(
                     estudiante=estudiante, encargado=encargado, principal=True,
                     parentesco=datos.get("parentesco", ""), especificacion_parentesco=datos.get("especificacion_parentesco", ""),

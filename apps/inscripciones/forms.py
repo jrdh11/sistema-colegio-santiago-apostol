@@ -60,6 +60,7 @@ class PreinscripcionForm(forms.Form):
     parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), ("PADRE", "Padre"), ("MADRE", "Madre"), ("OTRO", "Otro encargado")))
     especificacion_parentesco = forms.CharField(label="Especifica la relación", max_length=100, required=False)
     observaciones = forms.CharField(label="Observaciones internas", max_length=3000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    encargado_seleccion = forms.CharField(required=False, max_length=1000, widget=forms.HiddenInput)
     estudiante_existente = forms.UUIDField(required=False, widget=forms.HiddenInput)
     token_registro = forms.UUIDField(widget=forms.HiddenInput)
     confirmar_nuevo = forms.BooleanField(label="Confirmo que corresponde a otro estudiante y deseo crear un nuevo expediente", required=False)
@@ -154,6 +155,16 @@ class PreinscripcionForm(forms.Form):
                     self.add_error("tipo_establecimiento", "Selecciona Público o Privado.")
             elif bool(datos.get("establecimiento_origen")) != bool(datos.get("tipo_establecimiento")):
                 self.add_error("establecimiento_origen", "Completa el establecimiento y su tipo, o deja ambos vacíos para Prekinder.")
+        if datos.get("encargado_seleccion"):
+            from .encargados import validar_encargado
+            if self.estudiante:
+                self.add_error("encargado_seleccion", "El expediente existente conserva su encargado principal.")
+            else:
+                try:
+                    validar_encargado(actor=self.actor, seleccion=datos["encargado_seleccion"],
+                                      token_registro=datos.get("token_registro"), datos=datos)
+                except ValidationError as error:
+                    _model_errors(self, error)
         if self.estudiante:
             if datos.get("estudiante_existente") != self.estudiante.numero_expediente:
                 self.add_error(None, "El expediente seleccionado no coincide con la solicitud.")
