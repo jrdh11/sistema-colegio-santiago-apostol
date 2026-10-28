@@ -1,0 +1,91 @@
+import uuid
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.debug import sensitive_post_parameters
+from apps.core.permissions import active_login_required
+from apps.inscripciones.models import Inscripcion
+from .beca_models import BecaEstudiante
+from .mensual_models import Mensualidad
+from .mensual_views import _context
+from .beca_forms import SolicitudBecaForm, ResolucionBecaForm, AplicarBecaForm
+from .beca_services import (puede_consultar_becas, puede_solicitar_beca, puede_resolver_beca,
+    solicitar_beca, resolver_beca, preview_aplicacion, aplicar_beca_existente)
+
+def contexto_becas(actor, inscripcion):
+    if not puede_consultar_becas(actor):
+        return {}
+    return {"becas_visibles": True, "becas": inscripcion.becas.select_related("registrado_por", "aprobado_por").prefetch_related("historial__actor"),
+        "puede_solicitar_beca": puede_solicitar_beca(actor), "puede_resolver_beca": puede_resolver_beca(actor)}
+
+@active_login_required
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+def solicitar(request, pk):
+    if not puede_solicitar_beca(request.user):
+        raise PermissionDenied
+    inscripcion = get_object_or_404(Inscripcion, pk=pk)
+    form = SolicitudBecaForm(request.POST if request.method == "POST" else None,
+        initial={"token_operacion": uuid.uuid4(), "mes_inicial": 1, "mes_final": 10})
+    if request.method == "POST" and form.is_valid():
+        try:
+            solicitar_beca(actor=request.user, inscripcion=inscripcion, datos=form.cleaned_data, token_operacion=form.cleaned_data["token_operacion"])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "Solicitud registrada. No modifica saldos ni formaliza la inscripción.")
+            return redirect("pagos:becas_panel", pk=pk)
+    return render(request, "pagos/becas/form.html", _context(request, inscripcion=inscripcion, form=form, titulo="Solicitar beca"))
+
+@active_login_required
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+def panel(request, pk):
+    if not puede_consultar_becas(request.user):
+        raise PermissionDenied
+    inscripcion = get_object_or_404(Inscripcion, pk=pk)
+    form = ResolucionBecaForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST":
+        if not puede_resolver_beca(request.user):
+            raise PermissionDenied
+        # The selected scholarship travels in the URL query, not in editable financial fields.
+        beca = get_object_or_404(BecaEstudiante, pk=request.GET.get("beca"), inscripcion=inscripcion)
+        if form.is_valid():
+            try:
+                resolver_beca(actor=request.user, beca=beca, accion=form.cleaned_data["accion"], motivo=form.cleaned_data["motivo"])
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, "Resolución registrada; las cuotas existentes conservan su estado.")
+                return redirect("pagos:becas_panel", pk=pk)
+    return render(request, "pagos/becas/panel.html", _context(request, inscripcion=inscripcion,
+        **contexto_becas(request.user, inscripcion), cuotas=inscripcion.mensualidades.all(), form=form))
+
+@active_login_required
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+def aplicar(request, beca_id, cuota_id):
+    if not puede_resolver_beca(request.user):
+        raise PermissionDenied
+    beca = get_object_or_404(BecaEstudiante, pk=beca_id)
+    cuota = get_object_or_404(Mensualidad, pk=cuota_id, inscripcion=beca.inscripcion)
+    valores = None
+    bloqueo = ""
+    form = None
+    try:
+        valores, token = preview_aplicacion(actor=request.user, beca=beca, cuenta=cuota)
+        form = AplicarBecaForm(request.POST if request.method == "POST" else None, initial={"token": token})
+        if request.method == "POST" and form.is_valid():
+            aplicar_beca_existente(actor=request.user, beca=beca, cuenta=cuota,
+                token=form.cleaned_data["token"], motivo=form.cleaned_data["motivo"], confirmado=form.cleaned_data["confirmar"])
+            messages.success(request, "Obligación revisada y auditada; no se registró efectivo.")
+            return redirect("pagos:becas_panel", pk=beca.inscripcion_id)
+    except ValidationError as error:
+        bloqueo = " ".join(error.messages)
+    return render(request, "pagos/becas/form.html", _context(request, inscripcion=beca.inscripcion,
+        form=form, titulo="Revisión financiera de mensualidad", bloqueo=bloqueo, cuota=cuota, valores=valores))

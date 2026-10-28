@@ -91,7 +91,9 @@ def _generar_mensualidades_confirmadas(inscripcion):
     for mes in meses:
         mensualidad = existentes.get(mes)
         if mensualidad is None:
-            mensualidad = Mensualidad.objects.create(
+            from .beca_services import beca_para_cuota
+            beneficio = beca_para_cuota(actual, mes, importe) if _mes_habilitado(actual, mes) else {}
+            mensualidad = Mensualidad.objects.create(**beneficio,
                 inscripcion=actual, ciclo_escolar_id=actual.ciclo_escolar_id, mes=mes,
                 importe_historico=importe, moneda=actual.moneda,
                 habilitada=_mes_habilitado(actual, mes), fecha_vencimiento=None,
@@ -110,18 +112,25 @@ def generar_mensualidades(*, actor, inscripcion):
 
 
 def _resumen(cuenta, montos):
-    importe = cuenta.importe_historico.quantize(CENTAVO)
-    pagado = sum(montos, CERO).quantize(CENTAVO)
+    importe = cuenta.importe_neto.quantize(CENTAVO)
+    movimientos = list(montos)
+    pagado = sum((monto for monto, origen in movimientos), CERO).quantize(CENTAVO)
     saldo = importe - pagado
     if saldo < CERO:
         raise ValidationError("El saldo mensual requiere revisión técnica antes de continuar.")
     estado = "PAGADA" if saldo == CERO else "PARCIAL" if pagado > CERO else (
         "PENDIENTE" if cuenta.fecha_vencimiento and cuenta.fecha_vencimiento <= timezone.localdate() else "PROGRAMADA"
     )
+    tercero = sum((monto for monto, origen in movimientos if origen == "TERCERO"), CERO)
+    familia = sum((monto for monto, origen in movimientos if origen == "FAMILIA"), CERO)
+    sin_clasificar = sum((monto for monto, origen in movimientos if origen == "NO_CLASIFICADO"), CERO)
     return {
+        "pagos_tercero": tercero, "pagos_familia": familia, "pagos_sin_clasificar": sin_clasificar,
         "mensualidad": cuenta, "mes": cuenta.mes, "nombre_mes": cuenta.get_mes_display(),
         "nombre": cuenta.get_mes_display(), "importe": importe, "total_pagado": pagado,
-        "saldo": saldo, "estado_financiero": estado, "habilitada": cuenta.habilitada,
+        "tarifa_oficial": cuenta.importe_historico, "descuento_beca": cuenta.descuento_beca,
+        "cobertura_externa": cuenta.cobertura_externa,
+        "saldo": saldo, "estado_financiero": "CUBIERTA POR BECA" if importe == CERO else estado, "habilitada": cuenta.habilitada,
     }
 
 
@@ -132,7 +141,7 @@ def resumen_mensualidad(mensualidad):
         raise ValidationError("La mensualidad seleccionada no existe.")
     montos = PagoMensualidad.objects.filter(
         mensualidad=cuenta, estado=PagoMensualidad.Estado.CONFIRMADO, reversion__isnull=True,
-    ).values_list("monto", flat=True).iterator(chunk_size=200)
+    ).values_list("monto", "origen_pago").iterator(chunk_size=200)
     return _resumen(cuenta, montos)
 
 
@@ -142,10 +151,10 @@ def resumenes_inscripcion(inscripcion):
         inscripcion = Inscripcion.objects.select_related("ciclo_escolar").get(pk=_id_inscripcion(inscripcion))
     cuentas = {cuenta.mes: cuenta for cuenta in Mensualidad.objects.filter(inscripcion=inscripcion)}
     montos = {}
-    for cuenta_id, monto in PagoMensualidad.objects.filter(
+    for cuenta_id, monto, origen in PagoMensualidad.objects.filter(
         inscripcion=inscripcion, estado=PagoMensualidad.Estado.CONFIRMADO, reversion__isnull=True,
-    ).values_list("mensualidad_id", "monto").iterator(chunk_size=200):
-        montos.setdefault(cuenta_id, []).append(monto)
+    ).values_list("mensualidad_id", "monto", "origen_pago").iterator(chunk_size=200):
+        montos.setdefault(cuenta_id, []).append((monto, origen))
     filas = []
     for mes, nombre in MESES:
         cuenta = cuentas.get(mes)
@@ -208,7 +217,7 @@ def _cerrar_inutilizables(cuenta, saldo, *, forzar=False):
         _notificar(solicitud, resolucion=True)
 
 
-def solicitar_parcialidad(*, actor, mensualidad, monto, motivo, token_operacion):
+def solicitar_parcialidad(*, actor, mensualidad, monto, motivo, token_operacion, origen_pago="FAMILIA"):
     importe = importe_validado(monto)
     token = _token_validado(token_operacion)
     motivo = _texto(motivo, 2000, "Justifica la solicitud en un máximo de 2000 caracteres.", obligatorio=True)
@@ -221,9 +230,11 @@ def solicitar_parcialidad(*, actor, mensualidad, monto, motivo, token_operacion)
         if anterior is not None:
             if anterior.solicitante_id != actor.pk:
                 raise PermissionDenied
-            if (anterior.mensualidad_id, anterior.monto, anterior.motivo) != (cuenta_id, importe, motivo):
+            if (anterior.mensualidad_id, anterior.monto, anterior.motivo, anterior.origen_pago) != (cuenta_id, importe, motivo, origen_pago):
                 raise ValidationError("La solicitud ya se utilizó con datos distintos.")
             return anterior, False
+        from .beca_services import fuente_cobro
+        fuente_cobro(cuenta, origen_pago, importe)
         saldo = resumen_mensualidad(cuenta)["saldo"]
         if not CERO < importe < saldo:
             raise ValidationError("El pago parcial debe ser mayor que cero e inferior al saldo actual.")
@@ -231,7 +242,7 @@ def solicitar_parcialidad(*, actor, mensualidad, monto, motivo, token_operacion)
         if SolicitudParcialMensualidad.objects.filter(mensualidad=cuenta, estado__in=("PENDIENTE", "APROBADA")).exists():
             raise ValidationError("Esta mensualidad ya tiene una solicitud pendiente o una autorización vigente.")
         solicitud = SolicitudParcialMensualidad.objects.create(
-            mensualidad=cuenta, monto=importe, saldo_original=saldo,
+            mensualidad=cuenta, monto=importe, saldo_original=saldo, origen_pago=origen_pago,
             solicitante=actor, token_operacion=token, motivo=motivo,
         )
         _notificar(solicitud)
@@ -304,15 +315,15 @@ def rechazar_parcialidad(*, actor, solicitud, observaciones):
         return actual
 
 
-def _pago_repetido(pago, *, actor, cuenta_id, importe, autorizacion_id, observaciones):
+def _pago_repetido(pago, *, actor, cuenta_id, importe, autorizacion_id, observaciones, origen_pago):
     if pago.recibido_por_id != actor.pk:
         raise PermissionDenied
-    if (pago.mensualidad_id, pago.monto, pago.autorizacion_id, pago.observaciones) != (cuenta_id, importe, autorizacion_id, observaciones):
+    if (pago.mensualidad_id, pago.monto, pago.autorizacion_id, pago.observaciones, pago.origen_pago) != (cuenta_id, importe, autorizacion_id, observaciones, origen_pago):
         raise ValidationError("Esta operación ya fue utilizada con datos distintos.")
     return pago, False
 
 
-def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, confirmado, autorizacion=None, observaciones=""):
+def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, confirmado, autorizacion=None, observaciones="", origen_pago="FAMILIA"):
     if confirmado is not True:
         raise ValidationError("Confirma que recibiste el efectivo antes de registrar el cobro.")
     importe = importe_validado(monto)
@@ -327,8 +338,10 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
         cuenta = _cuenta_actual(cuenta_id, inscripcion)
         anterior = PagoMensualidad.objects.filter(token_operacion=token).first()
         if anterior is not None:
-            return _pago_repetido(anterior, actor=actor, cuenta_id=cuenta_id, importe=importe, autorizacion_id=autorizacion_id, observaciones=observaciones)
+            return _pago_repetido(anterior, actor=actor, cuenta_id=cuenta_id, importe=importe, autorizacion_id=autorizacion_id, observaciones=observaciones, origen_pago=origen_pago)
         _comprobar_correccion_academica(inscripcion)
+        from .beca_services import fuente_cobro
+        tercero = fuente_cobro(cuenta, origen_pago, importe)
         resumen = resumen_mensualidad(cuenta)
         saldo = resumen["saldo"]
         if saldo <= CERO or importe > saldo:
@@ -344,6 +357,7 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
                 or autorizada.solicitante_id != actor.pk or autorizada.resuelto_por_id == actor.pk
                 or autorizada.vigente_hasta is None or autorizada.vigente_hasta <= fecha
                 or autorizada.monto != importe or autorizada.saldo_original != saldo
+                or (autorizada.origen_pago not in (origen_pago, "NO_CLASIFICADO"))
             ):
                 error_autorizacion = ValidationError("Este abono requiere una autorización vigente de Dirección para el mismo mes, monto y cajero.")
         elif autorizacion_id is not None:
@@ -355,6 +369,7 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
             pago = PagoMensualidad.objects.create(
                 mensualidad=cuenta, inscripcion=inscripcion, tarifa_id=inscripcion.tarifa_id,
                 autorizacion=autorizada, monto=importe, recibido_por=actor,
+                origen_pago=origen_pago, tercero_financiador=tercero,
                 token_operacion=token, observaciones=observaciones, fecha_confirmacion=fecha,
                 importe_mensualidad=resumen["importe"], total_abonado_anterior=resumen["total_pagado"],
                 saldo_restante=saldo - importe, moneda=cuenta.moneda,

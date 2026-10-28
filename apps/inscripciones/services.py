@@ -104,6 +104,10 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
             from apps.documentacion.services import generar_documentacion_inscripcion
 
             generar_documentacion_inscripcion(inscripcion=registro, actor=actor)
+            if datos.get("estudiante_becado"):
+                from apps.pagos.beca_services import solicitar_beca, CAMPOS
+                solicitar_beca(actor=actor, inscripcion=registro, datos={c: datos.get("beca_"+c) for c in CAMPOS},
+                    token_operacion=uuid.uuid5(uuid.NAMESPACE_URL, "beca:"+str(token_registro)))
             return registro, True
     except Exception as error:
         # El almacenamiento de archivos no forma parte de la transacción SQL.

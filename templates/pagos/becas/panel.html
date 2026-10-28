@@ -1,0 +1,12 @@
+{% extends "pagos/mensualidades/base.html" %}
+{% block enrollment_content %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver a la ficha</a>
+{% include "pagos/becas/ficha.html" %}
+{% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
+{% for beca in becas %}<section class="enrollment-panel"><h3>{{ beca.get_tipo_display }} · {{ beca.get_estado_display }}</h3>
+<p>{{ beca.motivo }}</p>{% if beca.tercero_financiador %}<p>Tercero: {{ beca.tercero_financiador }}</p>{% endif %}
+{% if puede_resolver_beca and beca.registrado_por_id != request.user.pk %}{% if beca.estado == 'SOLICITADA' or beca.estado == 'APROBADA' %}
+<form method="post" action="?beca={{ beca.pk }}" class="beca-resolucion">{% csrf_token %}<div class="enrollment-form-grid">
+{% for field in form.visible_fields %}{% include "inscripciones/includes/campo.html" with field=field %}{% endfor %}</div><button type="submit" class="enrollment-button enrollment-button-primary">Registrar resolución</button></form>{% endif %}{% endif %}
+<details><summary>Historial y responsables</summary>{% for evento in beca.historial.all %}<p>{{ evento.fecha|date:"d/m/Y H:i" }} · {{ evento.accion }} · {{ evento.actor.get_full_name|default:evento.actor.username }} · {{ evento.motivo }}{% if evento.mensualidad_id %} · Cuota {{ evento.mensualidad.get_mes_display }} · Neto anterior Q{{ evento.evidencia.neto_anterior }} → Q{{ evento.evidencia.neto_nuevo }}{% endif %}</p>{% endfor %}</details>
+{% if beca.estado == 'APROBADA' %}<h4>Obligaciones existentes</h4><p class="field-help">Aprobar no cambia cuotas generadas. Solo Dirección puede revisar explícitamente una cuota actual/futura sin pagos ni parcialidades activas. Finalizar tampoco recalcula cuotas históricas.</p>
+{% for cuota in cuotas %}<p>{{ cuota.get_mes_display }} · Oficial Q{{ cuota.importe_historico|floatformat:"2u" }} · Neto Q{{ cuota.importe_neto|floatformat:"2u" }}{% if cuota.beca_id %} · Beca aplicada{% elif puede_resolver_beca and beca.registrado_por_id != request.user.pk %} · <a class="enrollment-link" href="{% url 'pagos:beca_aplicar' beca.pk cuota.pk %}">Revisar diferencias</a>{% endif %}</p>{% empty %}<p>Sin obligaciones generadas; se aplicará al generarlas si la beca sigue aprobada y vigente.</p>{% endfor %}{% endif %}</section>{% endfor %}{% endblock %}

@@ -35,7 +35,9 @@ def _model_errors(form, error, mapping=None):
         form.add_error(None, error)
 
 
-class PreinscripcionForm(forms.Form):
+from apps.pagos.beca_forms import CapturaBecaForm
+
+class PreinscripcionForm(CapturaBecaForm):
     nombres = forms.CharField(label="Nombres", max_length=120)
     apellidos = forms.CharField(label="Apellidos", max_length=120)
     fecha_nacimiento = forms.DateField(label="Fecha de nacimiento", input_formats=("%Y-%m-%d",), widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))

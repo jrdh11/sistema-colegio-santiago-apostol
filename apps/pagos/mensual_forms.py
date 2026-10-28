@@ -28,6 +28,7 @@ class PrepararMensualidadesForm(FormularioMensual):
 
 
 class CobroMensualForm(FormularioMensual):
+    origen_pago = forms.ChoiceField(label="Origen del efectivo", choices=(("FAMILIA", "Familia"), ("TERCERO", "Tercero de beca externa")), required=False, initial="FAMILIA")
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     confirmar_cobro = forms.BooleanField(label="Confirmo que recibí el efectivo", required=True)
     observaciones = forms.CharField(
@@ -37,6 +38,7 @@ class CobroMensualForm(FormularioMensual):
 
 
 class SolicitudParcialForm(FormularioMensual):
+    origen_pago = forms.ChoiceField(label="Origen del efectivo", choices=(("FAMILIA", "Familia"), ("TERCERO", "Tercero de beca externa")), required=False, initial="FAMILIA")
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     monto = forms.DecimalField(
         label="Monto solicitado", max_digits=9, decimal_places=2, min_value=Decimal("0.01"),

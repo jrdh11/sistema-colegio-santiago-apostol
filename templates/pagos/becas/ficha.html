@@ -1,0 +1,5 @@
+{% if becas_visibles %}<section class="enrollment-panel" id="becas"><h3 class="section-title">Becas</h3>
+<p class="field-help">Una solicitud no modifica saldos. La cobertura externa es un compromiso, no dinero recibido.</p>
+{% for beca in becas %}<p>{{ beca.get_tipo_display }} · {% if beca.porcentaje %}{{ beca.porcentaje }} %{% else %}Q{{ beca.monto_fijo|floatformat:"2u" }}{% endif %} · {{ inscripcion.ciclo_escolar.anio }} · {{ beca.get_mes_inicial_display }}–{{ beca.get_mes_final_display }} · <strong>{{ beca.get_estado_display }}</strong>{% if beca.aprobado_por %} · Autoridad: {{ beca.aprobado_por.get_full_name|default:beca.aprobado_por.username }}{% endif %}</p>{% empty %}<p>Sin becas registradas.</p>{% endfor %}
+<a class="enrollment-link" href="{% url 'pagos:becas_panel' inscripcion.pk %}">Becas e historial</a>
+{% if puede_solicitar_beca %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:beca_solicitar' inscripcion.pk %}">Solicitar beca</a>{% endif %}</section>{% endif %}

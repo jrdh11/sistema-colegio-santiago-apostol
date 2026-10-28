@@ -24,6 +24,8 @@ from apps.pagos.policy import puede_consultar_pagos, puede_registrar_cobro
 from apps.pagos.registration import registrar_inscripcion_con_pago
 from apps.pagos.services import resumen_inscripcion
 from apps.pagos.mensual_views import contexto_mensualidades
+from apps.pagos.beca_views import contexto_becas
+from apps.pagos.beca_services import puede_solicitar_beca
 from apps.pagos.anulacion_context import preparar_pagos
 
 from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, ofertas_disponibles
@@ -245,6 +247,7 @@ def nueva(request):
     return render(request, "inscripciones/nueva.html", _context(
         request, **contexto_operativo_cobros(request.user), **_aviso_caja_registro(request.user),
         puede_configurar_calendario=puede_configurar(request.user),
+        puede_solicitar_beca=puede_solicitar_beca(request.user),
         calendarios=CicloEscolar.objects.filter(activo=True),
         form=form, estudiante_existente=estudiante, relacion_principal=_principal(estudiante),
         puede_reutilizar_encargados=not estudiante and puede_reutilizar_encargados(request.user),
@@ -275,6 +278,7 @@ def ficha(request, pk):
         puede_consultar_pagos=puede_ver_pagos, resumen_pagos=resumen,
         pagos_recientes=preparar_pagos(request.user, PagoInscripcion.objects.filter(inscripcion=registro).select_related("reversion").order_by("-fecha_confirmacion", "-pk")[:10]) if puede_ver_pagos else (),
         **contexto_mensualidades(request.user, registro),
+        **contexto_becas(request.user, registro),
     ))
 
 

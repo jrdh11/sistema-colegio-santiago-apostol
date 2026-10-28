@@ -37,7 +37,8 @@
   {% else %}
   {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
   {% endif %}
-  {% include "pagos/mensualidades/includes/ficha.html" %}
+  {% include "pagos/becas/ficha.html" %}
+{% include "pagos/mensualidades/includes/ficha.html" %}
   <section class="enrollment-panel" aria-labelledby="notes-title"><h3 id="notes-title" class="section-title">Observaciones internas</h3><div class="record-notes">{{ inscripcion.observaciones|default:"Sin observaciones."|linebreaksbr }}</div></section>
 {% if resumen_documentos %}<section class="enrollment-panel" id="documentacion-fisica"><h2 class="section-title">Documentación física</h2>
 {% if resumen_documentos.mensaje %}<p class="field-help">{{ resumen_documentos.mensaje }}</p>{% endif %}
