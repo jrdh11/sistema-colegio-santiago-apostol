@@ -27,6 +27,8 @@ from apps.pagos.mensual_views import contexto_mensualidades
 from apps.pagos.anulacion_context import preparar_pagos
 
 from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, ofertas_disponibles
+from apps.academico.calendario import puede_configurar
+from apps.academico.models import CicloEscolar
 from .models import Inscripcion, requiere_procedencia
 from .services import registrar_preinscripcion
 from .busqueda import filtrar_estudiantes as _search
@@ -39,7 +41,7 @@ TOKEN_LIFETIME = 2 * 60 * 60
 
 def _context(request, **extra):
     return {
-        **dashboard_context(request), "modulo_actual": "inscripciones",
+        **dashboard_context(request), "modulo_actual": "inscripciones", "school_year": "Según la oferta académica",
         "puede_consultar": has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
         "puede_registrar": has_institutional_permission(request.user, "usuarios.registrar_preinscripciones"),
         "puede_cobrar": puede_registrar_cobro(request.user),
@@ -78,6 +80,8 @@ def _token_valido(request, token):
 
 
 def _ofertas_json():
+    if ofertas_disponibles().values("ciclo_escolar_id").distinct().count() > 1:
+        return []
     # Obtiene las 23 ofertas desde SQL, sin nombres académicos ni tarifas en JS.
     ofertas = list(ofertas_disponibles().prefetch_related("tarifas"))
     resultado = []
@@ -240,6 +244,8 @@ def nueva(request):
         saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
     return render(request, "inscripciones/nueva.html", _context(
         request, **contexto_operativo_cobros(request.user), **_aviso_caja_registro(request.user),
+        puede_configurar_calendario=puede_configurar(request.user),
+        calendarios=CicloEscolar.objects.filter(activo=True),
         form=form, estudiante_existente=estudiante, relacion_principal=_principal(estudiante),
         puede_reutilizar_encargados=not estudiante and puede_reutilizar_encargados(request.user),
         fotografia_recibida=bool(request.FILES),
@@ -258,6 +264,7 @@ def ficha(request, pk):
     resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
     return render(request, "inscripciones/ficha.html", _context(
         request, **contexto_operativo_cobros(request.user), inscripcion=registro, estudiante=registro.estudiante,
+        fotografia_disponible=registro.estudiante.fotografia_disponible,
         relacion_principal=_principal(registro.estudiante),
         puede_solicitar_correccion=puede_solicitar(request.user),
         puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),

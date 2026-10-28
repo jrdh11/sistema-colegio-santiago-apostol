@@ -1,0 +1,7 @@
+{% extends "inscripciones/base.html" %}
+{% block enrollment_content %}
+<h2>Calendario de inscripción · {{ ciclo.anio }}</h2>
+<p>Dirección debe verificar estas fechas conforme al calendario oficial aplicable. Los cambios se auditan y no modifican pagos históricos.</p>
+<form method="post" class="enrollment-panel">{% csrf_token %}{{ form.as_p }}<button type="submit" class="enrollment-button enrollment-button-primary">Guardar calendario</button></form>
+<a href="{% url 'inscripciones:nueva' %}">Volver al registro</a>
+{% endblock %}

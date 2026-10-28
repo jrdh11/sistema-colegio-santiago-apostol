@@ -99,7 +99,7 @@
 .existing-record-heading { display: grid; gap: .375rem; margin-bottom: 1rem; }
 .existing-record-heading > strong { font-size: 1.125rem; }
 .record-identity { display: flex; align-items: center; gap: 1.5rem; }
-.record-photo { display: block; flex: 0 0 auto; max-width: 100%; width: 112px; height: 136px; object-fit: cover; border-radius: var(--csa-radius-small); background: var(--csa-surface-muted); }
+.record-photo { display: block; flex: 0 0 auto; max-width: 100%; width: 112px; height: 136px; object-fit: contain; border-radius: var(--csa-radius-small); background: var(--csa-surface-muted); }
 .record-identity-text { display: flex; flex-direction: column; min-width: 0; gap: .5rem; }
 .record-identity-text h3 { margin: 0; font-size: clamp(1.375rem, 2vw, 1.75rem); color: var(--csa-midnight); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .record-eyebrow, .record-cycle { color: var(--csa-muted); font-size: .875rem; }
@@ -174,3 +174,6 @@
 .photo-capture .enrollment-actions { flex-wrap: wrap; }
 .photo-capture [hidden], .guardian-search [hidden] { display: none !important; }
 @media (max-width: 575px) { .guardian-search-controls { flex-wrap: wrap; } .guardian-search-controls input { width: 100%; } }
+
+.record-photo-empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: .5rem; font-size: .85rem; }
+.record-photo[hidden] { display: none; }

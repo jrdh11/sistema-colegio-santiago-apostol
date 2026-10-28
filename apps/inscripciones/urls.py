@@ -1,11 +1,13 @@
 from django.urls import path
 
+from apps.academico.calendario import configurar as configurar_calendario
 from . import views
 from . import reportes_views
 
 app_name = "inscripciones"
 
 urlpatterns = [
+    path("calendario/<int:pk>/", configurar_calendario, name="calendario"),
     path("", views.listado, name="listado"),
     path("reportes/", reportes_views.reporte, name="reportes"),
     path("reportes/excel/", reportes_views.reporte, {"formato": "excel"}, name="reportes_excel"),

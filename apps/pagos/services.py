@@ -99,7 +99,9 @@ def _comprobar_correccion_academica(inscripcion):
     pendientes = SolicitudCorreccion.objects.filter(
         inscripcion=inscripcion, estado=SolicitudCorreccion.Estado.PENDIENTE,
     ).values_list("valores_propuestos", flat=True)
-    if any("inscripcion.oferta" in propuesta for propuesta in pendientes):
+    if any(any(k in propuesta for k in ("inscripcion.oferta", "inscripcion.tipo_ingreso",
+        "inscripcion.inicio_ciclo_en_origen", "inscripcion.fecha_traslado",
+        "inscripcion.establecimiento_origen", "inscripcion.referencia_verificacion_traslado")) for propuesta in pendientes):
         raise ValidationError("Resuelve la corrección académica pendiente antes de confirmar el cobro.")
 
 
@@ -133,6 +135,8 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
                 raise ValidationError("El monto recibido no puede superar el saldo pendiente.")
             if actual.moneda != "GTQ" or actual.tarifa.oferta_id != actual.oferta_id:
                 raise ValidationError("La obligación histórica no es compatible con la inscripción.")
+            from apps.inscripciones.ingreso import validar_formalizacion
+            validar_formalizacion(actual)
             fecha = timezone.now()
             from .caja_services import jornada_para_cobro, registrar_movimiento_cobro
 

@@ -37,7 +37,7 @@ class PreinscripcionModelTests(TestCase):
             "codigo_personal": "", "posee_telefono_propio": False, "telefono_propio": "", "direccion": "Dirección ficticia de pruebas",
             "oferta": self.oferta, "encargado_nombres": "Encargado Ficticio", "encargado_apellidos": "Pruebas", "encargado_telefono": "23456789",
             "encargado_telefono_alternativo": "", "parentesco": "MADRE", "especificacion_parentesco": "",
-            "estudia_en_colegio": False, "establecimiento_origen": "", "tipo_establecimiento": "", "observaciones": "",
+            "tipo_ingreso": "PENDIENTE", "estudia_en_colegio": False, "establecimiento_origen": "", "tipo_establecimiento": "", "observaciones": "",
             **extra,
         }
 

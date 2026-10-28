@@ -116,6 +116,15 @@ class Estudiante(ExpedienteValidado):
         return models.Model.save(self, *args, **kwargs)
 
     @property
+    def fotografia_disponible(self):
+        if not self.fotografia:
+            return False
+        try:
+            return self.fotografia.storage.exists(self.fotografia.name)
+        except OSError:
+            return False
+
+    @property
     def edad(self):
         return calcular_edad(self.fecha_nacimiento)
 

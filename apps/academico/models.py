@@ -39,6 +39,10 @@ class CicloEscolar(ModeloValidado):
     activo = models.BooleanField(default=True)
     fecha_inicio = models.DateField(null=True, blank=True)
     fecha_fin = models.DateField(null=True, blank=True)
+    fecha_limite_ordinaria = models.DateField("Fecha límite de inscripción ordinaria", null=True, blank=True)
+    referencia_calendario = models.CharField("Referencia del calendario verificado", max_length=255, blank=True)
+    calendario_validado = models.BooleanField("Calendario validado institucionalmente", default=False)
+    fecha_limite_traslado = models.DateField("Fecha límite de traslados según calendario aplicable", null=True, blank=True)
     mes_inicio_mensualidades = models.PositiveSmallIntegerField(
         default=1, validators=[MinValueValidator(1), MaxValueValidator(12)],
     )
@@ -65,6 +69,12 @@ class CicloEscolar(ModeloValidado):
 
     def clean(self):
         super().clean()
+        if self.calendario_validado and not self.referencia_calendario.strip():
+            raise ValidationError({"referencia_calendario": "Indica la referencia oficial verificada por Dirección."})
+        for nombre in ("fecha_limite_ordinaria", "fecha_limite_traslado"):
+            fecha = getattr(self, nombre)
+            if fecha and fecha.year != self.anio:
+                raise ValidationError({nombre: "La fecha debe pertenecer al ciclo escolar."})
         self.proteger_campos(
             ("anio", "mes_inicio_mensualidades", "mes_fin_mensualidades"), "ofertas",
         )

@@ -37,6 +37,13 @@ class Inscripcion(models.Model):
         INSCRITO = "INSCRITO", "Inscrito"
         ANULADO = "ANULADO", "Anulado"
 
+    class TipoIngreso(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente de revisión"
+        REINGRESO = "REINGRESO", "Reingreso desde el mismo colegio"
+        NUEVO_ESTUDIOS = "NUEVO_ESTUDIOS", "Nuevo ingreso con estudios anteriores"
+        PRIMER_INGRESO = "PRIMER_INGRESO", "Primer ingreso sin estudios anteriores"
+        TRASLADO = "TRASLADO", "Traslado durante el ciclo"
+
     class TipoEstablecimiento(models.TextChoices):
         PUBLICO = "PUBLICO", "Público"
         PRIVADO = "PRIVADO", "Privado"
@@ -51,6 +58,15 @@ class Inscripcion(models.Model):
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PREINSCRITO, editable=False)
     token_registro = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     estudia_en_colegio = models.BooleanField(default=False)
+    tipo_ingreso = models.CharField(max_length=20, choices=TipoIngreso.choices, default=TipoIngreso.PENDIENTE)
+    curso_grado_anterior = models.BooleanField("Cursó el grado anterior", null=True, blank=True)
+    curso_preparatoria = models.BooleanField("Cursó Preparatoria", null=True, blank=True)
+    dispone_codigo_personal = models.BooleanField("Dispone de código personal", null=True, blank=True)
+    inicio_ciclo_en_origen = models.BooleanField("Inició este ciclo en el establecimiento de origen", default=False)
+    fecha_traslado = models.DateField(null=True, blank=True)
+    referencia_verificacion_traslado = models.CharField(max_length=255, blank=True)
+    traslado_verificado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        null=True, blank=True, editable=False, related_name="traslados_verificados")
     establecimiento_origen = models.CharField(max_length=255, blank=True)
     tipo_establecimiento = models.CharField(max_length=7, choices=TipoEstablecimiento.choices, blank=True)
     observaciones = models.TextField(blank=True, max_length=3000)
@@ -67,6 +83,7 @@ class Inscripcion(models.Model):
         ordering = ("-fecha_registro", "-pk")
         constraints = [
             models.UniqueConstraint(fields=("estudiante", "ciclo_escolar"), condition=~Q(estado="ANULADO"), name="inscripcion_estudiante_ciclo_vigente"),
+            models.CheckConstraint(condition=Q(tipo_ingreso__in=("PENDIENTE", "REINGRESO", "NUEVO_ESTUDIOS", "PRIMER_INGRESO", "TRASLADO")), name="inscripcion_ingreso_valido"),
             models.CheckConstraint(condition=Q(estado__in=("PREINSCRITO", "INSCRITO", "ANULADO")), name="inscripcion_estado_valido"),
             models.CheckConstraint(condition=Q(costo_inscripcion__gte=0, costo_mensualidad__gte=0), name="inscripcion_costos_no_negativos"),
             models.CheckConstraint(condition=Q(moneda="GTQ"), name="inscripcion_moneda_gtq"),
@@ -113,13 +130,18 @@ class Inscripcion(models.Model):
             if self.estudia_en_colegio:
                 self.establecimiento_origen = COLEGIO
                 self.tipo_establecimiento = self.TipoEstablecimiento.PRIVADO
-            elif requiere_procedencia(oferta):
+            elif self.tipo_ingreso != self.TipoIngreso.PRIMER_INGRESO and requiere_procedencia(oferta):
                 if not self.establecimiento_origen:
                     errores["establecimiento_origen"] = "Indica el establecimiento de origen."
                 if not self.tipo_establecimiento:
                     errores["tipo_establecimiento"] = "Selecciona Público o Privado."
             elif bool(self.establecimiento_origen) != bool(self.tipo_establecimiento):
                 errores["establecimiento_origen"] = "Completa el establecimiento y su tipo, o deja ambos vacíos para Prekinder."
+        from .ingreso import validar_procedencia
+        try:
+            validar_procedencia(self)
+        except ValidationError as error:
+            errores.update(error.message_dict)
         tarifa = TarifaAcademica.objects.filter(pk=self.tarifa_id).first() if validar_oferta else None
         if tarifa:
             if tarifa.oferta_id != self.oferta_id or not tarifa.activo:

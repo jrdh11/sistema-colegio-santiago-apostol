@@ -138,7 +138,15 @@
   panel.addEventListener("keydown", event => { if (event.key === "Escape") { cancel(); get("camera-open").focus(); } });
   window.addEventListener("pagehide", () => { cancel(); if (savedURL) URL.revokeObjectURL(savedURL); });
   window.addEventListener("pageshow", refresh);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+
+  form.addEventListener("submit", event => {
+    if (!pending) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    status.textContent = "La captura todavía no está adjunta. Selecciona Usar fotografía o Cancelar antes de guardar.";
+    get("camera-confirm").focus();
+  }, true);
 
   // Con foto, conserva el File en memoria ante errores del servidor; nunca usa base64 ni almacenamiento persistente.
   form.addEventListener("submit", async event => {

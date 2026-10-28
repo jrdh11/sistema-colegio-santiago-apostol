@@ -100,6 +100,8 @@ class RegistroHTTPBase(TestCase):
             "observaciones": "Observación ficticia de pruebas HTTP",
         }
         result.update(changes)
+        if "tipo_ingreso" not in result:
+            result["tipo_ingreso"] = "REINGRESO" if result.get("estudia_en_colegio") else "NUEVO_ESTUDIOS" if result.get("establecimiento_origen") else "PRIMER_INGRESO"
         return result
 
     def obtener_datos(self, oferta=None, parametros=None, client=None, **changes):

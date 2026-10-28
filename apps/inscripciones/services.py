@@ -11,6 +11,7 @@ from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado
 
 from .constants import STUDENT_FIELDS
 from .models import Inscripcion
+from .ingreso import CAMPOS_INGRESO
 
 
 def registrar_preinscripcion(*, actor, datos, token_registro):
@@ -41,9 +42,9 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                 return anterior, False
             oferta_datos = datos.get("oferta")
             oferta_id = getattr(oferta_datos, "pk", None)
-            oferta = OfertaAcademica.objects.disponibles().select_for_update().filter(pk=oferta_id, ciclo_escolar__anio=2027).first()
+            oferta = OfertaAcademica.objects.disponibles().select_for_update().filter(pk=oferta_id).first()
             if oferta is None:
-                raise ValidationError({"oferta": "Selecciona una oferta disponible del ciclo 2027."})
+                raise ValidationError({"oferta": "Selecciona una oferta disponible del ciclo escolar."})
             tarifa = TarifaAcademica.objects.select_for_update().filter(oferta=oferta, activo=True).first()
             if tarifa is None:
                 raise ValidationError({"oferta": "La oferta no tiene una tarifa vigente."})
@@ -81,7 +82,18 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                 )
             if Inscripcion.objects.filter(estudiante=estudiante, ciclo_escolar=oferta.ciclo_escolar).exclude(estado=Inscripcion.Estado.ANULADO).exists():
                 raise ValidationError({"oferta": "El estudiante ya tiene una inscripción vigente en este ciclo escolar."})
+            ingreso = {campo: datos[campo] for campo in CAMPOS_INGRESO if campo in datos}
+            if ingreso.get("tipo_ingreso") not in Inscripcion.TipoIngreso.values:
+                raise ValidationError({"tipo_ingreso": "Selecciona la modalidad de ingreso."})
+            verificador = None
+            if ingreso.get("referencia_verificacion_traslado"):
+                from django.contrib.auth import get_user_model
+                autoridad = get_user_model().objects.get(pk=actor.pk)
+                if not has_institutional_permission(autoridad, "usuarios.autorizar_correcciones_inscripcion"):
+                    raise PermissionDenied("La verificación de traslado requiere Dirección o Coordinación Académica.")
+                verificador = autoridad
             registro = Inscripcion.objects.create(
+                **ingreso, traslado_verificado_por=verificador,
                 estudiante=estudiante, ciclo_escolar=oferta.ciclo_escolar, oferta=oferta, registrado_por=actor,
                 token_registro=token_registro, estado=Inscripcion.Estado.PREINSCRITO,
                 estudia_en_colegio=datos.get("estudia_en_colegio", False),

@@ -23,7 +23,8 @@ class CicloEscolarAdmin(AcademicoAdmin):
     ordering = ("-anio",)
 
     def get_readonly_fields(self, request, obj=None):
-        return ("anio", "mes_inicio_mensualidades", "mes_fin_mensualidades") if obj and obj.ofertas.exists() else ()
+        calendario = ("fecha_limite_ordinaria", "fecha_limite_traslado", "calendario_validado", "referencia_calendario")
+        return calendario + (("anio", "mes_inicio_mensualidades", "mes_fin_mensualidades") if obj and obj.ofertas.exists() else ())
 
 
 @admin.register(Jornada)

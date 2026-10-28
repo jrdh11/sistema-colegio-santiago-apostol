@@ -22,7 +22,7 @@ PHONE_ERROR = "Ingresa un teléfono guatemalteco de ocho dígitos."
 
 
 def ofertas_disponibles():
-    return OfertaAcademica.objects.disponibles().filter(ciclo_escolar__anio=2027, tarifas__activo=True).distinct()
+    return OfertaAcademica.objects.disponibles().filter(tarifas__activo=True).distinct()
 
 
 def _model_errors(form, error, mapping=None):
@@ -50,6 +50,13 @@ class PreinscripcionForm(forms.Form):
     nivel = forms.ModelChoiceField(label="Nivel", queryset=NivelEducativo.objects.none(), required=False)
     carrera = forms.ModelChoiceField(label="Carrera", queryset=Carrera.objects.none(), required=False)
     grado = forms.ModelChoiceField(label="Grado", queryset=Grado.objects.none(), required=False)
+    tipo_ingreso = forms.ChoiceField(label="Modalidad de ingreso", choices=(("", "Selecciona"), *[(k,v) for k,v in Inscripcion.TipoIngreso.choices if k != "PENDIENTE"]))
+    curso_grado_anterior = forms.NullBooleanField(label="¿Cursó el grado anterior?", required=False)
+    curso_preparatoria = forms.NullBooleanField(label="¿Cursó Preparatoria?", required=False)
+    dispone_codigo_personal = forms.NullBooleanField(label="¿Dispone de código personal?", required=False, help_text="Si dispone del código, puedes registrarlo en los datos personales.")
+    inicio_ciclo_en_origen = forms.BooleanField(label="Inició este mismo ciclo en el establecimiento de origen", required=False)
+    fecha_traslado = forms.DateField(label="Fecha del traslado", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    referencia_verificacion_traslado = forms.CharField(label="Referencia de verificación administrativa", required=False, max_length=255, help_text="Dirección o Coordinación validan procedencia y calendario; Secretaría puede guardar el traslado pendiente sin referencia.")
     estudia_en_colegio = forms.BooleanField(label="Estudió el año anterior en este colegio", required=False)
     establecimiento_origen = forms.CharField(label="Establecimiento de origen", max_length=255, required=False)
     tipo_establecimiento = forms.ChoiceField(label="Tipo de establecimiento", choices=(("", "Selecciona"), *Inscripcion.TipoEstablecimiento.choices), required=False)
@@ -148,13 +155,37 @@ class PreinscripcionForm(forms.Form):
             if datos.get("estudia_en_colegio"):
                 datos["establecimiento_origen"] = COLEGIO
                 datos["tipo_establecimiento"] = Inscripcion.TipoEstablecimiento.PRIVADO
-            elif requiere_procedencia(oferta):
+            elif datos.get("tipo_ingreso") != Inscripcion.TipoIngreso.PRIMER_INGRESO and requiere_procedencia(oferta):
                 if not datos.get("establecimiento_origen"):
                     self.add_error("establecimiento_origen", "Indica el establecimiento de origen.")
                 if not datos.get("tipo_establecimiento"):
                     self.add_error("tipo_establecimiento", "Selecciona Público o Privado.")
             elif bool(datos.get("establecimiento_origen")) != bool(datos.get("tipo_establecimiento")):
                 self.add_error("establecimiento_origen", "Completa el establecimiento y su tipo, o deja ambos vacíos para Prekinder.")
+        if oferta and datos.get("tipo_ingreso"):
+            from .ingreso import CAMPOS_INGRESO, validar_procedencia, validar_formalizacion
+            candidato = Inscripcion(
+                ciclo_escolar=oferta.ciclo_escolar, oferta=oferta,
+                estudia_en_colegio=datos.get("estudia_en_colegio", False),
+                establecimiento_origen=datos.get("establecimiento_origen", ""),
+                tipo_establecimiento=datos.get("tipo_establecimiento", ""),
+                **{c: datos[c] for c in CAMPOS_INGRESO if c in datos},
+            )
+            if self.estudiante:
+                candidato.estudiante = self.estudiante
+            if datos.get("referencia_verificacion_traslado"):
+                if has_institutional_permission(self.actor, "usuarios.autorizar_correcciones_inscripcion"):
+                    candidato.traslado_verificado_por = self.actor
+                else:
+                    self.add_error("referencia_verificacion_traslado", "La verificación requiere Dirección o Coordinación Académica.")
+            try:
+                validar_procedencia(candidato)
+                if accion == "PAGO":
+                    validar_formalizacion(candidato)
+            except ValidationError as error:
+                _model_errors(self, error)
+            if datos.get("dispone_codigo_personal") is False and datos.get("codigo_personal"):
+                self.add_error("dispone_codigo_personal", "Se ha indicado un código personal en los datos del estudiante.")
         if datos.get("encargado_seleccion"):
             from .encargados import validar_encargado
             if self.estudiante:

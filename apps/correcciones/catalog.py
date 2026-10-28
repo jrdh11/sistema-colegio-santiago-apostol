@@ -32,6 +32,13 @@ _DEFINICIONES = (
     ("inscripcion.establecimiento_origen", "Establecimiento de origen", "Inscripción"),
     ("inscripcion.tipo_establecimiento", "Tipo de establecimiento", "Inscripción"),
     ("inscripcion.estudia_en_colegio", "Estudió en este colegio", "Inscripción"),
+    ("inscripcion.tipo_ingreso", "Modalidad de ingreso", "Inscripción"),
+    ("inscripcion.curso_grado_anterior", "Cursó el grado anterior", "Inscripción"),
+    ("inscripcion.curso_preparatoria", "Cursó Preparatoria", "Inscripción"),
+    ("inscripcion.dispone_codigo_personal", "Dispone de código personal", "Inscripción"),
+    ("inscripcion.inicio_ciclo_en_origen", "Inició este ciclo en origen", "Inscripción"),
+    ("inscripcion.fecha_traslado", "Fecha del traslado", "Inscripción"),
+    ("inscripcion.referencia_verificacion_traslado", "Referencia de verificación de traslado", "Inscripción"),
     ("inscripcion.observaciones", "Observaciones", "Inscripción"),
     ("inscripcion.oferta", "Oferta académica", "Inscripción"),
 )

@@ -154,17 +154,23 @@ def _candidatos_validados(entidades, propuestas):
                 candidato.costo_mensualidad = tarifa.mensualidad
                 candidato.moneda = tarifa.moneda
             continue
-        if clave == "inscripcion.estudia_en_colegio":
+        if clave in {"inscripcion.curso_grado_anterior", "inscripcion.curso_preparatoria", "inscripcion.dispone_codigo_personal"}:
+            if valor is not None and not isinstance(valor, bool):
+                raise ValidationError("Indica Sí, No o pendiente para los antecedentes.")
+        elif clave in {"inscripcion.estudia_en_colegio", "inscripcion.inicio_ciclo_en_origen"}:
             if not isinstance(valor, bool):
                 raise ValidationError("Indica Sí o No para la procedencia del colegio.")
         elif valor is None:
-            if clave != "estudiante.codigo_personal":
+            if clave not in {"estudiante.codigo_personal", "inscripcion.fecha_traslado"}:
                 raise ValidationError("El valor propuesto no corresponde al campo seleccionado.")
-        elif not isinstance(valor, str) and not (clave == "estudiante.fecha_nacimiento" and isinstance(valor, date)):
+        elif not isinstance(valor, str) and not (clave in {"estudiante.fecha_nacimiento", "inscripcion.fecha_traslado"} and isinstance(valor, date)):
             raise ValidationError("El valor propuesto no corresponde al campo seleccionado.")
         campo = candidato._meta.get_field(definicion.atributo)
         setattr(candidato, definicion.atributo, campo.to_python(valor))
+    if candidatos["inscripcion"].tipo_ingreso != "TRASLADO":
+        candidatos["inscripcion"].traslado_verificado_por = None
     candidatos["estudiante"].posee_telefono_propio = bool(candidatos["estudiante"].telefono_propio)
+    candidatos["inscripcion"].estudiante = candidatos["estudiante"]
     for nombre, candidato in candidatos.items():
         _validar_candidato(candidato, es_inscripcion=nombre == "inscripcion")
     actuales = valores_actuales(entidades["inscripcion"])
@@ -184,6 +190,9 @@ def _candidatos_validados(entidades, propuestas):
 
 def _requiere_direccion(entidades, candidatos):
     original, propuesto = entidades["inscripcion"], candidatos["inscripcion"]
+    from apps.inscripciones.ingreso import CAMPOS_INGRESO
+    if any(getattr(original, c) != getattr(propuesto, c) for c in CAMPOS_INGRESO):
+        return True
     return (original.costo_inscripcion, original.costo_mensualidad, original.moneda) != (
         propuesto.costo_inscripcion, propuesto.costo_mensualidad, propuesto.moneda,
     )
@@ -245,7 +254,7 @@ def _registrar_resolucion(solicitud, actor, estado, observaciones):
     transaction.on_commit(lambda: crear_notificaciones_resolucion(solicitud))
 
 
-def _aplicar_cambios_validos(solicitud, candidatos):
+def _aplicar_cambios_validos(solicitud, candidatos, actor):
     """Excepción privada: listas fijas; no recibe campos ni modelos del navegador."""
     claves = set(solicitud.valores_propuestos)
     estudiante = candidatos["estudiante"]
@@ -278,7 +287,7 @@ def _aplicar_cambios_validos(solicitud, candidatos):
     if any(clave.startswith("inscripcion.") for clave in claves):
         cambios = {
             atributo: getattr(inscripcion, atributo)
-            for atributo in ("establecimiento_origen", "tipo_establecimiento", "estudia_en_colegio", "observaciones")
+            for atributo in ("establecimiento_origen", "tipo_establecimiento", "estudia_en_colegio", "observaciones", "tipo_ingreso", "curso_grado_anterior", "curso_preparatoria", "dispone_codigo_personal", "inicio_ciclo_en_origen", "fecha_traslado", "referencia_verificacion_traslado")
             if f"inscripcion.{atributo}" in claves
         }
         if "inscripcion.oferta" in claves:
@@ -287,6 +296,9 @@ def _aplicar_cambios_validos(solicitud, candidatos):
                 costo_inscripcion=inscripcion.costo_inscripcion,
                 costo_mensualidad=inscripcion.costo_mensualidad, moneda=inscripcion.moneda,
             )
+        from apps.inscripciones.ingreso import CAMPOS_INGRESO
+        if any(c in cambios for c in (*CAMPOS_INGRESO, "establecimiento_origen", "tipo_establecimiento", "estudia_en_colegio")):
+            cambios["traslado_verificado_por_id"] = actor.pk if inscripcion.tipo_ingreso == "TRASLADO" and inscripcion.referencia_verificacion_traslado else None
         models.QuerySet(model=Inscripcion).filter(pk=inscripcion.pk).update(**cambios)
 
 
@@ -323,7 +335,7 @@ def aprobar_solicitud(*, actor, solicitud, observaciones=""):
         observaciones = (observaciones or "").strip()
         if len(observaciones) > 2000:
             raise ValidationError("Las observaciones de resolución no pueden exceder 2000 caracteres.")
-        _aplicar_cambios_validos(solicitud, candidatos)
+        _aplicar_cambios_validos(solicitud, candidatos, actor)
         _registrar_resolucion(solicitud, actor, SolicitudCorreccion.Estado.APROBADA, observaciones)
         return solicitud
 

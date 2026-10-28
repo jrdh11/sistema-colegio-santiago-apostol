@@ -52,12 +52,30 @@
   let selectedOffer = null;
   const updateOrigin = () => {
     if (!sameSchool || !origin || !originType) return;
-    origin.required = Boolean(selectedOffer && selectedOffer.requiere_procedencia && !sameSchool.checked);
+    const modalidad = field("tipo_ingreso")?.value;
+    origin.required = Boolean(!sameSchool.checked && modalidad !== "PRIMER_INGRESO" &&
+      (modalidad === "NUEVO_ESTUDIOS" || modalidad === "TRASLADO" || selectedOffer?.requiere_procedencia));
     originType.required = origin.required;
     origin.readOnly = sameSchool.checked;
     if (sameSchool.checked) { origin.value = "Colegio Santiago Apóstol"; originType.value = "PRIVADO"; }
     originType.setAttribute("aria-readonly", sameSchool.checked ? "true" : "false");
   };
+  const modalidad = field("tipo_ingreso");
+  const updateIngreso = () => {
+    if (!modalidad) return;
+    if (modalidad.value) {
+      sameSchool.checked = modalidad.value === "REINGRESO";
+      if (!sameSchool.checked && origin.value === "Colegio Santiago Apóstol") {
+        origin.value = ""; originType.value = "";
+      }
+    }
+    const traslado = modalidad.value === "TRASLADO", bloque = form.querySelector("[data-transfer-fields]");
+    show(bloque, traslado);
+    bloque?.querySelectorAll("input,select").forEach(input => { input.disabled = !traslado; });
+    updateOrigin();
+  };
+  modalidad?.addEventListener("change", updateIngreso);
+  updateIngreso();
   if (sameSchool) sameSchool.addEventListener("change", updateOrigin);
   if (originType) originType.addEventListener("change", () => { if (sameSchool && sameSchool.checked) originType.value = "PRIVADO"; });
 
