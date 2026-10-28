@@ -200,6 +200,12 @@ class SolicitudParcialMensualidad(EvidenciaMensual):
 
 
 class PagoMensualidad(EvidenciaMensual):
+    monto_mora = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), editable=False)
+    cargo_mora = models.ForeignKey("pagos.CargoMora", on_delete=models.PROTECT, null=True, blank=True, related_name="pagos")
+    @property
+    def monto_principal(self):
+        return self.monto - self.monto_mora
+
     origen_pago = models.CharField(max_length=14, choices=ORIGENES_PAGO, default="NO_CLASIFICADO")
     tercero_financiador = models.CharField(max_length=180, blank=True)
 
@@ -234,10 +240,12 @@ class PagoMensualidad(EvidenciaMensual):
         ordering = ("-fecha_confirmacion", "-pk")
         constraints = [
             models.CheckConstraint(condition=Q(monto__gt=0), name="mensual_pago_positivo"),
+            models.CheckConstraint(condition=Q(monto_mora__gte=0,monto_mora__lte=F("monto")),name="mensual_pago_desglose_valido"),
+            models.CheckConstraint(condition=Q(monto_mora=0)|Q(cargo_mora__isnull=False),name="mensual_mora_cargo_obligatorio"),
             models.CheckConstraint(condition=Q(metodo="EFECTIVO", estado="CONFIRMADO", moneda="GTQ"), name="mensual_pago_tipo_confirmado"),
             models.CheckConstraint(condition=Q(importe_mensualidad__gt=0, total_abonado_anterior__gte=0, saldo_restante__gte=0), name="mensual_pago_importes_validos"),
-            models.CheckConstraint(condition=Q(importe_mensualidad=Round(F("total_abonado_anterior") + F("monto") + F("saldo_restante"), precision=2)), name="mensual_pago_evidencia_balance"),
-            models.CheckConstraint(condition=Q(saldo_restante=0) | Q(autorizacion__isnull=False), name="mensual_pago_parcial_autorizado"),
+            models.CheckConstraint(condition=Q(importe_mensualidad=Round(F("total_abonado_anterior") + F("monto") - F("monto_mora") + F("saldo_restante"), precision=2)), name="mensual_pago_evidencia_balance"),
+            models.CheckConstraint(condition=Q(saldo_restante=0) | Q(monto=F("monto_mora")) | Q(autorizacion__isnull=False), name="mensual_pago_parcial_autorizado"),
         ]
         indexes = [models.Index(fields=("mensualidad", "fecha_confirmacion"), name="mensual_pago_fecha_idx")]
 
@@ -247,6 +255,8 @@ class PagoMensualidad(EvidenciaMensual):
         self.observaciones = (self.observaciones or "").strip()
         if self.mensualidad_id:
             cuenta = self.mensualidad
+            if self.monto_mora and (not self.cargo_mora_id or self.cargo_mora.mensualidad_id != cuenta.pk or self.origen_pago == "TERCERO"):
+                raise ValidationError("La mora requiere cargo de la misma cuota y responsabilidad definida.")
             if self.origen_pago == "TERCERO" and (cuenta.beca_snapshot.get("tipo") != "EXTERNA" or self.tercero_financiador != cuenta.beca_snapshot.get("tercero")):
                 raise ValidationError("El tercero debe corresponder a la cobertura autorizada.")
             if self.origen_pago != "TERCERO" and self.tercero_financiador:

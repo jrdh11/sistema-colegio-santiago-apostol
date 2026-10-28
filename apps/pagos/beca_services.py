@@ -127,7 +127,7 @@ def _revision(beca, cuenta):
         raise ValidationError("La revisión requiere una inscripción formalizada vigente.")
     if beca.estado != "APROBADA" or cuenta.inscripcion_id != beca.inscripcion_id:
         raise ValidationError("Selecciona una beca aprobada de la misma inscripción.")
-    if cuenta.beca_id or not cuenta.habilitada or not futuro(cuenta.inscripcion, cuenta.mes):
+    if hasattr(cuenta,"cargo_mora") or cuenta.beca_id or not cuenta.habilitada or not futuro(cuenta.inscripcion, cuenta.mes):
         raise ValidationError("Solo pueden revisarse cuotas habilitadas actuales/futuras sin beca aplicada.")
     if not beca.mes_inicial <= cuenta.mes <= beca.mes_final:
         raise ValidationError("El mes está fuera de la vigencia aprobada.")
@@ -177,7 +177,7 @@ def fuente_cobro(cuenta, origen, monto):
         return ""
     if not cuenta.beca_id or cuenta.beca_snapshot.get("tipo") != "EXTERNA":
         raise ValidationError("La cuota no tiene cobertura externa autorizada.")
-    recibido = sum(cuenta.pagos.filter(reversion__isnull=True, origen_pago="TERCERO").values_list("monto", flat=True), CERO)
+    recibido = sum((p.monto_principal for p in cuenta.pagos.filter(reversion__isnull=True, origen_pago="TERCERO")), CERO)
     if monto > cuenta.cobertura_externa - recibido:
         raise ValidationError("El abono supera la cobertura pendiente del tercero.")
     return cuenta.beca_snapshot["tercero"]

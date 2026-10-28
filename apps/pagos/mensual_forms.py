@@ -28,6 +28,9 @@ class PrepararMensualidadesForm(FormularioMensual):
 
 
 class CobroMensualForm(FormularioMensual):
+    confirmar_mora = forms.BooleanField(label="Confirmo el cargo único de Q25 cuando corresponda",required=False)
+    monto_mora = forms.DecimalField(label="Efectivo recibido para mora (adicional al principal)",required=False,min_value=0,max_value=25,max_digits=4,decimal_places=2)
+
     origen_pago = forms.ChoiceField(label="Origen del efectivo", choices=(("FAMILIA", "Familia"), ("TERCERO", "Tercero de beca externa")), required=False, initial="FAMILIA")
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     confirmar_cobro = forms.BooleanField(label="Confirmo que recibí el efectivo", required=True)

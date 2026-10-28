@@ -50,6 +50,7 @@ def configuracion_institucional(request, *, via_admin=False):
     contexto = {
         **dashboard_context(request), "form": form, "identidad": identidad,
         "modulo_actual": "identidad", "configuracion_desde_admin": via_admin,
+        "puede_configurar_mora": puede_configurar_identidad(request.user),
     }
     return render(request, "core/configuracion_institucional.html", contexto)
 

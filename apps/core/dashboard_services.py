@@ -131,6 +131,8 @@ def indicadores_dashboard(*, actor, parametros):
                     ("MENSUALIDAD", "Mensualidades recibidas", "Mensualidades"),
                 ) if tipo in finanzas["tipos"]] + [("Neto académico propio" if not financiero else "Neto académico vigente", recaudacion["Neto académico vigente"])],
             }
+            if recaudacion.get("Mora"):
+                resultado["finanzas"]["tarjetas"].append(("Mora recibida",recaudacion["Mora"]))
             if financiero:
                 resultado["finanzas"]["tarjetas"] += [("Saldo de inscripción", finanzas["saldo_inscripcion"]), ("Saldo mensual habilitado", finanzas["saldo_mensualidades"])]
     return resultado

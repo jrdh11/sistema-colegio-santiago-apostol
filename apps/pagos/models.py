@@ -103,3 +103,5 @@ from .caja_models import ArqueoCaja, CajaInstitucional, DetalleDenominacionArque
 from .custodia_models import ConciliacionEntregaCaja, DetalleDenominacionConteo, EventoCustodiaCaja, HistorialOperacionCaja, OperacionConteoCaja  # noqa: E402,F401
 
 from .beca_models import BecaEstudiante, HistorialBeca  # noqa: F401,E402
+
+from .mora_models import ConfiguracionMora, CargoMora, ExcepcionMora  # noqa: F401,E402

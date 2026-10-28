@@ -72,7 +72,12 @@ def _reversion_original(pago):
 
 
 def _resumen_original(pago):
-    return resumen_inscripcion(pago.inscripcion_id) if isinstance(pago, PagoInscripcion) else resumen_mensualidad(pago.mensualidad_id)
+    if isinstance(pago, PagoInscripcion):
+        return resumen_inscripcion(pago.inscripcion_id)
+    resumen = resumen_mensualidad(pago.mensualidad_id)
+    # La reversión compensa todo el efectivo; el desglose original conserva principal/mora.
+    return {**resumen,"importe":resumen["importe"]+resumen["mora_registrada"],
+        "total_pagado":resumen["total_pagado"]+resumen["mora_pagada"],"saldo":resumen["total_pendiente"]}
 
 
 def _condicion_invalida(pago, inscripcion):

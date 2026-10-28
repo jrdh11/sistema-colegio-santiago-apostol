@@ -1,0 +1,13 @@
+{% extends "pagos/mensualidades/base.html" %}
+{% block enrollment_content %}<header class="enrollment-heading"><h2>Configuración de mora</h2></header>
+<section class="enrollment-panel"><p>Cargo fijo: Q25.00. Plazo: cinco días hábiles; inicio: sexto día hábil. Enero exento. Sin cargos retroactivos.</p>
+<p>Base: lunes a viernes. Dirección debe revisar feriados y cierres institucionales; no se cargan automáticamente.</p>
+<nav>{% for c in ciclos %}<a class="enrollment-link" href="{% url 'pagos:mora_configuracion_ciclo' c.pk %}">Ciclo {{ c.anio }}</a> {% endfor %}</nav>
+<h3>Ciclo {{ ciclo.anio }} · {% if actual.habilitada %}Habilitada{% else %}Deshabilitada{% endif %}</h3>
+{% if ciclo %}<form method="post" class="mora-config-form">{% csrf_token %}{{ form.non_field_errors }}{{ form.version }}
+<div class="enrollment-form-grid">{% for field in form.visible_fields %}{% include "inscripciones/includes/campo.html" with field=field %}{% endfor %}</div>
+<button class="enrollment-button enrollment-button-primary" type="submit">Guardar configuración</button></form>{% endif %}
+<p class="field-help">Para editar días inhábiles, primero deshabilita. Al reactivar empieza una nueva vigencia; no se recuperan cargos pasados. Desactivar conserva los cargos ya registrados.</p>
+{% for dia in actual.inhabiles %}<p>{{ dia.fecha }} · {{ dia.motivo }}</p>{% empty %}<p>Sin fechas inhábiles configuradas.</p>{% endfor %}</section>
+{% if incidencias %}<section class="enrollment-panel"><h3>Incidencias para decisión institucional</h3>{% for cuota,mensaje in incidencias %}<p><a href="{% url 'pagos:mora_liquidacion' cuota.pk %}">{{ cuota.inscripcion.estudiante.nombre_completo }} · {{ cuota.get_mes_display }}</a>: {{ mensaje }}</p>{% endfor %}</section>{% endif %}
+<section class="enrollment-panel"><h3>Historial</h3>{% for version in historial %}<details><summary>{{ version.fecha|date:"d/m/Y H:i" }} · {{ version.actor.get_full_name|default:version.actor.username }} · {% if version.habilitada %}Habilitada{% else %}Deshabilitada{% endif %}</summary><p>{{ version.motivo }} · Vigencia: {{ version.inicio_vigencia|date:"d/m/Y H:i"|default:"No activa" }}</p>{% for dia in version.inhabiles %}<p>{{ dia.fecha }} · {{ dia.motivo }}</p>{% endfor %}</details>{% empty %}<p>Módulo deshabilitado por defecto.</p>{% endfor %}</section>{% endblock %}

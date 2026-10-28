@@ -26,6 +26,8 @@ def importe(centavos_totales):
 
 def _saldo_total(obligaciones, campo, modelo_pago, relacion, *, validar=False):
     abonados = modelo_pago.objects.filter(**{relacion: OuterRef("pk")}, estado="CONFIRMADO", reversion__isnull=True).order_by().values(relacion).annotate(total=Sum(centavos("monto"))).values("total")
+    if modelo_pago is PagoMensualidad:
+        abonados = modelo_pago.objects.filter(**{relacion: OuterRef("pk")}, estado="CONFIRMADO", reversion__isnull=True).order_by().values(relacion).annotate(total=Sum(centavos("monto")-centavos("monto_mora"))).values("total")
     cuentas = obligaciones.annotate(_abonado=Coalesce(Subquery(abonados, output_field=BigIntegerField()), Value(0))).annotate(_saldo=centavos(campo) - F("_abonado"))
     totales = cuentas.aggregate(saldo=Sum("_saldo"), negativos=Count("pk", filter=Q(_saldo__lt=0)))
     if validar and totales["negativos"]:
@@ -65,4 +67,18 @@ def resumen_financiero_ciclo(*, actor, ciclo, propio=False):
     if not propio:
         resultado["saldo_inscripcion"] = _saldo_total(inscripciones, "costo_inscripcion", PagoInscripcion, "inscripcion_id")
         resultado["saldo_mensualidades"] = _saldo_total(mensualidades_operativas(inscripciones).annotate(_neto=F("importe_historico") - F("descuento_beca")), "_neto", PagoMensualidad, "mensualidad_id", validar=True)
+    if "MENSUALIDAD" in tipos:
+        from .mora_models import CargoMora
+        pagos_mora=PagoMensualidad.objects.filter(inscripcion__in=inscripciones)
+        if propio:
+            pagos_mora=pagos_mora.filter(recibido_por=actor)
+        mora=importe(pagos_mora.aggregate(total=Sum(centavos("monto_mora")))["total"])
+        resultado["recaudacion"]["Mensualidades"]-=mora
+        resultado["recaudacion"]["Mora"]=mora
+        if not propio:
+            cargos=CargoMora.objects.filter(mensualidad__in=mensualidades_operativas(inscripciones))
+            registrado=importe(cargos.aggregate(total=Sum(centavos("importe")))["total"])
+            recibido=importe(PagoMensualidad.objects.filter(cargo_mora__in=cargos,reversion__isnull=True).aggregate(total=Sum(centavos("monto_mora")))["total"])
+            resultado["saldo_mora"]=registrado-recibido
+            resultado["saldo_mensualidades"]+=registrado-recibido
     return resultado

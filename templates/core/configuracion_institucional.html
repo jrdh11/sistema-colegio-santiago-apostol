@@ -5,6 +5,7 @@
 {% block extra_js %}<script src="{% static 'core/js/identidad.js' %}?v=csaux02" defer></script>{% endblock %}
 {% block content %}
 <div class="identity-settings">
+{% if puede_configurar_mora %}<p><a href="{% url 'pagos:mora_configuracion' %}">Configuración de mora</a></p>{% endif %}
   <header class="identity-settings-heading"><h2>Configuración institucional</h2></header>
   {% if form.non_field_errors %}<div class="identity-form-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
   <section class="identity-settings-current" aria-labelledby="identity-current-title">

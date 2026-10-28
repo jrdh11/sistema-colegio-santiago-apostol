@@ -170,6 +170,7 @@ def pagar(request, pk):
                     actor=request.user, mensualidad=mensualidad, monto=Decimal(registro["saldo"]),
                     token_operacion=form.cleaned_data["token_operacion"],
                     confirmado=form.cleaned_data["confirmar_cobro"], observaciones=form.cleaned_data["observaciones"],
+                    confirmar_mora=form.cleaned_data["confirmar_mora"],monto_mora=form.cleaned_data.get("monto_mora") or "0.00",
                     origen_pago=form.cleaned_data.get("origen_pago") or "FAMILIA",
                 )
             except ValidationError as error:
@@ -351,6 +352,7 @@ def cobrar_parcial(request, identificador):
                     actor=request.user, mensualidad=mensualidad, monto=solicitud.monto,
                     token_operacion=form.cleaned_data["token_operacion"], confirmado=form.cleaned_data["confirmar_cobro"],
                     autorizacion=solicitud, observaciones=form.cleaned_data["observaciones"],
+                    confirmar_mora=form.cleaned_data["confirmar_mora"],monto_mora=form.cleaned_data.get("monto_mora") or "0.00",
                     origen_pago=solicitud.origen_pago if solicitud.origen_pago != "NO_CLASIFICADO" else "FAMILIA",
                 )
             except ValidationError as error:
