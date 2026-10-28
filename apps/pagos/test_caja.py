@@ -22,7 +22,8 @@ from .anulacion_services import aprobar_anulacion, crear_solicitud_anulacion, ej
 from .caja_models import ArqueoCaja, CajaInstitucional, JornadaCaja, MovimientoCaja
 from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada
 from .mensual_models import Mensualidad, PagoMensualidad
-from .mensual_services import aprobar_parcialidad, confirmar_pago_mensualidad, solicitar_parcialidad
+from .mensual_services import confirmar_pago_mensualidad
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .models import PagoInscripcion
 from .services import confirmar_pago
 from .testing import cantidades_para_arqueo_pruebas
@@ -86,9 +87,9 @@ class CajaCompartidaTests(RegistroHTTPBase):
         self.cobrar(registro, "100")
         self.cobrar(registro, "150", actor=self.otra_caja)
         cuenta = Mensualidad.objects.get(inscripcion=registro, mes=1)
-        parcial, _ = solicitar_parcialidad(actor=self.caja, mensualidad=cuenta, monto="50", motivo="Parcial ficticio", token_operacion=uuid.uuid4())
-        aprobar_parcialidad(actor=self.direccion, solicitud=parcial, vigente_hasta=timezone.now() + timedelta(hours=1))
-        confirmar_pago_mensualidad(actor=self.caja, mensualidad=cuenta, monto="50", token_operacion=uuid.uuid4(), confirmado=True, autorizacion=parcial)
+        parcial, _ = solicitud_historica(actor=self.caja, mensualidad=cuenta, monto="50", motivo="Parcial ficticio", token_operacion=uuid.uuid4())
+        aprobacion_historica(actor=self.direccion, solicitud=parcial, vigente_hasta=timezone.now() + timedelta(hours=1))
+        abono_historico(actor=self.caja, mensualidad=cuenta, monto="50", token_operacion=uuid.uuid4(), confirmado=True, autorizacion=parcial)
         confirmar_pago_mensualidad(actor=self.otra_caja, mensualidad=cuenta, monto="90", token_operacion=uuid.uuid4(), confirmado=True)
         self.assertEqual(MovimientoCaja.objects.count(), 4)
         self.assertEqual(set(MovimientoCaja.objects.values_list("jornada_id", flat=True)), {jornada.pk})

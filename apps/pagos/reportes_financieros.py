@@ -19,6 +19,7 @@ from apps.inscripciones.reportes import RELACIONES, parametros_reporte
 from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import _resumen
 from .models import PagoInscripcion
+from .beca_services import desglose_pago
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 from .services import CERO, resumen_inscripcion
 
@@ -251,12 +252,13 @@ def construir_reporte(*, actor, apartado, filtros):
         estado = datos.get("estado")
         pagos = [(t, p) for t, p in pagos if not estado or (estado == "VIGENTE") == _vigente(p)]
         resultado["resumen"] = _sumar(pagos)
-        resultado["resumen"].append(("Cobros vigentes de terceros (incluidos en recaudación)", sum((p.monto for t,p in pagos if t == "MENSUALIDAD" and p.origen_pago == "TERCERO" and _vigente(p)), CERO)))
+        resultado["resumen"].append(("Cobros vigentes de terceros (incluidos en recaudación)", sum((desglose_pago(p)[1] for t,p in pagos if t == "MENSUALIDAD" and _vigente(p)), CERO)))
+        resultado["resumen"].append(("Cobros vigentes familiares (incluidos en recaudación)", sum((desglose_pago(p)[0] for t,p in pagos if t == "MENSUALIDAD" and _vigente(p)), CERO)))
         if apartado == "cajeros":
             resultado["secciones"] = [_desglose(pagos, True)]
         elif apartado == "recaudacion":
             resultado["secciones"] = [_desglose(pagos, False), _desglose(pagos, True)]
-        columnas = ["Fecha del cobro", "Comprobante", "Tipo", "Cajero", "Recibido", "Condición", "Reversión", "Fecha de reversión", "Ajuste administrativo", "Neto vigente", "Entrada física", "Por conciliar institucional", "Origen del efectivo", "Tercero financiador", "Principal recibido", "Mora recibida"]
+        columnas = ["Fecha del cobro", "Comprobante", "Tipo", "Cajero", "Recibido", "Condición", "Reversión", "Fecha de reversión", "Ajuste administrativo", "Neto vigente", "Entrada física", "Por conciliar institucional", "Origen del efectivo", "Tercero financiador", "Principal recibido", "Mora recibida", "Aporte familia", "Aporte tercero"]
         filas = []
         for tipo, pago in pagos:
             reversion = getattr(pago, "reversion", None)
@@ -264,7 +266,7 @@ def construir_reporte(*, actor, apartado, filtros):
             filas.append([_fecha(pago.fecha_confirmacion), pago.referencia, dict(TIPOS)[tipo], nombre_cajero(pago.recibido_por), pago.monto,
                           "Anulado" if reversion else "Vigente", reversion.referencia if reversion else "—", _fecha(reversion.fecha_confirmacion) if reversion else "—",
                           reversion.monto if reversion else CERO, CERO if reversion else pago.monto, movimiento.monto if movimiento else CERO,
-                          pago.monto if reversion else CERO, pago.get_origen_pago_display() if tipo == "MENSUALIDAD" else "Inscripción", getattr(pago, "tercero_financiador", ""), getattr(pago,"monto_principal",pago.monto), getattr(pago,"monto_mora",CERO)])
+                          pago.monto if reversion else CERO, pago.get_origen_pago_display() if tipo == "MENSUALIDAD" else "Inscripción", getattr(pago, "tercero_financiador", ""), getattr(pago,"monto_principal",pago.monto), getattr(pago,"monto_mora",CERO), *(desglose_pago(pago)[:2] if tipo == "MENSUALIDAD" else ("—", "—"))])
         resultado["secciones"].append(_seccion("Cobros originales y ajustes asociados", columnas, filas))
         if not es_direccion_financiera(actor):
             resultado["nota"] = "Solo tus cobros y los tipos actualmente autorizados. " + NOTA_COBROS
@@ -319,12 +321,12 @@ def construir_reporte(*, actor, apartado, filtros):
             if not _seleccionar_obligacion(cuenta.inscripcion, por_cuenta[cuenta.pk], coincidentes_cuenta[cuenta.pk], datos, cuenta.fecha_creacion):
                 continue
             vigentes = [p for p in por_cuenta[cuenta.pk] if _vigente(p)]
-            balance = _resumen(cuenta, [(p.monto_principal, p.origen_pago) for p in vigentes])
+            balance = _resumen(cuenta, vigentes)
             if not _coincide_estado(datos.get("estado"), balance["total_pagado"] + balance["mora_pagada"], balance["total_pendiente"]):
                 continue
             anticipado = any(timezone.localtime(p.fecha_confirmacion).date() < date(cuenta.ciclo_escolar.anio, cuenta.mes, 1) for p in vigentes)
             habilitada = cuenta.habilitada and cuenta.inscripcion_id in formalizadas
-            filas.append([*_comunes(cuenta.inscripcion), cuenta.get_mes_display(), "Sí" if habilitada else "Suspendida por matrícula" if cuenta.habilitada else "No", balance["importe"], balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), "Sí" if anticipado else "No", cuenta.importe_historico, cuenta.descuento_beca, cuenta.cobertura_externa, balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
+            filas.append([*_comunes(cuenta.inscripcion), cuenta.get_mes_display(), "Sí" if habilitada else "Suspendida por matrícula" if cuenta.habilitada else "No", balance["importe"], balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), "Sí" if anticipado else "No", cuenta.importe_historico, cuenta.descuento_beca, balance["cobertura_externa"], balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
             resumen["Preparadas"] += 1
             resumen["No habilitadas (sin exigir)"] += int(not habilitada)
             if habilitada:
@@ -365,11 +367,11 @@ def estado_cuenta(*, actor, inscripcion):
         resultado["resumen"].append(("Tarifa mensual aplicada", inscripcion.costo_mensualidad))
         pagos = defaultdict(list)
         for p in PagoMensualidad.objects.filter(inscripcion=inscripcion, estado="CONFIRMADO", reversion__isnull=True):
-            pagos[p.mensualidad_id].append((p.monto_principal, p.origen_pago))
+            pagos[p.mensualidad_id].append(p)
         filas = []
         for cuenta in cuentas:
             balance = _resumen(cuenta, pagos[cuenta.pk])
-            filas.append([cuenta.get_mes_display(), balance["importe"], balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), cuenta.importe_historico, cuenta.descuento_beca, cuenta.cobertura_externa, balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
+            filas.append([cuenta.get_mes_display(), balance["importe"], balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), cuenta.importe_historico, cuenta.descuento_beca, balance["cobertura_externa"], balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
         resultado["secciones"].append(_seccion("Mensualidades habilitadas", ["Mes", "Neto exigible", "Abonado vigente", "Saldo", "Estado", "Tarifa oficial", "Descuento institucional", "Cobertura externa acordada", "Tercero recibido", "Familia recibido", "Histórico sin clasificación", "Mora registrada", "Mora recibida", "Mora pendiente", "Total pendiente"], filas))
         resultado["resumen"].append(("Saldo de mensualidades habilitadas", sum((f[3] for f in filas), CERO)))
         resultado["resumen"].extend([("Mora registrada pendiente",sum((f[-2] for f in filas),CERO)),("Total pendiente con mora registrada",sum((f[-1] for f in filas),CERO))])

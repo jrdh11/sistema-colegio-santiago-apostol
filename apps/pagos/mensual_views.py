@@ -48,7 +48,7 @@ def _exigir_consulta(actor):
         raise PermissionDenied
 
 
-def _emitir_token(request, mensualidad, accion, saldo):
+def _emitir_token(request, mensualidad, accion, saldo, mora=Decimal("0.00")):
     ahora = time.time()
     tokens = {
         key: value for key, value in request.session.get(SESSION_TOKENS, {}).items()
@@ -59,7 +59,7 @@ def _emitir_token(request, mensualidad, accion, saldo):
     token = str(uuid.uuid4())
     tokens[token] = {
         "actor": request.user.pk, "mensualidad": mensualidad.pk, "accion": accion,
-        "saldo": format(saldo, ".2f"), "emitido": ahora,
+        "saldo": format(saldo, ".2f"), "mora": format(mora, ".2f"), "emitido": ahora,
     }
     request.session[SESSION_TOKENS] = tokens
     return token
@@ -170,7 +170,9 @@ def pagar(request, pk):
                     actor=request.user, mensualidad=mensualidad, monto=Decimal(registro["saldo"]),
                     token_operacion=form.cleaned_data["token_operacion"],
                     confirmado=form.cleaned_data["confirmar_cobro"], observaciones=form.cleaned_data["observaciones"],
-                    confirmar_mora=form.cleaned_data["confirmar_mora"],monto_mora=form.cleaned_data.get("monto_mora") or "0.00",
+                    confirmar_mora=form.cleaned_data["confirmar_mora"],monto_mora=registro.get("mora", "0.00"),
+                    aporte_familia=form.cleaned_data.get("aporte_familia"), aporte_tercero=form.cleaned_data.get("aporte_tercero"),
+                    tercero_financiador=form.cleaned_data.get("tercero_financiador", ""),
                     origen_pago=form.cleaned_data.get("origen_pago") or "FAMILIA",
                 )
             except ValidationError as error:
@@ -178,13 +180,13 @@ def pagar(request, pk):
             else:
                 messages.success(request, "Pago de mensualidad confirmado." if creado else "Este pago ya fue registrado.")
                 return redirect("pagos:mensualidad_comprobante", identificador=pago.identificador)
-    elif resumen["saldo"] > 0 and resumen["habilitada"] and mensualidad.inscripcion.estado == Inscripcion.Estado.INSCRITO:
+    elif resumen["total_pendiente"] + resumen["mora_estimada"] > 0 and resumen["habilitada"] and mensualidad.inscripcion.estado == Inscripcion.Estado.INSCRITO:
         form = CobroMensualForm(initial={
-            "token_operacion": _emitir_token(request, mensualidad, "COMPLETO", resumen["saldo"]),
+            "token_operacion": _emitir_token(request, mensualidad, "COMPLETO", resumen["saldo"], resumen["mora_pendiente"]+resumen["mora_estimada"]),
         })
     return render(request, "pagos/mensualidades/cobro.html", _context(
         request, **contexto_operativo_cobros(request.user), mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
-        resumen=resumen, monto_cobro=resumen["saldo"], saldo_resultante=Decimal("0.00"), form=form,
+        resumen=resumen, monto_cobro=resumen["total_pendiente"]+resumen["mora_estimada"], saldo_resultante=Decimal("0.00"), form=form,
     ))
 
 
@@ -193,36 +195,7 @@ def pagar(request, pk):
 @require_http_methods(("GET", "POST"))
 @sensitive_post_parameters()
 def solicitar(request, pk):
-    _exigir_consulta(request.user)
-    if not puede_solicitar_parcialidad(request.user):
-        raise PermissionDenied
-    mensualidad = _mensualidad(pk)
-    resumen = resumen_mensualidad(mensualidad)
-    form = SolicitudParcialForm(
-        request.POST if request.method == "POST" else None, saldo=resumen["saldo"],
-        initial={"token_operacion": _emitir_token(request, mensualidad, "SOLICITUD", resumen["saldo"])}
-        if request.method == "GET" else None,
-    )
-    if request.method == "POST":
-        _validar_envio(request, form)
-        if _token_registrado(request, request.POST.get("token_operacion"), mensualidad, "SOLICITUD") is None:
-            form.add_error(None, "La solicitud expiró o no es válida. Abre un formulario nuevo.")
-        if form.is_valid():
-            try:
-                solicitud, creada = solicitar_parcialidad(
-                    actor=request.user, mensualidad=mensualidad, monto=form.cleaned_data["monto"],
-                    motivo=form.cleaned_data["motivo"], token_operacion=form.cleaned_data["token_operacion"],
-                    origen_pago=form.cleaned_data.get("origen_pago") or "FAMILIA",
-                )
-            except ValidationError as error:
-                _error(form, error)
-            else:
-                messages.success(request, "Solicitud enviada a Dirección." if creada else "Esta solicitud ya fue registrada.")
-                return redirect("pagos:parcialidad_detalle", identificador=solicitud.identificador)
-    return render(request, "pagos/mensualidades/solicitar.html", _context(
-        request, mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
-        resumen=resumen, form=form,
-    ))
+    raise PermissionDenied("Solo se admiten pagos completos de mensualidades; esta operación histórica está cerrada.")
 
 
 @active_login_required
@@ -231,7 +204,7 @@ def solicitar(request, pk):
 def bandeja(request):
     _exigir_consulta(request.user)
     autoridad = puede_autorizar_parcialidad(request.user)
-    if not autoridad and not puede_solicitar_parcialidad(request.user):
+    if not autoridad and not puede_registrar_mensualidad(request.user):
         raise PermissionDenied
     solicitudes = SolicitudParcialMensualidad.objects.select_related(
         "mensualidad__inscripcion__estudiante", "mensualidad__inscripcion__ciclo_escolar", "solicitante",
@@ -251,15 +224,7 @@ def bandeja(request):
 
 
 def _render_detalle(request, solicitud, form_aprobar=None, form_rechazar=None):
-    puede_resolver = (
-        solicitud.estado == "PENDIENTE" and solicitud.solicitante_id != request.user.pk
-        and puede_autorizar_parcialidad(request.user)
-    )
-    puede_cobrar = (
-        solicitud.estado == "APROBADA" and solicitud.vigente_hasta
-        and solicitud.vigente_hasta > timezone.now() and solicitud.solicitante_id == request.user.pk
-        and puede_registrar_mensualidad(request.user)
-    )
+    puede_resolver = puede_cobrar = False
     return render(request, "pagos/mensualidades/detalle.html", _context(
         request, modulo_actual="parcialidades", solicitud=solicitud,
         mensualidad=solicitud.mensualidad, inscripcion=solicitud.mensualidad.inscripcion,
@@ -283,28 +248,7 @@ def detalle(request, identificador):
 @require_POST
 @sensitive_post_parameters()
 def aprobar(request, identificador):
-    if not puede_autorizar_parcialidad(request.user):
-        raise PermissionDenied
-    solicitud = _solicitud(request, identificador)
-    if solicitud.solicitante_id == request.user.pk:
-        raise PermissionDenied
-    form = AprobarParcialForm(request.POST, auto_id="id_aprobar_%s")
-    _validar_envio(request, form)
-    if form.is_valid():
-        try:
-            solicitud = aprobar_parcialidad(
-                actor=request.user, solicitud=solicitud, vigente_hasta=form.cleaned_data["vigente_hasta"],
-                observaciones=form.cleaned_data["observaciones"],
-            )
-        except ValidationError as error:
-            _error(form, error)
-        else:
-            if solicitud.estado == "APROBADA":
-                messages.success(request, "Parcialidad autorizada. Todavía no se ha registrado dinero.")
-            else:
-                messages.warning(request, "La solicitud ya no es válida; revisa su resultado.")
-            return redirect("pagos:parcialidad_detalle", identificador=solicitud.identificador)
-    return _render_detalle(request, solicitud, form_aprobar=form)
+    raise PermissionDenied("Solo se admiten pagos completos de mensualidades; esta operación histórica está cerrada.")
 
 
 @active_login_required
@@ -335,40 +279,7 @@ def rechazar(request, identificador):
 @require_http_methods(("GET", "POST"))
 @sensitive_post_parameters()
 def cobrar_parcial(request, identificador):
-    solicitud = _solicitud(request, identificador)
-    if solicitud.solicitante_id != request.user.pk or not puede_registrar_mensualidad(request.user):
-        raise PermissionDenied
-    mensualidad = solicitud.mensualidad
-    resumen = resumen_mensualidad(mensualidad)
-    form = None
-    if request.method == "POST":
-        form = CobroMensualForm(request.POST)
-        _validar_envio(request, form)
-        if _token_registrado(request, request.POST.get("token_operacion"), mensualidad, str(solicitud.identificador)) is None:
-            form.add_error(None, "La solicitud expiró o no es válida. Abre un formulario nuevo.")
-        if form.is_valid():
-            try:
-                pago, creado = confirmar_pago_mensualidad(
-                    actor=request.user, mensualidad=mensualidad, monto=solicitud.monto,
-                    token_operacion=form.cleaned_data["token_operacion"], confirmado=form.cleaned_data["confirmar_cobro"],
-                    autorizacion=solicitud, observaciones=form.cleaned_data["observaciones"],
-                    confirmar_mora=form.cleaned_data["confirmar_mora"],monto_mora=form.cleaned_data.get("monto_mora") or "0.00",
-                    origen_pago=solicitud.origen_pago if solicitud.origen_pago != "NO_CLASIFICADO" else "FAMILIA",
-                )
-            except ValidationError as error:
-                _error(form, error)
-            else:
-                messages.success(request, "Abono autorizado confirmado." if creado else "Este pago ya fue registrado.")
-                return redirect("pagos:mensualidad_comprobante", identificador=pago.identificador)
-    elif solicitud.estado == "APROBADA" and solicitud.vigente_hasta and solicitud.vigente_hasta > timezone.now():
-        form = CobroMensualForm(initial={
-            "token_operacion": _emitir_token(request, mensualidad, str(solicitud.identificador), resumen["saldo"]),
-        })
-    return render(request, "pagos/mensualidades/cobro.html", _context(
-        request, **contexto_operativo_cobros(request.user), mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
-        solicitud=solicitud, resumen=resumen, monto_cobro=solicitud.monto,
-        saldo_resultante=resumen["saldo"] - solicitud.monto, form=form,
-    ))
+    raise PermissionDenied("Solo se admiten pagos completos de mensualidades; esta operación histórica está cerrada.")
 
 
 @active_login_required

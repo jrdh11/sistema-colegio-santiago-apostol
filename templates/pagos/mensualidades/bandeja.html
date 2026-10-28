@@ -1,8 +1,8 @@
 {% extends "pagos/mensualidades/base.html" %}
 {% block title %}Autorizaciones de mensualidades{% endblock %}
 {% block topbar_title %}Autorizaciones{% endblock %}
-{% block enrollment_content %}
-<header class="enrollment-heading"><h2>Parcialidades de mensualidades</h2></header>
+{% block enrollment_content %}<p>Consulta histórica. Estas solicitudes no autorizan nuevos abonos; solo se admite liquidación completa.</p>
+<header class="enrollment-heading"><h2>Historial de parcialidades de mensualidades</h2></header>
 <form method="get" class="enrollment-panel monthly-filter"><label for="monthly-state-filter" class="form-label">Estado</label><select class="form-select" name="estado" id="monthly-state-filter"><option value="">Todos</option>{% for valor, etiqueta in estados %}<option value="{{ valor }}"{% if estado == valor %} selected{% endif %}>{{ etiqueta }}</option>{% endfor %}</select><button class="enrollment-button enrollment-button-secondary" type="submit">Filtrar</button></form>
 <section class="enrollment-panel enrollment-records" aria-labelledby="monthly-requests-title"><h3 id="monthly-requests-title" class="visually-hidden">Solicitudes de autorización</h3>{% if page_obj %}<table class="enrollment-table payment-table"><thead><tr><th scope="col">Estudiante</th><th scope="col">Mes / ciclo</th><th scope="col">Monto</th><th scope="col">Estado</th><th scope="col">Solicitud</th></tr></thead><tbody>{% for solicitud in page_obj %}<tr><td data-label="Estudiante">{{ solicitud.mensualidad.inscripcion.estudiante.nombre_completo }}</td><td data-label="Mes / ciclo">{{ solicitud.mensualidad.get_mes_display }} {{ solicitud.mensualidad.inscripcion.ciclo_escolar.anio }}</td><td data-label="Monto">Q{{ solicitud.monto|floatformat:"2u" }}</td><td data-label="Estado">{{ solicitud.get_estado_display }}</td><td data-label="Solicitud"><a class="enrollment-link" href="{% url 'pagos:parcialidad_detalle' solicitud.identificador %}">Revisar</a></td></tr>{% endfor %}</tbody></table>{% else %}<p class="enrollment-empty">No hay solicitudes en este estado.</p>{% endif %}{% include "inscripciones/includes/paginacion.html" %}</section>
 {% endblock %}

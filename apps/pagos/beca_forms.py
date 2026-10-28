@@ -27,14 +27,14 @@ class SolicitudBecaForm(FormularioMensual):
         return datos
 
 class CapturaBecaForm(forms.Form):
-    estudiante_becado = forms.BooleanField(label="Estudiante becado (registrar solicitud)", required=False)
+    estudiante_becado = forms.BooleanField(label="Estudiante becado", required=False)
     beca_tipo = forms.ChoiceField(label="Tipo de beca", choices=(("", "Selecciona"), *BecaEstudiante.Tipo.choices), required=False)
     beca_porcentaje = forms.DecimalField(label="Porcentaje", required=False, max_digits=5, decimal_places=2, min_value=0.01, max_value=100)
     beca_monto_fijo = forms.DecimalField(label="Monto fijo mensual (solo externa)", required=False, max_digits=10, decimal_places=2, min_value=0.01)
     beca_mes_inicial = forms.TypedChoiceField(label="Mes inicial", choices=(("", "Selecciona"), *MESES), coerce=int, required=False)
     beca_mes_final = forms.TypedChoiceField(label="Mes final", choices=(("", "Selecciona"), *MESES), coerce=int, required=False)
     beca_tercero_financiador = forms.CharField(label="Tercero financiador", required=False, max_length=180)
-    beca_motivo = forms.CharField(label="Motivo de la solicitud", required=False, max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+    beca_motivo = forms.CharField(label="Motivo / observaciones", required=False, max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
     def clean(self):
         datos = super().clean()
         if datos.get("estudiante_becado"):
@@ -57,3 +57,10 @@ class AplicarBecaForm(FormularioMensual):
     token = forms.CharField(widget=forms.HiddenInput)
     motivo = forms.CharField(label="Motivo de la corrección financiera", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
     confirmar = forms.BooleanField(label="Confirmo el cambio explícito de esta obligación sin generar pagos")
+
+
+class EditarExternaForm(SolicitudBecaForm):
+    tipo = forms.ChoiceField(choices=BecaEstudiante.Tipo.choices, initial="EXTERNA", disabled=True, widget=forms.HiddenInput)
+    revision = forms.CharField(widget=forms.HiddenInput)
+    confirmar = forms.BooleanField(label="Confirmo el cambio informativo; no modifica pagos ni saldos")
+    finalizar = forms.BooleanField(label="Finalizar financiamiento", required=False)

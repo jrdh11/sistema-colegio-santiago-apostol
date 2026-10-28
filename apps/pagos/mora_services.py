@@ -126,11 +126,6 @@ def estimar_mora(cuenta, saldo_principal=None):
     saldo_corte = cuenta.importe_neto-sum((p.monto_principal for p in al_corte),CERO)
     if saldo_corte<=0 or saldo<=0:
         return no("Principal cubierto; no procede un cargo nuevo.")
-    if cuenta.cobertura_externa:
-        tercero = sum((p.monto_principal for p in al_corte if p.origen_pago=="TERCERO"),CERO)
-        if tercero < cuenta.cobertura_externa:
-            resultado["incidencia"]="Cobertura externa pendiente al corte: Dirección debe definir la responsabilidad; no se penaliza automáticamente a la familia."
-            return no(resultado["incidencia"])
     resultado.update(elegible=True,mora_estimada=CARGO,motivo="Principal pendiente al iniciar el sexto día hábil.")
     return resultado
 

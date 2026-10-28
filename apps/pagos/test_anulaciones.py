@@ -22,7 +22,8 @@ from apps.usuarios.personal_services import habilitar_caja_personal
 from .anulacion_models import NotificacionAnulacion, ReversionPago, SolicitudAnulacionPago
 from .anulacion_services import aprobar_anulacion, crear_solicitud_anulacion, ejecutar_anulacion, rechazar_anulacion
 from .mensual_models import Mensualidad, PagoMensualidad
-from .mensual_services import aprobar_parcialidad, confirmar_pago_mensualidad, resumen_mensualidad, solicitar_parcialidad
+from .mensual_services import confirmar_pago_mensualidad, resumen_mensualidad
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .models import PagoInscripcion
 from .services import confirmar_pago, resumen_inscripcion
 from .testing import asegurar_jornada_pruebas
@@ -195,10 +196,10 @@ class AnulacionesTests(RegistroHTTPBase):
     def test_reversion_mensual_reabre_saldo_sin_reutilizar_parcialidad_ni_solicitudes_obsoletas(self):
         registro, _ = self.formalizar()
         cuenta = Mensualidad.objects.get(inscripcion=registro, mes=2)
-        autorizacion, _ = solicitar_parcialidad(actor=self.caja, mensualidad=cuenta, monto="50", motivo="Parcial ficticio", token_operacion=uuid.uuid4())
-        autorizacion = aprobar_parcialidad(actor=self.direccion, solicitud=autorizacion, vigente_hasta=timezone.now() + timedelta(hours=2))
-        pago = self.cobrar_mes(cuenta, "50", autorizacion=autorizacion)
-        pendiente, _ = solicitar_parcialidad(actor=self.caja, mensualidad=cuenta, monto="20", motivo="Abono ficticio", token_operacion=uuid.uuid4())
+        autorizacion, _ = solicitud_historica(actor=self.caja, mensualidad=cuenta, monto="50", motivo="Parcial ficticio", token_operacion=uuid.uuid4())
+        autorizacion = aprobacion_historica(actor=self.direccion, solicitud=autorizacion, vigente_hasta=timezone.now() + timedelta(hours=2))
+        pago, _ = abono_historico(actor=self.caja, mensualidad=cuenta, monto="50", autorizacion=autorizacion)
+        pendiente, _ = solicitud_historica(actor=self.caja, mensualidad=cuenta, monto="20", motivo="Abono ficticio", token_operacion=uuid.uuid4())
         reversion, _ = self.ejecutar(self.aprobar(self.solicitar(pago)))
         self.assertEqual(reversion.monto, Decimal("50.00"))
         self.assertEqual(resumen_mensualidad(cuenta)["saldo"], Decimal("140.00"))

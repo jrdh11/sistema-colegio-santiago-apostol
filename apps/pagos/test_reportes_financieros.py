@@ -23,7 +23,8 @@ from .anulacion_services import aprobar_anulacion, crear_solicitud_anulacion, ej
 from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_services import resumen_jornada
 from .mensual_models import Mensualidad
-from .mensual_services import aprobar_parcialidad, confirmar_pago_mensualidad, solicitar_parcialidad
+from .mensual_services import confirmar_pago_mensualidad
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .models import PagoInscripcion
 from .reportes_financieros import estado_cuenta, exigir_finanzas
 from .services import confirmar_pago, resumen_inscripcion
@@ -105,9 +106,9 @@ class ReportesFinancierosTests(RegistroHTTPBase):
         registro = self.registrar()
         self.pago(registro, "1.00")
         cuenta = Mensualidad.objects.get(inscripcion=registro, mes=2)
-        solicitud, _ = solicitar_parcialidad(actor=self.caja, mensualidad=cuenta, monto="40.00", motivo="Abono ficticio autorizado", token_operacion=uuid.uuid4())
-        aprobar_parcialidad(actor=self.direccion, solicitud=solicitud, vigente_hasta=timezone.now() + timedelta(hours=1))
-        confirmar_pago_mensualidad(actor=self.caja, mensualidad=cuenta, monto="40.00", autorizacion=solicitud, confirmado=True, token_operacion=uuid.uuid4())
+        solicitud, _ = solicitud_historica(actor=self.caja, mensualidad=cuenta, monto="40.00", motivo="Abono ficticio autorizado", token_operacion=uuid.uuid4())
+        aprobacion_historica(actor=self.direccion, solicitud=solicitud, vigente_hasta=timezone.now() + timedelta(hours=1))
+        abono_historico(actor=self.caja, mensualidad=cuenta, monto="40.00", autorizacion=solicitud, confirmado=True, token_operacion=uuid.uuid4())
         tarde = timezone.make_aware(datetime.combine(timezone.localdate(), datetime.min.time()).replace(hour=23, minute=55))
         with patch("django.utils.timezone.now", return_value=tarde):
             self.mes(registro)

@@ -79,16 +79,10 @@ def liquidacion(request,pk):
                     materializar_mora(actor=request.user,cuenta=cuenta,confirmado=datos["confirmar"])
                 elif datos["accion"]=="EXCEPTUAR":
                     excepcionar(actor=request.user,cuenta=cuenta,motivo=datos["motivo"],confirmado=datos["confirmar"])
-                else:
-                    if not datos["monto_mora"]:
-                        raise ValidationError("Indica el efectivo recibido para el cargo.")
-                    pago,_=confirmar_pago_mensualidad(actor=request.user,mensualidad=cuenta,monto="0.00",
-                        monto_mora=datos["monto_mora"],confirmar_mora=datos["confirmar"],confirmado=datos["confirmar"],token_operacion=datos["token_operacion"])
-                    return redirect("pagos:mensualidad_comprobante",identificador=pago.identificador)
             except ValidationError as error:
                 form.add_error(None,error)
             else:
                 messages.success(request,"Acción registrada con historial; no se recibió efectivo.")
                 return redirect("pagos:mora_liquidacion",pk=pk)
     return render(request,"pagos/mora/liquidacion.html",_context(request,inscripcion=cuenta.inscripcion,
-        mensualidad=cuenta,resumen=resumen_mensualidad(cuenta),form=form if puede_operar else None))
+        puede_cobrar_mensualidades=cajero,mensualidad=cuenta,resumen=resumen_mensualidad(cuenta),form=form if puede_operar else None))

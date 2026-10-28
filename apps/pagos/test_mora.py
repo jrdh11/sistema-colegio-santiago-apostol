@@ -21,6 +21,7 @@ from .beca_services import solicitar_beca,resolver_beca
 from .caja_models import JornadaCaja,MovimientoCaja
 from .caja_services import registrar_arqueo,cerrar_caja,resumen_jornada
 from .testing import asegurar_jornada_pruebas,cantidades_para_arqueo_pruebas
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .reportes_financieros import estado_cuenta,construir_reporte,FiltrosFinancierosForm
 from .indicadores import resumen_financiero_ciclo
 from .anulacion_services import crear_solicitud_anulacion,aprobar_anulacion,ejecutar_anulacion
@@ -60,7 +61,8 @@ class MoraTests(RegistroHTTPBase):
             datos=dict(tipo="INTERNA",porcentaje="40",monto_fijo=None,mes_inicial=1,mes_final=10,tercero_financiador="",motivo="Beca sintética")
             datos.update(beca)
             b=solicitar_beca(actor=self.caja,inscripcion=registro,datos=datos,token_operacion=uuid.uuid4())
-            resolver_beca(actor=self.direccion,beca=b,accion="APROBADA",motivo="Resolución sintética")
+            if b.tipo=="INTERNA":
+                resolver_beca(actor=self.direccion,beca=b,accion="APROBADA",motivo="Resolución sintética")
         asegurar_jornada_pruebas(actor=self.direccion)
         confirmar_pago(actor=self.caja,inscripcion=registro,monto="1",token_operacion=uuid.uuid4(),confirmado=True)
         return Mensualidad.objects.get(inscripcion=registro,mes=mes)
@@ -69,9 +71,9 @@ class MoraTests(RegistroHTTPBase):
         return confirmar_pago_mensualidad(actor=self.caja,mensualidad=cuota,monto=cuota.importe_neto if monto is None else monto,
             monto_mora=mora,confirmar_mora=confirmar_mora,confirmado=True,token_operacion=extra.pop("token",uuid.uuid4()),**extra)[0]
     def parcial(self,cuota,monto,origen="FAMILIA"):
-        s,_=solicitar_parcialidad(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,motivo="Parcial sintético",token_operacion=uuid.uuid4())
-        aprobar_parcialidad(actor=self.direccion,solicitud=s,vigente_hasta=self.ahora+timedelta(hours=2))
-        return self.pagar(cuota,monto,autorizacion=s,origen_pago=origen)
+        s,_=solicitud_historica(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,motivo="Parcial sintético",token_operacion=uuid.uuid4())
+        aprobacion_historica(actor=self.direccion,solicitud=s,vigente_hasta=self.ahora+timedelta(hours=2))
+        return abono_historico(actor=self.caja,mensualidad=cuota,monto=monto,autorizacion=s,origen_pago=origen)[0]
 
     def test_cinco_habiles_y_sexto_sin_confundir_dia_calendario(self):
         self.assertEqual(fechas_habiles(2027,2),(date(2027,2,5),date(2027,2,8)))
@@ -165,9 +167,8 @@ class MoraTests(RegistroHTTPBase):
         self.assertFalse(estimar_mora(total)["elegible"])
         self.assertFalse(estimar_mora(pagada)["elegible"])
         self.assertTrue(estimar_mora(parcial)["elegible"])
-        self.assertIn("responsabilidad",estimar_mora(externo)["incidencia"])
-        with self.assertRaises(ValidationError):
-            materializar_mora(actor=self.caja,cuenta=externo,confirmado=True)
+        self.assertTrue(estimar_mora(externo)["elegible"])
+        self.assertEqual(estimar_mora(externo)["incidencia"],"")
         principal=resumen_mensualidad(parcial)["saldo"]
         pago=self.pagar(parcial,principal,mora="25",confirmar_mora=True)
         self.assertEqual(pago.monto_principal,principal)
@@ -207,14 +208,12 @@ class MoraTests(RegistroHTTPBase):
         self.assertEqual(balance["saldo"],cuota.importe_neto)
         self.assertEqual(balance["mora_pendiente"],25)
         self.assertEqual(MovimientoCaja.objects.count(),2)
-        self.pagar(cuota,"0",mora="10.25")
-        filtros=FiltrosFinancierosForm({},actor=self.direccion,apartado="mensualidades")
-        r=construir_reporte(actor=self.direccion,apartado="mensualidades",filtros=filtros)
-        self.assertEqual(dict(r["resumen"])["Mora pendiente"],Decimal("14.75"))
-        self.assertEqual(dict(r["resumen"])["Mora recibida"],Decimal("10.25"))
-        solo=self.pagar(cuota,"0",mora="14.75")
-        self.assertEqual(solo.monto_principal,0)
-        self.assertEqual(resumen_mensualidad(cuota)["saldo"],cuota.importe_neto)
+        with self.assertRaises(ValidationError):
+            self.pagar(cuota,"0",mora="10.25")
+        self.assertEqual(resumen_mensualidad(cuota)["mora_pendiente"],25)
+        solo=self.pagar(cuota,cuota.importe_neto,mora="25")
+        self.assertEqual(solo.monto_principal,cuota.importe_neto)
+        self.assertEqual(resumen_mensualidad(cuota)["saldo"],0)
         self.assertEqual(CargoMora.objects.count(),1)
         dashboard=resumen_financiero_ciclo(actor=self.direccion,ciclo=cuota.ciclo_escolar)
         self.assertEqual(dashboard["saldo_mora"],0)

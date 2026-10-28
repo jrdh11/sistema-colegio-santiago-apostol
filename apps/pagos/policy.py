@@ -38,11 +38,5 @@ def puede_registrar_mensualidad(actor):
 
 
 def puede_solicitar_parcialidad(actor):
-    return bool(
-        puede_registrar_mensualidad(actor)
-        and actor.user_permissions.filter(
-            content_type__app_label=PERMISSION_APP_LABEL,
-            content_type__model=PERMISSION_MODEL,
-            codename="solicitar_mensualidad_parcial",
-        ).exists()
-    )
+    # Política CSA-PAG-02. Los permisos históricos no habilitan nuevas parcialidades.
+    return False

@@ -31,6 +31,7 @@ from .models import PagoInscripcion
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 from .services import confirmar_pago
 from .testing import asegurar_jornada_pruebas, cerrar_jornada_vacia_pruebas
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 
 
 class MensualidadesTests(RegistroHTTPBase):
@@ -57,13 +58,13 @@ class MensualidadesTests(RegistroHTTPBase):
         return registro
 
     def solicitar(self, cuenta, monto="50.00", **extra):
-        return solicitar_parcialidad(
+        return solicitud_historica(
             actor=self.caja, mensualidad=cuenta, monto=monto,
             motivo="Justificación ficticia de parcialidad", token_operacion=extra.pop("token", uuid.uuid4()), **extra,
         )[0]
 
     def aprobar(self, solicitud):
-        return aprobar_parcialidad(
+        return aprobacion_historica(
             actor=self.direccion, solicitud=solicitud, vigente_hasta=timezone.now() + timedelta(hours=2),
         )
 
@@ -136,13 +137,12 @@ class MensualidadesTests(RegistroHTTPBase):
     def test_solicitud_sin_dinero_idempotente_y_notificaciones_privadas(self):
         cuenta = Mensualidad.objects.get(inscripcion=self.formalizar(), mes=1)
         token = uuid.uuid4()
-        with self.captureOnCommitCallbacks(execute=True):
-            solicitud = self.solicitar(cuenta, token=token)
+        with self.assertRaises(ValidationError):
+            solicitar_parcialidad(actor=self.caja,mensualidad=cuenta,monto="50",motivo="Intento",token_operacion=token)
+        solicitud = self.solicitar(cuenta, token=token)
         self.assertFalse(PagoMensualidad.objects.exists())
         self.assertEqual(solicitud.estado, "PENDIENTE")
-        self.assertEqual(self.solicitar(cuenta, token=token).pk, solicitud.pk)
-        with self.assertRaises(ValidationError):
-            self.solicitar(cuenta, "60")
+        self.assertEqual(SolicitudParcialMensualidad.objects.get(pk=solicitud.pk).estado, "PENDIENTE")
         crear_notificaciones_solicitud(solicitud)
         aviso = NotificacionMensualidad.objects.get()
         self.assertEqual(aviso.destinatario_id, self.direccion.pk)
@@ -162,7 +162,7 @@ class MensualidadesTests(RegistroHTTPBase):
             with self.subTest(actor=actor.pk), self.assertRaises(PermissionDenied):
                 aprobar_parcialidad(actor=actor, solicitud=solicitud, vigente_hasta=timezone.now() + timedelta(hours=1))
         self.caja.groups.add(Group.objects.get(name=DIRECTION))
-        with self.assertRaises(PermissionDenied):
+        with self.assertRaises(ValidationError):
             aprobar_parcialidad(actor=self.caja, solicitud=solicitud, vigente_hasta=timezone.now() + timedelta(hours=1))
         self.caja.groups.remove(Group.objects.get(name=DIRECTION))
         url = reverse("pagos:parcialidad_aprobar", args=[solicitud.identificador])
@@ -173,12 +173,12 @@ class MensualidadesTests(RegistroHTTPBase):
         self.assertEqual(seguro.post(url, {}).status_code, 403)
         vigente = timezone.localtime(timezone.now() + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.client.post(url, {"vigente_hasta": vigente}).status_code, 302)
+            self.assertEqual(self.client.post(url, {"vigente_hasta": vigente}).status_code, 403)
         solicitud.refresh_from_db()
-        self.assertEqual(solicitud.estado, "APROBADA")
+        self.assertEqual(solicitud.estado, "PENDIENTE")
         self.assertFalse(PagoMensualidad.objects.exists())
         with self.assertRaises(ValidationError):
-            self.aprobar(solicitud)
+            aprobar_parcialidad(actor=self.direccion,solicitud=solicitud,vigente_hasta=timezone.now()+timedelta(hours=1))
         with self.assertRaises(ValidationError):
             rechazar_parcialidad(actor=self.direccion, solicitud=solicitud, observaciones="")
 
@@ -198,10 +198,9 @@ class MensualidadesTests(RegistroHTTPBase):
         self.assertFalse(PagoMensualidad.objects.exists())
         self.client.force_login(self.caja)
         url = reverse("pagos:parcialidad_cobrar", args=[solicitud.identificador])
-        token = self.client.get(url).context["form"]["token_operacion"].value()
-        datos = {"token_operacion": token, "confirmar_cobro": "on"}
-        self.assertEqual(self.client.post(url, datos).status_code, 302)
-        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.assertEqual(self.client.post(url,{}).status_code,403)
+        abono_historico(actor=self.caja,mensualidad=cuenta,monto="50",autorizacion=solicitud)
         solicitud.refresh_from_db()
         self.assertEqual(solicitud.estado, "UTILIZADA")
         self.assertIsNotNone(solicitud.fecha_uso)
@@ -228,12 +227,12 @@ class MensualidadesTests(RegistroHTTPBase):
             with self.assertRaises(ValidationError):
                 self.cobrar(cuenta, "50", autorizacion=solicitud)
         solicitud.refresh_from_db()
-        self.assertEqual(solicitud.estado, "CADUCADA")
-        nueva = self.solicitar(cuenta, "30")
+        self.assertEqual(solicitud.estado, "APROBADA")
+        nueva = solicitud
         token = uuid.uuid4()
         self.cobrar(cuenta, "140", token=token)
         nueva.refresh_from_db()
-        self.assertEqual(nueva.estado, "INVALIDADA")
+        self.assertEqual(nueva.estado, "APROBADA")
         otra = Mensualidad.objects.get(inscripcion=registro, mes=5)
         with self.assertRaises(ValidationError):
             self.cobrar(otra, "140", token=token)

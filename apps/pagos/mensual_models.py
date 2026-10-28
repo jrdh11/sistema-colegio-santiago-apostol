@@ -59,7 +59,7 @@ class EvidenciaMensual(models.Model):
         raise ValidationError("La información financiera histórica no puede eliminarse.")
 
 
-ORIGENES_PAGO = (("FAMILIA", "Familia"), ("TERCERO", "Tercero financiador"), ("NO_CLASIFICADO", "Histórico sin clasificación"))
+ORIGENES_PAGO = (("FAMILIA", "Familia"), ("TERCERO", "Tercero financiador"), ("MIXTO", "Familia y tercero"), ("NO_CLASIFICADO", "Histórico sin clasificación"))
 
 class Mensualidad(EvidenciaMensual):
     beca = models.ForeignKey("pagos.BecaEstudiante", on_delete=models.PROTECT, null=True, blank=True, related_name="mensualidades")
@@ -102,7 +102,7 @@ class Mensualidad(EvidenciaMensual):
                 raise ValidationError("La beca debe conservar su inscripción y autorización histórica.")
             if self._state.adding:
                 from .beca_services import valores_beca
-                if self.beca.estado != "APROBADA" or not self.beca.mes_inicial <= self.mes <= self.beca.mes_final:
+                if self.beca.estado not in ("APROBADA", "REGISTRADA") or not self.beca.mes_inicial <= self.mes <= self.beca.mes_final:
                     raise ValidationError("La beca no está aprobada y vigente para esta cuota.")
                 valores = valores_beca(self.beca, self.importe_historico)
                 if any(getattr(self, campo) != valor for campo, valor in valores.items()):
@@ -123,7 +123,7 @@ class Mensualidad(EvidenciaMensual):
 
 
 class SolicitudParcialMensualidad(EvidenciaMensual):
-    origen_pago = models.CharField(max_length=14, choices=ORIGENES_PAGO, default="NO_CLASIFICADO")
+    origen_pago = models.CharField(max_length=14, choices=tuple(c for c in ORIGENES_PAGO if c[0] != "MIXTO"), default="NO_CLASIFICADO")
 
     class Estado(models.TextChoices):
         PENDIENTE = "PENDIENTE", "Pendiente"
@@ -200,6 +200,9 @@ class SolicitudParcialMensualidad(EvidenciaMensual):
 
 
 class PagoMensualidad(EvidenciaMensual):
+    aporte_familia = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, editable=False)
+    aporte_tercero = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, editable=False)
+
     monto_mora = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"), editable=False)
     cargo_mora = models.ForeignKey("pagos.CargoMora", on_delete=models.PROTECT, null=True, blank=True, related_name="pagos")
     @property
@@ -239,6 +242,13 @@ class PagoMensualidad(EvidenciaMensual):
         verbose_name_plural = "pagos de mensualidades"
         ordering = ("-fecha_confirmacion", "-pk")
         constraints = [
+            models.CheckConstraint(condition=(
+                Q(aporte_familia__isnull=True, aporte_tercero__isnull=True)
+                | Q(aporte_familia__isnull=False, aporte_tercero__isnull=False,
+                    aporte_familia__gte=0, aporte_tercero__gte=0,
+                    monto=Round(F("aporte_familia")+F("aporte_tercero"), precision=2), saldo_restante=0,
+                    autorizacion__isnull=True)
+            ), name="mensual_aportes_liquidacion"),
             models.CheckConstraint(condition=Q(monto__gt=0), name="mensual_pago_positivo"),
             models.CheckConstraint(condition=Q(monto_mora__gte=0,monto_mora__lte=F("monto")),name="mensual_pago_desglose_valido"),
             models.CheckConstraint(condition=Q(monto_mora=0)|Q(cargo_mora__isnull=False),name="mensual_mora_cargo_obligatorio"),
@@ -255,12 +265,17 @@ class PagoMensualidad(EvidenciaMensual):
         self.observaciones = (self.observaciones or "").strip()
         if self.mensualidad_id:
             cuenta = self.mensualidad
-            if self.monto_mora and (not self.cargo_mora_id or self.cargo_mora.mensualidad_id != cuenta.pk or self.origen_pago == "TERCERO"):
+            if self.monto_mora and (not self.cargo_mora_id or self.cargo_mora.mensualidad_id != cuenta.pk):
                 raise ValidationError("La mora requiere cargo de la misma cuota y responsabilidad definida.")
-            if self.origen_pago == "TERCERO" and (cuenta.beca_snapshot.get("tipo") != "EXTERNA" or self.tercero_financiador != cuenta.beca_snapshot.get("tercero")):
-                raise ValidationError("El tercero debe corresponder a la cobertura autorizada.")
-            if self.origen_pago != "TERCERO" and self.tercero_financiador:
+            if self.origen_pago in ("TERCERO", "MIXTO") and not self.tercero_financiador.strip():
+                raise ValidationError("Identifica al financiador del pago.")
+            if self.origen_pago not in ("TERCERO", "MIXTO") and self.tercero_financiador:
                 raise ValidationError("La fuente del pago no corresponde al tercero.")
+            if self.aporte_familia is not None:
+                if (self.origen_pago == "FAMILIA" and self.aporte_tercero != 0
+                    or self.origen_pago == "TERCERO" and self.aporte_familia != 0
+                    or self.origen_pago == "MIXTO" and min(self.aporte_familia, self.aporte_tercero) <= 0):
+                    raise ValidationError("El desglose no coincide con el origen del efectivo.")
             if self.inscripcion_id != cuenta.inscripcion_id or self.importe_mensualidad != cuenta.importe_neto or self.moneda != cuenta.moneda:
                 raise ValidationError("El pago debe conservar la obligación mensual histórica.")
             if self.tarifa_id != cuenta.inscripcion.tarifa_id:

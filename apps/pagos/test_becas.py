@@ -18,6 +18,7 @@ from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import resumen_mensualidad, confirmar_pago_mensualidad, solicitar_parcialidad, aprobar_parcialidad, resumenes_inscripcion
 from .services import confirmar_pago
 from .testing import asegurar_jornada_pruebas
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .caja_models import MovimientoCaja
 from .reportes_financieros import estado_cuenta, construir_reporte, FiltrosFinancierosForm
 from .indicadores import resumen_financiero_ciclo
@@ -40,6 +41,10 @@ class BecasTests(RegistroHTTPBase):
         datos.update(cambios)
         return solicitar_beca(actor=self.caja, inscripcion=registro, datos=datos, token_operacion=uuid.uuid4())
     def aprobar(self, beca):
+        if beca.tipo == "EXTERNA":
+            self.assertEqual(beca.estado, "REGISTRADA")
+            self.assertIsNone(beca.aprobado_por_id)
+            return beca
         return resolver_beca(actor=self.direccion, beca=beca, accion="APROBADA", motivo="Resolución sintética")
     def formalizar(self, registro):
         confirmar_pago(actor=self.caja, inscripcion=registro, monto="1.00", token_operacion=uuid.uuid4(), confirmado=True)
@@ -53,9 +58,9 @@ class BecasTests(RegistroHTTPBase):
         b=self.aprobar(self.solicitud(r,tipo="EXTERNA",porcentaje="60",tercero_financiador="Patrocinador sintético"))
         return r,b,self.formalizar(r)
     def abono(self, cuota, monto, origen="TERCERO"):
-        s,_=solicitar_parcialidad(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,motivo="Abono sintético",token_operacion=uuid.uuid4())
-        aprobar_parcialidad(actor=self.direccion,solicitud=s,vigente_hasta=timezone.now()+timedelta(hours=2))
-        return confirmar_pago_mensualidad(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,autorizacion=s,confirmado=True,token_operacion=uuid.uuid4())[0]
+        s,_=solicitud_historica(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,motivo="Abono sintético",token_operacion=uuid.uuid4())
+        aprobacion_historica(actor=self.direccion,solicitud=s,vigente_hasta=timezone.now()+timedelta(hours=2))
+        return abono_historico(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,autorizacion=s,confirmado=True,token_operacion=uuid.uuid4())[0]
 
     def test_interna_porcentual_y_cien_por_ciento_sin_efectivo(self):
         for porcentaje in ("40", "100", "33.33"):

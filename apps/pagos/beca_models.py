@@ -12,6 +12,7 @@ class BecaEstudiante(EvidenciaMensual):
         INTERNA = "INTERNA", "Interna: descuento institucional"
         EXTERNA = "EXTERNA", "Externa: compromiso de un tercero"
     class Estado(models.TextChoices):
+        REGISTRADA = "REGISTRADA", "Financiamiento externo registrado"
         SOLICITADA = "SOLICITADA", "Solicitada"
         APROBADA = "APROBADA", "Aprobada"
         RECHAZADA = "RECHAZADA", "Rechazada"
@@ -36,6 +37,7 @@ class BecaEstudiante(EvidenciaMensual):
         abstract = False
         ordering = ("-fecha_registro", "-pk")
         constraints = [
+            models.CheckConstraint(condition=~Q(estado="REGISTRADA") | Q(tipo="EXTERNA"), name="beca_registro_solo_externo"),
             models.CheckConstraint(condition=Q(mes_inicial__gte=1, mes_final__lte=10, mes_final__gte=F("mes_inicial")), name="beca_meses_validos"),
             models.CheckConstraint(condition=(Q(porcentaje__isnull=False, porcentaje__gt=0, porcentaje__lte=100, monto_fijo__isnull=True) | Q(tipo="EXTERNA", porcentaje__isnull=True, monto_fijo__isnull=False, monto_fijo__gt=0)), name="beca_cobertura_valida"),
             models.CheckConstraint(condition=~Q(aprobado_por=F("registrado_por")), name="beca_autoridad_separada"),

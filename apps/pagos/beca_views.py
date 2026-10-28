@@ -36,9 +36,9 @@ def solicitar(request, pk):
         except ValidationError as error:
             form.add_error(None, error)
         else:
-            messages.success(request, "Solicitud registrada. No modifica saldos ni formaliza la inscripción.")
+            messages.success(request, "Registro guardado. El financiamiento externo no requiere aprobación; una beca interna requiere resolución de Dirección.")
             return redirect("pagos:becas_panel", pk=pk)
-    return render(request, "pagos/becas/form.html", _context(request, inscripcion=inscripcion, form=form, titulo="Solicitar beca"))
+    return render(request, "pagos/becas/form.html", _context(request, inscripcion=inscripcion, form=form, titulo="Registrar beca o financiamiento externo"))
 
 @active_login_required
 @never_cache
@@ -89,3 +89,29 @@ def aplicar(request, beca_id, cuota_id):
         bloqueo = " ".join(error.messages)
     return render(request, "pagos/becas/form.html", _context(request, inscripcion=beca.inscripcion,
         form=form, titulo="Revisión financiera de mensualidad", bloqueo=bloqueo, cuota=cuota, valores=valores))
+
+
+@active_login_required
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+def editar_externa(request, beca_id):
+    from .beca_forms import EditarExternaForm
+    from .beca_services import CAMPOS, revision_externa, modificar_externa
+    if not puede_solicitar_beca(request.user):
+        raise PermissionDenied
+    beca = get_object_or_404(BecaEstudiante, pk=beca_id, tipo="EXTERNA")
+    initial = {c: getattr(beca, c) for c in CAMPOS}
+    initial.update(token_operacion=uuid.uuid4(), revision=revision_externa(beca))
+    form = EditarExternaForm(request.POST if request.method == "POST" else None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        try:
+            modificar_externa(actor=request.user, beca=beca, datos=form.cleaned_data,
+                revision=form.cleaned_data["revision"], confirmado=form.cleaned_data["confirmar"], finalizar=form.cleaned_data["finalizar"])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "Financiamiento externo actualizado con historial; saldos y pagos intactos.")
+            return redirect("pagos:becas_panel", pk=beca.inscripcion_id)
+    return render(request, "pagos/becas/form.html", _context(request, inscripcion=beca.inscripcion,
+        form=form, titulo="Modificar financiamiento externo"))

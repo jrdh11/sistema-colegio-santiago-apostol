@@ -114,22 +114,26 @@ def generar_mensualidades(*, actor, inscripcion):
 def _resumen(cuenta, montos):
     importe = cuenta.importe_neto.quantize(CENTAVO)
     movimientos = list(montos)
-    pagado = sum((monto for monto, origen in movimientos), CERO).quantize(CENTAVO)
+    pagado = sum((p.monto_principal for p in movimientos), CERO).quantize(CENTAVO)
     saldo = importe - pagado
     if saldo < CERO:
         raise ValidationError("El saldo mensual requiere revisión técnica antes de continuar.")
     estado = "PAGADA" if saldo == CERO else "PARCIAL" if pagado > CERO else (
         "PENDIENTE" if cuenta.fecha_vencimiento and cuenta.fecha_vencimiento <= timezone.localdate() else "PROGRAMADA"
     )
-    tercero = sum((monto for monto, origen in movimientos if origen == "TERCERO"), CERO)
-    familia = sum((monto for monto, origen in movimientos if origen == "FAMILIA"), CERO)
-    sin_clasificar = sum((monto for monto, origen in movimientos if origen == "NO_CLASIFICADO"), CERO)
+    from .beca_services import desglose_pago, financiamiento_cuota, valores_beca
+    desgloses = [desglose_pago(p) for p in movimientos]
+    familia = sum((d[0] for d in desgloses), CERO)
+    tercero = sum((d[1] for d in desgloses), CERO)
+    sin_clasificar = sum((d[2] for d in desgloses), CERO)
+    financiamiento = financiamiento_cuota(cuenta)
+    cobertura = valores_beca(financiamiento, cuenta.importe_historico)["cobertura_externa"] if financiamiento else CERO
     resultado = {
         "pagos_tercero": tercero, "pagos_familia": familia, "pagos_sin_clasificar": sin_clasificar,
         "mensualidad": cuenta, "mes": cuenta.mes, "nombre_mes": cuenta.get_mes_display(),
         "nombre": cuenta.get_mes_display(), "importe": importe, "total_pagado": pagado,
         "tarifa_oficial": cuenta.importe_historico, "descuento_beca": cuenta.descuento_beca,
-        "cobertura_externa": cuenta.cobertura_externa,
+        "cobertura_externa": cobertura,
         "saldo": saldo, "estado_financiero": "CUBIERTA POR BECA" if importe == CERO else estado, "habilitada": cuenta.habilitada,
     }
     from .mora_services import estimar_mora, estado_vencimiento
@@ -146,7 +150,7 @@ def resumen_mensualidad(mensualidad):
         raise ValidationError("La mensualidad seleccionada no existe.")
     montos = PagoMensualidad.objects.filter(
         mensualidad=cuenta, estado=PagoMensualidad.Estado.CONFIRMADO, reversion__isnull=True,
-    ).annotate(principal=models.F("monto")-models.F("monto_mora")).values_list("principal", "origen_pago").iterator(chunk_size=200)
+    ).iterator(chunk_size=200)
     return _resumen(cuenta, montos)
 
 
@@ -156,10 +160,10 @@ def resumenes_inscripcion(inscripcion):
         inscripcion = Inscripcion.objects.select_related("ciclo_escolar").get(pk=_id_inscripcion(inscripcion))
     cuentas = {cuenta.mes: cuenta for cuenta in Mensualidad.objects.filter(inscripcion=inscripcion)}
     montos = {}
-    for cuenta_id, monto, origen in PagoMensualidad.objects.filter(
+    for pago in PagoMensualidad.objects.filter(
         inscripcion=inscripcion, estado=PagoMensualidad.Estado.CONFIRMADO, reversion__isnull=True,
-    ).annotate(principal=models.F("monto")-models.F("monto_mora")).values_list("mensualidad_id", "principal", "origen_pago").iterator(chunk_size=200):
-        montos.setdefault(cuenta_id, []).append((monto, origen))
+    ).iterator(chunk_size=200):
+        montos.setdefault(pago.mensualidad_id, []).append(pago)
     filas = []
     for mes, nombre in MESES:
         cuenta = cuentas.get(mes)
@@ -176,7 +180,12 @@ def resumenes_inscripcion(inscripcion):
 
 def _cuenta_y_inscripcion(mensualidad):
     cuenta_id = _id_registro(mensualidad, "Selecciona una mensualidad válida.")
-    inscripcion_id = Mensualidad.objects.filter(pk=cuenta_id).values_list("inscripcion_id", flat=True).first()
+    try:
+        inscripcion_id = Mensualidad.objects.filter(pk=cuenta_id).values_list("inscripcion_id", flat=True).first()
+    except OperationalError as error:
+        if connection.vendor == "sqlite" and "locked" in str(error).lower():
+            raise ValidationError("Hay otra operación en curso. Reenvía la misma solicitud para comprobar el resultado.") from error
+        raise
     if inscripcion_id is None:
         raise ValidationError("La mensualidad seleccionada no existe.")
     return cuenta_id, inscripcion_id
@@ -223,35 +232,9 @@ def _cerrar_inutilizables(cuenta, saldo, *, forzar=False):
 
 
 def solicitar_parcialidad(*, actor, mensualidad, monto, motivo, token_operacion, origen_pago="FAMILIA"):
-    importe = importe_validado(monto)
-    token = _token_validado(token_operacion)
-    motivo = _texto(motivo, 2000, "Justifica la solicitud en un máximo de 2000 caracteres.", obligatorio=True)
-    cuenta_id, inscripcion_id = _cuenta_y_inscripcion(mensualidad)
-    with _transaccion(inscripcion_id):
-        actor = _actor_actual(actor, puede_solicitar_parcialidad)
-        inscripcion = _inscripcion_formalizada(inscripcion_id)
-        cuenta = _cuenta_actual(cuenta_id, inscripcion)
-        anterior = SolicitudParcialMensualidad.objects.filter(token_operacion=token).first()
-        if anterior is not None:
-            if anterior.solicitante_id != actor.pk:
-                raise PermissionDenied
-            if (anterior.mensualidad_id, anterior.monto, anterior.motivo, anterior.origen_pago) != (cuenta_id, importe, motivo, origen_pago):
-                raise ValidationError("La solicitud ya se utilizó con datos distintos.")
-            return anterior, False
-        from .beca_services import fuente_cobro
-        fuente_cobro(cuenta, origen_pago, importe)
-        saldo = resumen_mensualidad(cuenta)["saldo"]
-        if not CERO < importe < saldo:
-            raise ValidationError("El pago parcial debe ser mayor que cero e inferior al saldo actual.")
-        _cerrar_inutilizables(cuenta, saldo)
-        if SolicitudParcialMensualidad.objects.filter(mensualidad=cuenta, estado__in=("PENDIENTE", "APROBADA")).exists():
-            raise ValidationError("Esta mensualidad ya tiene una solicitud pendiente o una autorización vigente.")
-        solicitud = SolicitudParcialMensualidad.objects.create(
-            mensualidad=cuenta, monto=importe, saldo_original=saldo, origen_pago=origen_pago,
-            solicitante=actor, token_operacion=token, motivo=motivo,
-        )
-        _notificar(solicitud)
-        return solicitud, True
+    with transaction.atomic():
+        _actor_actual(actor, puede_registrar_mensualidad)
+    raise ValidationError("Solo se admiten pagos completos de mensualidades. No se crean parcialidades.")
 
 
 def _solicitud_e_inscripcion(solicitud):
@@ -272,33 +255,9 @@ def _pendiente(solicitud_id, actor):
 
 
 def aprobar_parcialidad(*, actor, solicitud, vigente_hasta, observaciones=""):
-    if not isinstance(vigente_hasta, datetime) or timezone.is_naive(vigente_hasta) or vigente_hasta <= timezone.now():
-        raise ValidationError("Indica una fecha y hora futuras para la caducidad de esta autorización.")
-    observaciones = _texto(observaciones, 2000, "Las observaciones admiten hasta 2000 caracteres.")
-    solicitud_id, cuenta_id, inscripcion_id = _solicitud_e_inscripcion(solicitud)
-    with _transaccion(inscripcion_id):
-        actor = _actor_actual(actor, puede_autorizar_parcialidad)
-        inscripcion = _inscripcion_formalizada(inscripcion_id)
-        cuenta = _cuenta_actual(cuenta_id, inscripcion)
-        actual = _pendiente(solicitud_id, actor)
-        saldo = resumen_mensualidad(cuenta)["saldo"]
-        valida = actual.saldo_original == saldo and CERO < actual.monto < saldo
-        ahora = timezone.now()
-        cambios = {
-            "estado": actual.Estado.APROBADA if valida else actual.Estado.INVALIDADA,
-            "resuelto_por_id": actor.pk, "fecha_resolucion": ahora,
-            "observaciones_resolucion": observaciones,
-        }
-        if valida:
-            cambios["vigente_hasta"] = vigente_hasta
-        else:
-            cambios.update(fecha_cierre=ahora, resultado_cierre="El saldo original cambió; la solicitud no fue aprobada.")
-        cantidad = models.QuerySet(model=SolicitudParcialMensualidad).filter(pk=actual.pk, estado="PENDIENTE").update(**cambios)
-        if cantidad != 1:
-            raise ValidationError("La solicitud cambió durante la resolución.")
-        actual.refresh_from_db()
-        _notificar(actual, resolucion=True)
-        return actual
+    with transaction.atomic():
+        _actor_actual(actor, puede_autorizar_parcialidad)
+    raise ValidationError("La política vigente no permite autorizar parcialidades de mensualidades.")
 
 
 def rechazar_parcialidad(*, actor, solicitud, observaciones):
@@ -320,15 +279,19 @@ def rechazar_parcialidad(*, actor, solicitud, observaciones):
         return actual
 
 
-def _pago_repetido(pago, *, actor, cuenta_id, importe, autorizacion_id, observaciones, origen_pago, mora):
+def _pago_repetido(pago, *, actor, cuenta_id, importe, autorizacion_id, observaciones, origen_pago, mora, aportes, identificacion=""):
     if pago.recibido_por_id != actor.pk:
         raise PermissionDenied
     if (pago.mensualidad_id, pago.monto_principal, pago.autorizacion_id, pago.observaciones, pago.origen_pago, pago.monto_mora) != (cuenta_id, importe, autorizacion_id, observaciones, origen_pago, mora):
         raise ValidationError("Esta operación ya fue utilizada con datos distintos.")
+    if pago.aporte_familia is not None and (pago.aporte_familia, pago.aporte_tercero) != aportes:
+        raise ValidationError("El desglose del reintento no coincide con el pago original.")
+    if identificacion and identificacion != pago.tercero_financiador:
+        raise ValidationError("El financiador del reintento no coincide con el pago original.")
     return pago, False
 
 
-def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, confirmado, autorizacion=None, observaciones="", origen_pago="FAMILIA", monto_mora="0.00", confirmar_mora=False):
+def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, confirmado, autorizacion=None, observaciones="", origen_pago="FAMILIA", monto_mora="0.00", confirmar_mora=False, aporte_familia=None, aporte_tercero=None, tercero_financiador=""):
     if confirmado is not True:
         raise ValidationError("Confirma que recibiste el efectivo antes de registrar el cobro.")
     def importe_o_cero(valor):
@@ -339,72 +302,49 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
     mora = importe_o_cero(monto_mora)
     if importe+mora <= CERO:
         raise ValidationError("Confirma un importe real de efectivo mayor que cero.")
+    from .beca_services import aportes_pago
+    identificacion = _texto(tercero_financiador, 180, "La identificación del tercero admite hasta 180 caracteres.")
+    aportes = aportes_pago(origen_pago, importe+mora, aporte_familia, aporte_tercero)
     token = _token_validado(token_operacion)
     observaciones = _texto(observaciones, 1000, "Las observaciones admiten hasta 1000 caracteres.")
     autorizacion_id = None if autorizacion is None else _id_registro(autorizacion, "Selecciona una autorización válida.")
     cuenta_id, inscripcion_id = _cuenta_y_inscripcion(mensualidad)
-    error_autorizacion = None
     with _transaccion(inscripcion_id):
         actor = _actor_actual(actor, puede_registrar_mensualidad)
         inscripcion = _inscripcion_formalizada(inscripcion_id)
         cuenta = _cuenta_actual(cuenta_id, inscripcion)
         anterior = PagoMensualidad.objects.filter(token_operacion=token).first()
         if anterior is not None:
-            return _pago_repetido(anterior, actor=actor, cuenta_id=cuenta_id, importe=importe, autorizacion_id=autorizacion_id, observaciones=observaciones, origen_pago=origen_pago, mora=mora)
+            return _pago_repetido(anterior, actor=actor, cuenta_id=cuenta_id, importe=importe, autorizacion_id=autorizacion_id, observaciones=observaciones, origen_pago=origen_pago, mora=mora, aportes=aportes, identificacion=identificacion)
         _comprobar_correccion_academica(inscripcion)
         from .beca_services import fuente_cobro
-        tercero = fuente_cobro(cuenta, origen_pago, importe)
+        tercero = fuente_cobro(cuenta, origen_pago, importe, identificacion)
         resumen = resumen_mensualidad(cuenta)
         saldo = resumen["saldo"]
-        if importe > saldo:
-            raise ValidationError("El monto recibido no puede superar el saldo mensual pendiente.")
+        if importe != saldo or autorizacion_id is not None:
+            raise ValidationError("Debes liquidar el saldo principal completo. Las autorizaciones antiguas no permiten nuevos abonos.")
         if resumen["elegible"] and confirmar_mora is not True:
             raise ValidationError("Revisa y confirma el cargo único de mora antes de liquidar esta cuota.")
         disponible = resumen["mora_pendiente"] + resumen["mora_estimada"]
-        if mora > disponible or (mora and origen_pago == "TERCERO"):
-            raise ValidationError("La mora excede el cargo pendiente o requiere definir responsabilidad institucional.")
-        _cerrar_inutilizables(cuenta, saldo)
-        autorizada = None
-        # La vigencia y la evidencia del cobro comparten el mismo instante.
+        if mora != disponible:
+            raise ValidationError("Debes liquidar toda la mora exigible junto con el saldo principal.")
         fecha = timezone.now()
-        if CERO < importe < saldo:
-            autorizada = SolicitudParcialMensualidad.objects.select_for_update().filter(pk=autorizacion_id, mensualidad=cuenta).first()
-            if (
-                autorizada is None or autorizada.estado != autorizada.Estado.APROBADA
-                or autorizada.solicitante_id != actor.pk or autorizada.resuelto_por_id == actor.pk
-                or autorizada.vigente_hasta is None or autorizada.vigente_hasta <= fecha
-                or autorizada.monto != importe or autorizada.saldo_original != saldo
-                or (autorizada.origen_pago not in (origen_pago, "NO_CLASIFICADO"))
-            ):
-                error_autorizacion = ValidationError("Este abono requiere una autorización vigente de Dirección para el mismo mes, monto y cajero.")
-        elif autorizacion_id is not None:
-            error_autorizacion = ValidationError("Un pago completo no debe consumir una autorización parcial.")
-        if error_autorizacion is None:
-            from .caja_services import jornada_para_cobro, registrar_movimiento_cobro
+        from .caja_services import jornada_para_cobro, registrar_movimiento_cobro
 
-            jornada = jornada_para_cobro(actor=actor, fecha=fecha)
-            cargo = resumen["cargo"]
-            if resumen["elegible"]:
-                from .mora_services import materializar_mora
-                cargo = materializar_mora(actor=actor,cuenta=cuenta,confirmado=confirmar_mora)
-            pago = PagoMensualidad.objects.create(
-                mensualidad=cuenta, inscripcion=inscripcion, tarifa_id=inscripcion.tarifa_id,
-                autorizacion=autorizada, monto=importe+mora, recibido_por=actor,
-                monto_mora=mora, cargo_mora=cargo if mora else None,
-                origen_pago=origen_pago, tercero_financiador=tercero,
-                token_operacion=token, observaciones=observaciones, fecha_confirmacion=fecha,
-                importe_mensualidad=resumen["importe"], total_abonado_anterior=resumen["total_pagado"],
-                saldo_restante=saldo - importe, moneda=cuenta.moneda,
-            )
-            registrar_movimiento_cobro(pago=pago, jornada=jornada)
-            if autorizada is not None:
-                cantidad = models.QuerySet(model=SolicitudParcialMensualidad).filter(pk=autorizada.pk, estado="APROBADA").update(
-                    estado=autorizada.Estado.UTILIZADA, fecha_uso=fecha, fecha_cierre=fecha,
-                    resultado_cierre="Autorización utilizada en un movimiento de efectivo confirmado.",
-                )
-                if cantidad != 1:
-                    raise ValidationError("La autorización ya fue utilizada o cambió durante el cobro.")
-            _cerrar_inutilizables(cuenta, saldo - importe, forzar=importe>CERO)
-    if error_autorizacion is not None:
-        raise error_autorizacion
+        jornada = jornada_para_cobro(actor=actor, fecha=fecha)
+        cargo = resumen["cargo"]
+        if resumen["elegible"]:
+            from .mora_services import materializar_mora
+            cargo = materializar_mora(actor=actor,cuenta=cuenta,confirmado=confirmar_mora)
+        pago = PagoMensualidad.objects.create(
+            mensualidad=cuenta, inscripcion=inscripcion, tarifa_id=inscripcion.tarifa_id,
+            autorizacion=None, monto=importe+mora, recibido_por=actor,
+            monto_mora=mora, cargo_mora=cargo if mora else None,
+            aporte_familia=aportes[0], aporte_tercero=aportes[1],
+            origen_pago=origen_pago, tercero_financiador=tercero,
+            token_operacion=token, observaciones=observaciones, fecha_confirmacion=fecha,
+            importe_mensualidad=resumen["importe"], total_abonado_anterior=resumen["total_pagado"],
+            saldo_restante=saldo - importe, moneda=cuenta.moneda,
+        )
+        registrar_movimiento_cobro(pago=pago, jornada=jornada)
     return pago, True

@@ -12,7 +12,6 @@ class ConfiguracionMoraForm(FormularioMensual):
 
 class LiquidacionMoraForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
-    accion = forms.ChoiceField(label="Acción",choices=(("REGISTRAR","Registrar cargo, sin recibir efectivo"),("COBRAR","Cobrar mora registrada"),("EXCEPTUAR","Registrar excepción institucional")))
-    monto_mora = forms.DecimalField(label="Efectivo recibido para mora",required=False,min_value=0.01,max_value=25,decimal_places=2,max_digits=4)
+    accion = forms.ChoiceField(label="Acción",choices=(("REGISTRAR","Registrar cargo, sin recibir efectivo"),("EXCEPTUAR","Registrar excepción institucional")))
     motivo = forms.CharField(label="Motivo de excepción (solo Dirección)",required=False,max_length=2000,widget=forms.Textarea(attrs={"rows":2}))
     confirmar = forms.BooleanField(label="Confirmo la acción seleccionada y, si es un cobro, que recibí el efectivo")
