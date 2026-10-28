@@ -25,7 +25,7 @@ from apps.pagos.services import confirmar_pago, resumen_inscripcion
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 
-from .catalogo_2027 import DOCUMENTOS_2027
+from .catalogo_2027 import DOCUMENTOS_INICIALES_2027 as DOCUMENTOS_2027
 from .models import DocumentoInscripcion, HistorialDocumento, ListaDocumental, RequisitoDocumental, TipoDocumento
 from .services import _requisitos_aplicables, configurar_requisito, crear_tipo_documento, registrar_estado_documento
 
@@ -81,46 +81,43 @@ class EntregaPosteriorDocumental2027Tests(RegistroHTTPBase):
     def test_diploma_nuevo_aplica_en_23_ofertas_y_no_aplica_exige_autoridad_y_motivo(self):
         self.configurar()
         for oferta in self.ofertas():
-            with self.subTest(oferta=oferta.pk):
-                registro = Inscripcion(oferta=oferta, ciclo_escolar=oferta.ciclo_escolar, estudia_en_colegio=False)
-                requisitos = _requisitos_aplicables(registro)
-                self.assertEqual(sum(requisito.tipo_documento.codigo == DIPLOMA for requisito in requisitos), 1)
-                self.assertEqual(len(requisitos), 5 if oferta.grado.codigo == "prekinder" else 6)
-        registro = self.registrar(estudia_en_colegio="", establecimiento_origen="", tipo_establecimiento="")
-        diploma = DocumentoInscripcion.objects.get(lista__inscripcion=registro, tipo_documento__codigo=DIPLOMA)
-        datos = {"documento": diploma, "estado": "NO_APLICA", "version_revisada": diploma.version, "confirmado": True}
+            registro=Inscripcion(oferta=oferta,ciclo_escolar=oferta.ciclo_escolar,estudia_en_colegio=False,tipo_ingreso="NUEVO_ESTUDIOS")
+            codigos={r.tipo_documento.codigo for r in _requisitos_aplicables(registro)}
+            self.assertNotIn(DIPLOMA,codigos)
+            self.assertEqual("diploma-sexto-primaria" in codigos,oferta.nivel.codigo in ("basico","diversificado"))
+            self.assertEqual("diploma-tercero-basico" in codigos,oferta.nivel.codigo=="diversificado")
+        oferta=next(o for o in self.ofertas() if o.nivel.codigo=="basico")
+        registro=self.registrar(oferta,estudia_en_colegio="",establecimiento_origen="Centro ficticio",tipo_establecimiento="PRIVADO")
+        diploma=DocumentoInscripcion.objects.get(lista__inscripcion=registro,tipo_documento__codigo="diploma-sexto-primaria")
+        datos={"documento":diploma,"estado":"NO_APLICA","version_revisada":diploma.version,"confirmado":True}
         with self.assertRaises(PermissionDenied):
-            registrar_estado_documento(actor=self.secretaria, token_operacion=uuid.uuid4(), motivo="Sin nivel anterior", **datos)
+            registrar_estado_documento(actor=self.secretaria,token_operacion=uuid.uuid4(),motivo="Corrección ficticia",**datos)
         with self.assertRaises(ValidationError):
-            registrar_estado_documento(actor=self.direccion, token_operacion=uuid.uuid4(), **datos)
-        historial, creado = registrar_estado_documento(
-            actor=self.direccion, token_operacion=uuid.uuid4(),
-            motivo="No tiene un nivel académico previo que permita presentar diploma.", **datos,
-        )
+            registrar_estado_documento(actor=self.direccion,token_operacion=uuid.uuid4(),**datos)
+        historial,creado=registrar_estado_documento(actor=self.direccion,token_operacion=uuid.uuid4(),motivo="Corrección administrativa sintética explícita",**datos)
         diploma.refresh_from_db()
         self.assertTrue(creado)
-        self.assertEqual(diploma.estado, "NO_APLICA")
+        self.assertEqual(diploma.estado,"NO_APLICA")
         self.assertIsNone(diploma.fecha_recepcion)
-        self.assertEqual(diploma.verificado_por_id, self.direccion.pk)
-        self.assertEqual((historial.estado_anterior, historial.estado_posterior), ("PENDIENTE", "NO_APLICA"))
-        self.assertTrue(historial.motivo)
+        self.assertEqual(diploma.verificado_por_id,self.direccion.pk)
+        self.assertEqual((historial.estado_anterior,historial.estado_posterior),("PENDIENTE","NO_APLICA"))
         self.assertFalse(DocumentoInscripcion.objects.filter(estado="RECIBIDO").exists())
 
     def test_continuidad_excluye_diploma_en_las_23_ofertas_sin_deducirlo_del_grado(self):
         self.configurar()
         for oferta in self.ofertas():
-            with self.subTest(oferta=oferta.pk):
-                registro = Inscripcion(oferta=oferta, ciclo_escolar=oferta.ciclo_escolar, estudia_en_colegio=True)
-                requisitos = _requisitos_aplicables(registro)
-                self.assertNotIn(DIPLOMA, {requisito.tipo_documento.codigo for requisito in requisitos})
-                self.assertEqual(len(requisitos), 4 if oferta.grado.codigo == "prekinder" else 5)
-        registro = self.registrar(self.primaria, estudia_en_colegio="on")
-        self.assertFalse(DocumentoInscripcion.objects.filter(lista__inscripcion=registro, tipo_documento__codigo=DIPLOMA).exists())
-        self.assertEqual(DocumentoInscripcion.objects.filter(lista__inscripcion=registro).count(), 5)
+            registro=Inscripcion(oferta=oferta,ciclo_escolar=oferta.ciclo_escolar,estudia_en_colegio=True,tipo_ingreso="REINGRESO")
+            requisitos=_requisitos_aplicables(registro)
+            self.assertNotIn(DIPLOMA,{r.tipo_documento.codigo for r in requisitos})
+            self.assertEqual(len(requisitos),1 if oferta.grado.codigo=="prekinder" else 3 if oferta.nivel.codigo in ("primaria","preprimaria") else 4 if oferta.nivel.codigo=="basico" else 5)
+        registro=self.registrar(self.primaria,estudia_en_colegio="on")
+        self.assertEqual(ListaDocumental.objects.get(inscripcion=registro).finalidad,"ARCHIVO")
+        self.assertEqual(DocumentoInscripcion.objects.filter(lista__inscripcion=registro).count(),3)
+        self.assertFalse(DocumentoInscripcion.objects.exclude(estado="PENDIENTE").exists())
         self.client.force_login(self.secretaria)
-        panel = self.client.get(reverse("documentacion:panel", args=[registro.pk]))
-        self.assertEqual(panel.status_code, 200)
-        self.assertNotContains(panel, "Diploma del Nivel Anterior")
+        panel=self.client.get(reverse("documentacion:panel",args=[registro.pk]))
+        self.assertContains(panel,"Verificar documentación existente")
+        self.assertNotContains(panel,"Diploma del Nivel Anterior")
 
     def test_preinscripcion_formalizacion_y_recepcion_posterior_conservan_obligaciones_y_caja(self):
         self.configurar()
@@ -128,7 +125,7 @@ class EntregaPosteriorDocumental2027Tests(RegistroHTTPBase):
         self.assertEqual(registro.estado, "PREINSCRITO")
         self.assertFalse(PagoInscripcion.objects.exists())
         self.assertFalse(JornadaCaja.objects.exists())
-        self.assertEqual(DocumentoInscripcion.objects.filter(lista__inscripcion=registro, estado="PENDIENTE").count(), 5)
+        self.assertEqual(DocumentoInscripcion.objects.filter(lista__inscripcion=registro, estado="PENDIENTE").count(), 1)
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.secretaria.pk, habilitada=True)
         asegurar_jornada_pruebas(actor=self.secretaria)
         pago, creado = confirmar_pago(
@@ -138,7 +135,7 @@ class EntregaPosteriorDocumental2027Tests(RegistroHTTPBase):
         registro.refresh_from_db()
         self.assertTrue(creado)
         self.assertEqual(registro.estado, "INSCRITO")
-        self.assertEqual(DocumentoInscripcion.objects.filter(lista__inscripcion=registro, estado="PENDIENTE").count(), 5)
+        self.assertEqual(DocumentoInscripcion.objects.filter(lista__inscripcion=registro, estado="PENDIENTE").count(), 1)
         self.assertEqual(resumen_inscripcion(registro)["saldo"], Decimal("0.00"))
         self.assertEqual(pago.inscripcion_id, registro.pk)
         financiero = self.snapshot((Inscripcion, PagoInscripcion, Mensualidad, PagoMensualidad, MovimientoCaja, JornadaCaja))
@@ -155,78 +152,61 @@ class EntregaPosteriorDocumental2027Tests(RegistroHTTPBase):
         self.assertEqual(historial.actor_id, self.secretaria.pk)
         self.assertEqual(self.snapshot((Inscripcion, PagoInscripcion, Mensualidad, PagoMensualidad, MovimientoCaja, JornadaCaja)), financiero)
         self.client.force_login(self.secretaria)
-        self.assertContains(self.client.get(reverse("documentacion:panel", args=[registro.pk])), "Documentación pendiente")
+        self.assertContains(self.client.get(reverse("documentacion:panel", args=[registro.pk])), "Documentación completa")
         self.assertEqual(self.client.get(reverse("documentacion:historial", args=[documento.identificador])).status_code, 200)
 
     def test_actualizacion_legada_idempotente_atomica_conflictos_y_conserva_listas_historicas(self):
         self.sembrar_legado()
-        registro = self.registrar(self.primaria, nombres="Lista histórica documental ficticia")
-        diploma = DocumentoInscripcion.objects.get(lista__inscripcion=registro, tipo_documento__codigo=DIPLOMA)
-        registrar_estado_documento(actor=self.secretaria, documento=diploma, estado="RECIBIDO", version_revisada=diploma.version, token_operacion=uuid.uuid4())
-        antes = self.snapshot()
-        preservados = self.snapshot((ListaDocumental, DocumentoInscripcion, HistorialDocumento))
-        otros_requisitos = list(RequisitoDocumental.objects.exclude(tipo_documento__codigo=DIPLOMA).order_by("pk").values())
-        diplomas_anteriores = list(RequisitoDocumental.objects.filter(tipo_documento__codigo=DIPLOMA).order_by("pk").values())
-        for simulacion in (True, False):
-            with self.subTest(dry_run=simulacion), self.assertRaises(CommandError):
+        registro=self.registrar(self.primaria,nombres="Lista histórica documental ficticia")
+        diploma=DocumentoInscripcion.objects.get(lista__inscripcion=registro,tipo_documento__codigo=DIPLOMA)
+        registrar_estado_documento(actor=self.secretaria,documento=diploma,estado="RECIBIDO",version_revisada=diploma.version,token_operacion=uuid.uuid4())
+        antes=self.snapshot()
+        preservados=self.snapshot((ListaDocumental,DocumentoInscripcion,HistorialDocumento))
+        anteriores=list(RequisitoDocumental.objects.order_by("pk").values())
+        for simulacion in (True,False):
+            with self.assertRaises(CommandError):
                 self.configurar(dry_run=simulacion)
+        opciones={"actualizar_matriz":True,"motivo":"Actualización institucional sintética CSA-DOC-02"}
         with CaptureQueriesContext(connection) as consultas:
-            self.configurar(actualizar_diploma=True, dry_run=True)
-        prohibidos = {"INSERT", "UPDATE", "DELETE", "REPLACE", "BEGIN", "SAVEPOINT", "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP"}
-        self.assertFalse([consulta["sql"] for consulta in consultas.captured_queries if consulta["sql"].lstrip().split(None, 1)[0].upper() in prohibidos])
-        self.assertEqual(self.snapshot(), antes)
+            self.configurar(**opciones,dry_run=True)
+        prohibidos={"INSERT","UPDATE","DELETE","REPLACE","BEGIN","SAVEPOINT","COMMIT","ROLLBACK","CREATE","ALTER","DROP"}
+        self.assertFalse([q for q in consultas if q["sql"].lstrip().split()[0].upper() in prohibidos])
+        self.assertEqual(self.snapshot(),antes)
         from .management.commands import configurar_documentos_2027 as comando
-        original = comando.configurar_requisito
-        llamadas = 0
-
-        def fallar_segunda_version(**datos):
+        original=comando.configurar_requisito
+        llamadas=0
+        def fallo(**datos):
             nonlocal llamadas
-            llamadas += 1
-            if llamadas == 2:
-                raise ValidationError("Fallo ficticio antes de completar las versiones.")
+            llamadas+=1
+            if llamadas==2:
+                raise ValidationError("Fallo ficticio")
             return original(**datos)
-
-        with patch.object(comando, "configurar_requisito", side_effect=fallar_segunda_version), self.assertRaises(CommandError):
-            self.configurar(actualizar_diploma=True)
-        self.assertEqual(llamadas, 2)
-        self.assertEqual(self.snapshot(), antes)
-        self.configurar(actualizar_diploma=True)
-        self.assertEqual(TipoDocumento.objects.count(), 6)
-        self.assertEqual(RequisitoDocumental.objects.count(), 15)
-        self.assertEqual(RequisitoDocumental.objects.filter(vigente=True).count(), 10)
-        self.assertEqual(list(TipoDocumento.objects.order_by("pk").values()), antes[TipoDocumento._meta.label])
-        self.assertEqual(list(RequisitoDocumental.objects.exclude(tipo_documento__codigo=DIPLOMA).order_by("pk").values()), otros_requisitos)
-        for anterior in diplomas_anteriores:
-            actual = RequisitoDocumental.objects.get(pk=anterior["id"])
-            sucesora = RequisitoDocumental.objects.get(anterior=actual)
-            self.assertFalse(actual.vigente)
-            self.assertIsNotNone(actual.fecha_sustitucion)
-            self.assertEqual(actual.sustituido_por_id, self.direccion.pk)
-            self.assertEqual(actual.configuracion, anterior["configuracion"])
-            anteriores_inmutables = {campo: valor for campo, valor in anterior.items() if campo not in {"vigente", "fecha_sustitucion", "sustituido_por_id"}}
-            actuales_inmutables = {campo: valor for campo, valor in RequisitoDocumental.objects.filter(pk=actual.pk).values().get().items() if campo not in {"vigente", "fecha_sustitucion", "sustituido_por_id"}}
-            self.assertEqual(actuales_inmutables, anteriores_inmutables)
-            self.assertEqual((sucesora.version, sucesora.clave), (2, actual.clave))
-            self.assertTrue(sucesora.motivo)
-        diploma_vigente = RequisitoDocumental.objects.get(tipo_documento__codigo=DIPLOMA, vigente=True)
-        self.assertEqual(diploma_vigente.condicion, "NUEVO")
-        self.assertIsNone(diploma_vigente.nivel_id)
-        self.assertIsNone(diploma_vigente.grado_id)
-        self.assertEqual(self.snapshot((ListaDocumental, DocumentoInscripcion, HistorialDocumento)), preservados)
-        cargado = self.snapshot()
-        self.configurar(actualizar_diploma=True)
-        self.configurar(actualizar_diploma=True, dry_run=True)
-        self.configurar()
-        self.assertEqual(self.snapshot(), cargado)
-        self.assertEqual(Inscripcion.objects.count(), 1)
+        with patch.object(comando,"configurar_requisito",side_effect=fallo),self.assertRaises(CommandError):
+            self.configurar(**opciones)
+        self.assertEqual(llamadas,2);self.assertEqual(self.snapshot(),antes)
+        self.configurar(**opciones)
+        self.assertEqual(TipoDocumento.objects.count(),8)
+        self.assertEqual(TipoDocumento.objects.filter(activo=True).count(),5)
+        self.assertEqual(RequisitoDocumental.objects.count(),48)
+        self.assertEqual(RequisitoDocumental.objects.filter(vigente=True).count(),24)
+        for anterior in anteriores:
+            actual=RequisitoDocumental.objects.get(pk=anterior["id"])
+            sucesora=RequisitoDocumental.objects.get(anterior=actual)
+            self.assertFalse(actual.vigente);self.assertFalse(sucesora.vigente)
+            self.assertIsNotNone(actual.fecha_sustitucion);self.assertEqual(actual.sustituido_por_id,self.direccion.pk)
+            self.assertEqual(actual.configuracion,anterior["configuracion"])
+            inmutables={k:v for k,v in anterior.items() if k not in {"vigente","fecha_sustitucion","sustituido_por_id"}}
+            self.assertEqual({k:v for k,v in RequisitoDocumental.objects.filter(pk=actual.pk).values().get().items() if k in inmutables},inmutables)
+            self.assertEqual((sucesora.version,sucesora.clave),(2,actual.clave));self.assertTrue(sucesora.motivo)
+        self.assertEqual(self.snapshot((ListaDocumental,DocumentoInscripcion,HistorialDocumento)),preservados)
+        cargado=self.snapshot()
+        self.configurar(**opciones);self.configurar(**opciones,dry_run=True);self.configurar()
+        self.assertEqual(self.snapshot(),cargado);self.assertEqual(Inscripcion.objects.count(),1)
         self.assertFalse(PagoInscripcion.objects.exists())
-        requisito = RequisitoDocumental.objects.get(tipo_documento__codigo="contrato-firmado", vigente=True)
-        configurar_requisito(
-            actor=self.direccion, requisito=requisito, datos={"obligatorio": False},
-            motivo="Cambio local autorizado que el comando debe conservar como conflicto.", token_operacion=uuid.uuid4(),
-        )
-        conflicto = self.snapshot()
-        for simulacion in (True, False):
-            with self.subTest(conflicto=True, dry_run=simulacion), self.assertRaises(CommandError):
-                self.configurar(actualizar_diploma=True, dry_run=simulacion)
-        self.assertEqual(self.snapshot(), conflicto)
+        requisito=RequisitoDocumental.objects.get(tipo_documento__codigo="certificado-nacimiento-estudiante",vigente=True)
+        configurar_requisito(actor=self.direccion,requisito=requisito,datos={"obligatorio":False},motivo="Cambio manual preservado como conflicto",token_operacion=uuid.uuid4())
+        conflicto=self.snapshot()
+        for simulacion in (True,False):
+            with self.assertRaises(CommandError):
+                self.configurar(**opciones,dry_run=simulacion)
+        self.assertEqual(self.snapshot(),conflicto)

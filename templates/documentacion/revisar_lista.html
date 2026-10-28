@@ -1,0 +1,15 @@
+{% extends "documentacion/base.html" %}
+{% block title %}Revisar documentación física{% endblock %}
+{% block document_content %}
+<a href="{% url 'documentacion:panel' inscripcion.pk %}">Volver a documentación</a>
+<h2>Revisar y actualizar lista</h2>
+<p>Se conservarán la lista anterior y toda su evidencia. Esta acción no cambia matrícula, pagos ni caja.</p>
+{% if bloqueo %}<p role="alert" class="document-notice">{{ bloqueo }}</p>{% endif %}
+{% if plan %}
+<p>Lista actual: v{{ plan.lista.version }}. Nueva finalidad: {% if plan.finalidad == "ARCHIVO" %}Verificación en archivo{% else %}Entrega física{% endif %}.</p>
+<table class="enrollment-table document-table"><thead><tr><th>Documento</th><th>Antes</th><th>Propuesto</th><th>Aplicabilidad</th></tr></thead>
+<tbody>{% for fila in plan.filas %}<tr><td data-label="Documento">{{ fila.nombre }}</td><td data-label="Antes">{{ fila.antes }}</td><td data-label="Propuesto">{{ fila.despues }}{% if fila.conserva %} (evidencia conservada){% endif %}</td><td data-label="Aplicabilidad">{{ fila.razon }}</td></tr>{% endfor %}
+{% for doc in plan.retirados %}<tr><td data-label="Documento">{{ doc.nombre_snapshot }}</td><td data-label="Antes">{{ doc.get_estado_display }}</td><td data-label="Propuesto" colspan="2">Solo en historial; evidencia conservada</td></tr>{% endfor %}</tbody></table>
+<form method="post" class="enrollment-panel">{% csrf_token %}{% include "documentacion/includes/errores.html" %}{% for field in form %}{% include "documentacion/includes/campo.html" %}{% endfor %}<button class="enrollment-button enrollment-button-primary" type="submit">Confirmar nueva versión</button></form>
+{% endif %}
+{% endblock %}

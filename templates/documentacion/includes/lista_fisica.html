@@ -1,0 +1,16 @@
+{% if resumen.archivo %}<p class="document-notice">Verificar documentación existente en el archivo físico del colegio.</p>{% else %}<p class="field-help">Registrar documentos físicos entregados por el encargado.</p>{% endif %}
+{% for titulo, documentos in resumen.grupos %}
+<section class="enrollment-panel enrollment-records">
+<h3 class="section-title">{{ titulo }}</h3>
+<table class="enrollment-table document-table">
+<thead><tr><th>Documento</th><th>Aplicabilidad</th><th>Estado</th><th>Fecha</th><th>Responsable</th><th>Acciones</th></tr></thead>
+<tbody>{% for documento in documentos %}
+<tr>
+<td data-label="Documento">{{ documento.nombre_snapshot }}{% if documento.observaciones %}<small class="field-help">{{ documento.observaciones }}</small>{% endif %}</td>
+<td data-label="Aplicabilidad">{{ documento.get_aplicabilidad_display }}<small class="field-help">{{ documento.motivo_aplicabilidad }}</small></td>
+<td data-label="Estado">{% if documento.aplicabilidad == 'POR_DEFINIR' %}Pendiente de definir requisito{% elif documento.aplicabilidad == 'NO_APLICA' %}No aplica según antecedentes{% elif resumen.archivo and documento.estado == 'PENDIENTE' %}Pendiente de verificar{% else %}{{ documento.get_estado_display }}{% endif %}</td>
+<td data-label="Fecha">{{ documento.fecha_operacion|date:"d/m/Y H:i"|default:"—" }}</td>
+<td data-label="Responsable">{% if documento.verificado_por %}{{ documento.verificado_por.get_full_name|default:documento.verificado_por.username }}{% else %}—{% endif %}</td>
+<td data-label="Acciones"><div class="document-row-actions">{% if documento.puede_registrar %}<a href="{% url 'documentacion:registrar_documento' documento.identificador %}">Registrar</a>{% endif %}<a href="{% url 'documentacion:historial' documento.identificador %}">Historial</a>{% if documento.evidencia_anterior_id %}<a href="{% url 'documentacion:historial' documento.evidencia_anterior.identificador %}">Evidencia anterior</a>{% endif %}</div></td>
+</tr>{% endfor %}</tbody></table></section>
+{% endfor %}

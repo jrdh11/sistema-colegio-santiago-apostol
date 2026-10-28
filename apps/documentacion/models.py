@@ -96,6 +96,15 @@ class RequisitoDocumental(RegistroDocumental):
         CONTINUA = "CONTINUA", "Continuidad"
         TODOS = "TODOS", "Todos"
 
+    class Criterio(models.TextChoices):
+        LEGADO = "LEGADO", "Regla histórica"
+        SIEMPRE = "SIEMPRE", "Exigido según nivel y grado"
+        GRADO_ANTERIOR = "GRADO_ANTERIOR", "Si cursó el grado anterior"
+        CODIGO_DISPONIBLE = "CODIGO_DISPONIBLE", "Si dispone de código personal"
+        CODIGO_PREPARATORIA = "CODIGO_PREPARATORIA", "Si cursó Preparatoria y dispone de código"
+
+    criterio = models.CharField(max_length=24, choices=Criterio.choices, default=Criterio.LEGADO)
+
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     clave = models.UUIDField(default=uuid.uuid4, editable=False)
     version = models.PositiveIntegerField(default=1, editable=False)
@@ -155,7 +164,13 @@ class RequisitoDocumental(RegistroDocumental):
 
 class ListaDocumental(RegistroDocumental):
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    inscripcion = models.OneToOneField("inscripciones.Inscripcion", on_delete=models.PROTECT, related_name="lista_documental")
+    inscripcion = models.ForeignKey("inscripciones.Inscripcion", on_delete=models.PROTECT, related_name="lista_documental")
+    version = models.PositiveIntegerField(default=1, editable=False)
+    vigente = models.BooleanField(default=True, editable=False)
+    anterior = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="siguiente")
+    motivo = models.TextField(max_length=2000, blank=True)
+    finalidad = models.CharField(max_length=10, choices=(("ENTREGA", "Entrega física"), ("ARCHIVO", "Verificación en archivo")), default="ENTREGA")
+    huella_revision = models.CharField(max_length=64, blank=True, editable=False)
     creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="listas_documentales_creadas")
     fecha_creacion = models.DateTimeField(default=timezone.now, editable=False)
     snapshot = models.JSONField(editable=False)
@@ -171,6 +186,10 @@ class ListaDocumental(RegistroDocumental):
         verbose_name_plural = "listas documentales de inscripciones"
         ordering = ("-fecha_creacion", "-pk")
         constraints = [
+            models.UniqueConstraint(fields=("inscripcion",), condition=Q(vigente=True), name="doc_lista_vigente_unica"),
+            models.UniqueConstraint(fields=("inscripcion", "version"), name="doc_lista_revision_unica"),
+            models.CheckConstraint(condition=Q(anterior__isnull=True, version=1) | (Q(anterior__isnull=False, version__gt=1) & ~Q(motivo="")), name="doc_lista_revision_motivo"),
+            models.CheckConstraint(condition=Q(finalidad__in=("ENTREGA", "ARCHIVO")), name="doc_lista_finalidad_valida"),
             models.CheckConstraint(condition=Q(configurada=False, preparada_por__isnull=True, fecha_configuracion__isnull=True) | Q(configurada=True, preparada_por__isnull=False, fecha_configuracion__isnull=False), name="doc_lista_configuracion_coherente"),
         ]
 
@@ -190,8 +209,20 @@ class DocumentoInscripcion(RegistroDocumental):
     class Estado(models.TextChoices):
         PENDIENTE = "PENDIENTE", "Pendiente"
         RECIBIDO = "RECIBIDO", "Recibido"
+        VERIFICADO = "VERIFICADO", "Verificado en archivo"
+        NO_LOCALIZADO = "NO_LOCALIZADO", "No localizado"
         OBSERVADO = "OBSERVADO", "Observado"
         NO_APLICA = "NO_APLICA", "No aplica"
+
+    class Aplicabilidad(models.TextChoices):
+        EXIGIDO = "EXIGIDO", "Exigido según regla"
+        CONDICIONAL = "CONDICIONAL", "Condicional: corresponde"
+        NO_APLICA = "NO_APLICA", "No aplica según antecedentes"
+        POR_DEFINIR = "POR_DEFINIR", "Pendiente de definir requisito"
+
+    aplicabilidad = models.CharField(max_length=12, choices=Aplicabilidad.choices, default=Aplicabilidad.EXIGIDO)
+    motivo_aplicabilidad = models.CharField(max_length=255, blank=True)
+    evidencia_anterior = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="continuidades")
 
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     lista = models.ForeignKey(ListaDocumental, on_delete=models.PROTECT, related_name="documentos")
@@ -202,7 +233,7 @@ class DocumentoInscripcion(RegistroDocumental):
     ambito_snapshot = models.CharField(max_length=14, choices=TipoDocumento.Ambito.choices, editable=False)
     obligatorio = models.BooleanField(editable=False)
     orden_snapshot = models.PositiveIntegerField(editable=False)
-    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE, editable=False)
+    estado = models.CharField(max_length=16, choices=Estado.choices, default=Estado.PENDIENTE, editable=False)
     fecha_recepcion = models.DateTimeField(null=True, blank=True, editable=False)
     verificado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="documentos_fisicos_recibidos")
     observaciones = models.TextField(max_length=2000, blank=True)
@@ -215,12 +246,13 @@ class DocumentoInscripcion(RegistroDocumental):
         ordering = ("orden_snapshot", "nombre_snapshot", "pk")
         constraints = [
             models.UniqueConstraint(fields=("lista", "tipo_documento"), name="doc_lista_tipo_sin_duplicar"),
+            models.CheckConstraint(condition=Q(aplicabilidad__in=("EXIGIDO", "CONDICIONAL", "NO_APLICA", "POR_DEFINIR")), name="doc_item_aplicabilidad_valida"),
             models.CheckConstraint(condition=Q(version__gte=1, orden_snapshot__gte=1), name="doc_item_version_orden_validos"),
-            models.CheckConstraint(condition=Q(estado__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA")), name="doc_item_estado_valido"),
+            models.CheckConstraint(condition=Q(estado__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO")), name="doc_item_estado_valido"),
             models.CheckConstraint(
-                condition=Q(estado="RECIBIDO", fecha_recepcion__isnull=False, verificado_por__isnull=False)
+                condition=Q(estado__in=("RECIBIDO", "VERIFICADO"), fecha_recepcion__isnull=False, verificado_por__isnull=False)
                 | Q(estado="PENDIENTE", fecha_recepcion__isnull=True, verificado_por__isnull=True)
-                | Q(estado__in=("OBSERVADO", "NO_APLICA"), fecha_recepcion__isnull=True, verificado_por__isnull=False),
+                | Q(estado__in=("OBSERVADO", "NO_APLICA", "NO_LOCALIZADO"), fecha_recepcion__isnull=True, verificado_por__isnull=False),
                 name="doc_item_recepcion_coherente",
             ),
             models.CheckConstraint(condition=~Q(estado="OBSERVADO") | ~Q(observaciones=""), name="doc_item_observacion_requerida"),
@@ -242,8 +274,8 @@ class HistorialDocumento(RegistroDocumental):
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     documento = models.ForeignKey(DocumentoInscripcion, on_delete=models.PROTECT, related_name="historial")
     version = models.PositiveIntegerField(editable=False)
-    estado_anterior = models.CharField(max_length=10, choices=DocumentoInscripcion.Estado.choices)
-    estado_posterior = models.CharField(max_length=10, choices=DocumentoInscripcion.Estado.choices)
+    estado_anterior = models.CharField(max_length=16, choices=DocumentoInscripcion.Estado.choices)
+    estado_posterior = models.CharField(max_length=16, choices=DocumentoInscripcion.Estado.choices)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cambios_documentales_registrados")
     fecha = models.DateTimeField(default=timezone.now, editable=False)
     motivo = models.TextField(max_length=2000, blank=True)
@@ -263,7 +295,7 @@ class HistorialDocumento(RegistroDocumental):
         constraints = [
             models.UniqueConstraint(fields=("documento", "version"), name="doc_historial_version_unica"),
             models.CheckConstraint(condition=Q(version__gte=2), name="doc_historial_version_valida"),
-            models.CheckConstraint(condition=Q(estado_anterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA"), estado_posterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA")), name="doc_historial_estados_validos"),
+            models.CheckConstraint(condition=Q(estado_anterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO"), estado_posterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO")), name="doc_historial_estados_validos"),
         ]
 
     def clean(self):

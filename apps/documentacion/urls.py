@@ -7,6 +7,7 @@ from . import views
 app_name = "documentacion"
 
 urlpatterns = [
+    path("inscripcion/<int:pk>/revisar/", views.revisar_lista, name="revisar_lista"),
     path("inscripcion/<int:pk>/", views.panel, name="panel"),
     path("inscripcion/<int:pk>/preparar/", views.preparar, name="preparar"),
     path("registro/<uuid:identificador>/", views.registrar_documento, name="registrar_documento"),

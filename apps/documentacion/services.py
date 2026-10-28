@@ -20,7 +20,7 @@ from .policy import puede_configurar_requisitos, puede_consultar_documentacion, 
 
 TIPO_CAMPOS = frozenset({"codigo", "nombre", "descripcion", "activo", "orden", "ambito"})
 TIPO_EDITABLES = frozenset({"nombre", "descripcion", "activo", "orden"})
-REQUISITO_CAMPOS = frozenset({"tipo_documento", "ciclo_escolar", "nivel", "carrera", "grado", "condicion", "obligatorio", "vigente"})
+REQUISITO_CAMPOS = frozenset({"tipo_documento", "ciclo_escolar", "nivel", "carrera", "grado", "condicion", "obligatorio", "vigente", "criterio"})
 
 
 def _id(registro):
@@ -203,6 +203,8 @@ def _requisito_payload(datos, anterior=None):
         raise ValidationError("Selecciona una condición válida de continuidad.")
     valores["obligatorio"] = _booleano(valores.get("obligatorio", False))
     valores["vigente"] = _booleano(valores.get("vigente", True))
+    if "criterio" in valores and valores["criterio"] not in RequisitoDocumental.Criterio.values:
+        raise ValidationError("Selecciona un criterio documental válido.")
     return valores
 
 
@@ -277,9 +279,13 @@ def _inscripcion(inscripcion, *, bloquear=True):
     return actual
 
 
-def _contexto(inscripcion):
+def _contexto(inscripcion, *, antecedentes=False):
+    extra = {}
+    if antecedentes:
+        extra = {c: getattr(inscripcion, c) for c in ("tipo_ingreso", "curso_grado_anterior", "curso_preparatoria", "dispone_codigo_personal", "establecimiento_origen", "tipo_establecimiento", "inicio_ciclo_en_origen")}
+        extra["fecha_traslado"] = inscripcion.fecha_traslado.isoformat() if inscripcion.fecha_traslado else None
     return {
-        "ciclo_escolar_id": inscripcion.ciclo_escolar_id, "oferta_id": inscripcion.oferta_id,
+        **extra, "ciclo_escolar_id": inscripcion.ciclo_escolar_id, "oferta_id": inscripcion.oferta_id,
         "nivel_id": inscripcion.oferta.nivel_id, "carrera_id": inscripcion.oferta.carrera_id,
         "grado_id": inscripcion.oferta.grado_id,
         "condicion": "CONTINUA" if inscripcion.estudia_en_colegio else "NUEVO",
@@ -297,13 +303,14 @@ def _requisitos_aplicables(inscripcion):
 
 
 def _preparar_lista(inscripcion, actor, *, token=None):
-    lista = ListaDocumental.objects.select_for_update().filter(inscripcion=inscripcion).first()
+    lista = ListaDocumental.objects.select_for_update().filter(inscripcion=inscripcion, vigente=True).first()
     if lista and lista.configurada:
         return lista, False
     requisitos = _requisitos_aplicables(inscripcion)
     if len({requisito.tipo_documento_id for requisito in requisitos}) != len(requisitos):
         raise ValidationError("La configuración contiene requisitos contradictorios; debe revisarse antes de preparar la lista.")
-    contexto = _contexto(inscripcion)
+    nueva_matriz = any(r.criterio != "LEGADO" for r in requisitos)
+    contexto = _contexto(inscripcion, antecedentes=nueva_matriz)
     snapshot = {**contexto, "requisitos": [{"id": requisito.pk, "clave": str(requisito.clave), "version": requisito.version} for requisito in requisitos]}
     fecha = timezone.now()
     creada = lista is None
@@ -313,6 +320,7 @@ def _preparar_lista(inscripcion, actor, *, token=None):
             configurada=bool(requisitos), snapshot_configuracion=snapshot if requisitos else {},
             preparada_por=actor if requisitos else None, fecha_configuracion=fecha if requisitos else None,
             token_preparacion=token,
+            finalidad="ARCHIVO" if nueva_matriz and inscripcion.tipo_ingreso == "REINGRESO" else "ENTREGA",
         )
     elif requisitos:
         if lista.documentos.exists():
@@ -320,13 +328,21 @@ def _preparar_lista(inscripcion, actor, *, token=None):
         cantidad = models.QuerySet(model=ListaDocumental).filter(pk=lista.pk, configurada=False).update(
             configurada=True, preparada_por_id=actor.pk, fecha_configuracion=fecha,
             snapshot_configuracion=snapshot, token_preparacion=token,
+            finalidad="ARCHIVO" if nueva_matriz and inscripcion.tipo_ingreso == "REINGRESO" else "ENTREGA",
         )
         if cantidad != 1:
             raise ValidationError("La lista documental cambió durante la preparación.")
         lista.refresh_from_db()
+    from .matriz_2027 import resolver_aplicabilidad
     for requisito in requisitos:
         tipo = requisito.tipo_documento
+        aplicabilidad, explicacion = resolver_aplicabilidad(inscripcion, requisito)
         DocumentoInscripcion.objects.create(
+            aplicabilidad=aplicabilidad, motivo_aplicabilidad=explicacion,
+            evidencia_anterior=DocumentoInscripcion.objects.filter(
+                lista__inscripcion__estudiante_id=inscripcion.estudiante_id,
+                tipo_documento=tipo, estado__in=("RECIBIDO", "VERIFICADO"),
+            ).exclude(lista=lista).order_by("-fecha_recepcion", "-pk").first() if lista.finalidad == "ARCHIVO" else None,
             lista=lista, requisito=requisito, tipo_documento=tipo,
             nombre_snapshot=tipo.nombre, descripcion_snapshot=tipo.descripcion,
             ambito_snapshot=tipo.ambito, obligatorio=requisito.obligatorio, orden_snapshot=tipo.orden,
@@ -381,10 +397,22 @@ def registrar_estado_documento(*, actor, documento, estado, observaciones="", mo
             if (anterior.documento_id, anterior.estado_posterior, anterior.observaciones, anterior.motivo, anterior.version - 1) != (actual.pk, estado, observaciones, motivo, version_revisada):
                 raise ValidationError("La operación ya se utilizó para otro cambio documental.")
             return anterior, False
+        if "tipo_ingreso" in actual.lista.snapshot_configuracion:
+            contexto = _contexto(_inscripcion(inscripcion_id), antecedentes=True)
+            if any(actual.lista.snapshot_configuracion.get(k) != v for k,v in contexto.items()):
+                raise ValidationError("Los antecedentes cambiaron; revisa individualmente la lista antes de registrar documentos.")
+        if not actual.lista.vigente:
+            raise ValidationError("Esta lista es histórica y conserva su evidencia sin modificaciones.")
+        if actual.aplicabilidad in ("POR_DEFINIR", "NO_APLICA"):
+            raise ValidationError("Primero revisa los antecedentes y la aplicabilidad mediante una actualización autorizada de lista.")
+        if actual.lista.finalidad == "ARCHIVO" and estado in ("RECIBIDO", "OBSERVADO"):
+            raise ValidationError("El reingreso requiere verificar el archivo, no registrar otra entrega.")
+        if actual.lista.finalidad == "ENTREGA" and estado in ("VERIFICADO", "NO_LOCALIZADO"):
+            raise ValidationError("La verificación en archivo corresponde a listas de reingreso.")
         if actual.version != version_revisada:
             raise ValidationError("El documento tiene un cambio más reciente. Revisa su estado antes de continuar.")
         correccion = actual.estado != estado and (
-            actual.estado in (actual.Estado.RECIBIDO, actual.Estado.NO_APLICA)
+            actual.estado in (actual.Estado.RECIBIDO, actual.Estado.VERIFICADO, actual.Estado.NO_APLICA)
             or estado in (actual.Estado.PENDIENTE, actual.Estado.NO_APLICA)
         )
         if correccion:
@@ -392,12 +420,12 @@ def registrar_estado_documento(*, actor, documento, estado, observaciones="", mo
                 raise PermissionDenied
             if confirmado is not True or not motivo:
                 raise ValidationError("Confirma expresamente la corrección e indica su motivo.")
-        if estado == actual.Estado.OBSERVADO and not observaciones:
+        if estado in (actual.Estado.OBSERVADO, actual.Estado.NO_LOCALIZADO) and not observaciones:
             raise ValidationError("Describe la observación del documento.")
         if (actual.estado, actual.observaciones) == (estado, observaciones):
             raise ValidationError("No se identificaron cambios en el documento.")
         fecha = timezone.now()
-        recepcion = actual.fecha_recepcion if actual.estado == estado == actual.Estado.RECIBIDO else fecha if estado == actual.Estado.RECIBIDO else None
+        recepcion = actual.fecha_recepcion if actual.estado == estado and estado in (actual.Estado.RECIBIDO, actual.Estado.VERIFICADO) else fecha if estado in (actual.Estado.RECIBIDO, actual.Estado.VERIFICADO) else None
         verificador_id = (
             actual.verificado_por_id if actual.estado == estado and estado != actual.Estado.PENDIENTE
             else actor.pk if estado != actual.Estado.PENDIENTE else None
@@ -419,17 +447,31 @@ def registrar_estado_documento(*, actor, documento, estado, observaciones="", mo
         return historial, True
 
 
-def resumen_documentacion(*, actor, inscripcion):
+def resumen_documentacion(*, actor, inscripcion, version=None):
     if not puede_consultar_documentacion(actor):
         raise PermissionDenied
     actual = _inscripcion(inscripcion, bloquear=False)
-    lista = ListaDocumental.objects.select_related("creada_por", "preparada_por").filter(inscripcion=actual).first()
+    listas = ListaDocumental.objects.select_related("creada_por", "preparada_por").filter(inscripcion=actual)
+    lista = listas.filter(version=version).first() if version is not None else listas.filter(vigente=True).first()
     documentos = list(DocumentoInscripcion.objects.select_related("requisito", "tipo_documento", "verificado_por").filter(lista=lista)) if lista else []
     configurada = bool(lista and lista.configurada and documentos)
     snapshot = lista.snapshot_configuracion if configurada else lista.snapshot if lista else {}
-    distinto = bool(snapshot and any(snapshot.get(campo) != valor for campo, valor in _contexto(actual).items()))
-    completa = bool(configurada and not distinto and all(not documento.obligatorio or documento.estado in ("RECIBIDO", "NO_APLICA") for documento in documentos))
+    distinto = bool(snapshot and any(snapshot.get(campo) != valor for campo, valor in _contexto(actual, antecedentes="tipo_ingreso" in snapshot).items()))
+    completa = bool(configurada and not distinto and all(documento.aplicabilidad != "POR_DEFINIR" and (documento.aplicabilidad == "NO_APLICA" or not documento.obligatorio or documento.estado in (("VERIFICADO", "NO_APLICA") if lista.finalidad == "ARCHIVO" else ("RECIBIDO", "NO_APLICA"))) for documento in documentos))
+    grupos = {}
+    for documento in documentos:
+        ultimo = documento.historial.first()
+        documento.fecha_operacion = ultimo.fecha if ultimo else documento.fecha_recepcion
+        titulo = ("Pendiente de definir requisito" if documento.aplicabilidad == "POR_DEFINIR"
+                  else "No aplicables" if documento.aplicabilidad == "NO_APLICA" or documento.estado == "NO_APLICA"
+                  else {"RECIBIDO": "Documentos recibidos", "VERIFICADO": "Documentos verificados",
+                        "NO_LOCALIZADO": "Documentos no localizados", "OBSERVADO": "Documentos pendientes"}.get(documento.estado,
+                        "Documentos por verificar en archivo" if lista.finalidad == "ARCHIVO" else "Documentos por entregar"))
+        grupos.setdefault(titulo, []).append(documento)
     return {
+        "grupos": grupos.items(), "archivo": bool(lista and lista.finalidad == "ARCHIVO"),
+        "versiones": ListaDocumental.objects.filter(inscripcion=actual).order_by("-version"),
+        "puede_actualizar": bool(configurada and lista.vigente and puede_corregir_documentacion(actor)),
         "lista": lista, "documentos": documentos, "configurada": configurada, "completa": completa,
         "estado": "SIN_CONFIGURAR" if not configurada else "COMPLETA" if completa else "PENDIENTE",
         "mensaje": "Requisitos pendientes de configuración" if not configurada else "La lista corresponde a otra oferta o condición y requiere revisión." if distinto else "",
@@ -439,5 +481,5 @@ def resumen_documentacion(*, actor, inscripcion):
         "observados": sum(documento.estado == "OBSERVADO" for documento in documentos),
         "no_aplica": sum(documento.estado == "NO_APLICA" for documento in documentos),
         "contexto_distinto": distinto, "puede_preparar": not configurada and puede_registrar_documentacion(actor),
-        "puede_registrar": puede_registrar_documentacion(actor), "puede_corregir": puede_corregir_documentacion(actor),
+        "puede_registrar": bool(lista and lista.vigente and not distinto and puede_registrar_documentacion(actor)), "puede_corregir": puede_corregir_documentacion(actor),
     }

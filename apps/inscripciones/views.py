@@ -260,11 +260,15 @@ def nueva(request):
 @require_http_methods(("GET",))
 def ficha(request, pk):
     registro = get_object_or_404(Inscripcion.objects.select_related("estudiante", "ciclo_escolar", "oferta__jornada", "oferta__nivel", "oferta__carrera", "oferta__grado", "registrado_por", "tarifa"), pk=pk)
+    from apps.documentacion.policy import puede_consultar_documentacion
+    from apps.documentacion.services import resumen_documentacion
+    documentos = resumen_documentacion(actor=request.user, inscripcion=registro) if puede_consultar_documentacion(request.user) else None
     puede_ver_pagos = puede_consultar_pagos(request.user)
     resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
     return render(request, "inscripciones/ficha.html", _context(
         request, **contexto_operativo_cobros(request.user), inscripcion=registro, estudiante=registro.estudiante,
         fotografia_disponible=registro.estudiante.fotografia_disponible,
+        resumen_documentos=documentos,
         relacion_principal=_principal(registro.estudiante),
         puede_solicitar_correccion=puede_solicitar(request.user),
         puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),

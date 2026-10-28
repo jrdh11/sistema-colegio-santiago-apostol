@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Case, CharField, Count, Exists, OuterRef, Q, Value, When
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast
+from django.db.models.functions import Cast, Coalesce
 
 from apps.core.constants import SCHOOL_YEAR
 from apps.academico.models import CicloEscolar
@@ -75,7 +75,7 @@ def consulta_reporte(*, actor, filtros):
         return Inscripcion.objects.none()
     datos = filtros.cleaned_data
     pagos = PagoInscripcion.objects.filter(inscripcion_id=OuterRef("pk"), estado="CONFIRMADO", reversion__isnull=True)
-    listas = ListaDocumental.objects.filter(inscripcion_id=OuterRef("pk"), configurada=True, documentos__isnull=False)
+    listas = ListaDocumental.objects.filter(inscripcion_id=OuterRef("pk"), vigente=True, configurada=True, documentos__isnull=False)
     # Cast usa igualdad de texto: el lookup JSON de SQLite intentaría decodificar
     # los literales NUEVO/CONTINUA de la expresión exterior como documentos JSON.
     coincidentes = listas.annotate(_condicion_aplicada=Cast(KeyTextTransform("condicion", "snapshot_configuracion"), CharField())).filter(
@@ -90,13 +90,32 @@ def consulta_reporte(*, actor, filtros):
             Q(snapshot_configuracion__carrera_id=None) | Q(snapshot_configuracion__carrera_id__isnull=True)
         ))
     )
-    faltantes = DocumentoInscripcion.objects.filter(lista__inscripcion_id=OuterRef("pk"), obligatorio=True).exclude(estado__in=("RECIBIDO", "NO_APLICA"))
+    coincidentes = coincidentes.annotate(_tipo_aplicado=Cast(KeyTextTransform("tipo_ingreso", "snapshot_configuracion"), CharField())).filter(
+        ~Q(snapshot_configuracion__has_key="tipo_ingreso") | Q(_tipo_aplicado=OuterRef("tipo_ingreso"))
+    )
+    for campo in ("curso_grado_anterior", "curso_preparatoria", "dispone_codigo_personal", "inicio_ciclo_en_origen"):
+        coincidentes = coincidentes.annotate(**{"_dato_"+campo:Cast(KeyTextTransform(campo, "snapshot_configuracion"),CharField())}).filter(
+            ~Q(snapshot_configuracion__has_key=campo) | Q(**{"_dato_"+campo:OuterRef("_doc_"+campo)})
+        )
+    for campo in ("establecimiento_origen", "tipo_establecimiento", "fecha_traslado"):
+        coincidentes = coincidentes.annotate(**{"_dato_"+campo:Cast(KeyTextTransform(campo, "snapshot_configuracion"),CharField())}).filter(
+            ~Q(snapshot_configuracion__has_key=campo) | Q(**{"_dato_"+campo:OuterRef("_doc_fecha_traslado" if campo=="fecha_traslado" else campo)})
+        )
+    faltantes = DocumentoInscripcion.objects.filter(lista__inscripcion_id=OuterRef("pk"), lista__vigente=True).filter(
+        Q(aplicabilidad="POR_DEFINIR") |
+        (Q(obligatorio=True) & ~Q(aplicabilidad="NO_APLICA") & ~Q(estado="NO_APLICA") &
+         ((Q(lista__finalidad="ARCHIVO") & ~Q(estado="VERIFICADO")) | (Q(lista__finalidad="ENTREGA") & ~Q(estado="RECIBIDO"))))
+    )
     registros = Inscripcion.objects.select_related(*RELACIONES).only(
         "estado", "estudia_en_colegio", "estudiante__numero_expediente",
         "estudiante__nombres", "estudiante__apellidos", "ciclo_escolar__anio",
         "oferta__jornada__nombre", "oferta__nivel__nombre", "oferta__carrera__nombre",
         "oferta__grado__nombre",
-    ).annotate(
+    ).annotate(**{
+        "_doc_"+campo:Case(When(**{campo:True},then=Value("true")),When(**{campo:False},then=Value("false")),default=Value("null"),output_field=CharField())
+        for campo in ("curso_grado_anterior","curso_preparatoria","dispone_codigo_personal","inicio_ciclo_en_origen")
+    }).annotate(
+        _doc_fecha_traslado=Coalesce(Cast("fecha_traslado",CharField()),Value("null")),
         _condicion_documental=Case(When(estudia_en_colegio=True, then=Value("CONTINUA")), default=Value("NUEVO"), output_field=CharField()),
     ).annotate(
         _pago_vigente=Exists(pagos), _lista_configurada=Exists(listas),

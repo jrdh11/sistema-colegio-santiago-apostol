@@ -6,7 +6,7 @@ from django.core.management.base import CommandError
 from apps.academico.catalogo_2027 import OFERTAS_2027
 from apps.academico.models import CicloEscolar, OfertaAcademica
 
-from .catalogo_2027 import DOCUMENTOS_2027
+from .catalogo_2027 import DOCUMENTOS_INICIALES_2027 as DOCUMENTOS_2027
 from .models import RequisitoDocumental, TipoDocumento
 from .policy import puede_configurar_requisitos
 

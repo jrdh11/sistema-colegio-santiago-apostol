@@ -128,6 +128,8 @@ class EstadoDocumentoForm(FormularioDocumental):
         self.puede_corregir = puede_corregir_documentacion(actor)
         super().__init__(*args, **kwargs)
         permitidos = {"PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA"} if self.puede_corregir else {"RECIBIDO", "OBSERVADO"}
+        if documento.lista.finalidad == "ARCHIVO":
+            permitidos = {"PENDIENTE", "VERIFICADO", "NO_LOCALIZADO", "NO_APLICA"} if self.puede_corregir else {"VERIFICADO", "NO_LOCALIZADO"}
         self.fields["estado"].choices = [
             (valor, etiqueta) for valor, etiqueta in DocumentoInscripcion._meta.get_field("estado").choices
             if valor in permitidos
@@ -135,17 +137,17 @@ class EstadoDocumentoForm(FormularioDocumental):
         if not self.puede_corregir:
             self.fields.pop("motivo")
             self.fields.pop("confirmado")
-            if documento.estado in {"RECIBIDO", "NO_APLICA"}:
+            if documento.estado in {"RECIBIDO", "VERIFICADO", "NO_APLICA"}:
                 self.fields["estado"].choices = [(documento.estado, documento.get_estado_display())]
                 self.fields["estado"].disabled = True
 
     def clean(self):
         datos = super().clean()
         destino = datos.get("estado")
-        if destino == "OBSERVADO" and not datos.get("observaciones"):
+        if destino in ("OBSERVADO", "NO_LOCALIZADO") and not datos.get("observaciones"):
             self.add_error("observaciones", "Indica la observación del documento.")
         correccion = destino != self.documento.estado and (
-            self.documento.estado in {"RECIBIDO", "NO_APLICA"} or destino in {"PENDIENTE", "NO_APLICA"}
+            self.documento.estado in {"RECIBIDO", "VERIFICADO", "NO_APLICA"} or destino in {"PENDIENTE", "NO_APLICA"}
         )
         if correccion and self.puede_corregir:
             if not datos.get("motivo"):
@@ -153,3 +155,10 @@ class EstadoDocumentoForm(FormularioDocumental):
             if not datos.get("confirmado"):
                 self.add_error("confirmado", "Confirma la corrección antes de guardar.")
         return datos
+
+
+class RevisionListaForm(FormularioDocumental):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    huella = forms.CharField(max_length=64, widget=forms.HiddenInput)
+    motivo = forms.CharField(label="Motivo de actualización", max_length=2000, widget=forms.Textarea(attrs={"rows":2}))
+    confirmado = forms.BooleanField(label="Confirmo las diferencias y la conservación del historial")

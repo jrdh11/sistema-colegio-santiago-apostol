@@ -26,11 +26,7 @@ from .models import DocumentoInscripcion, HistorialDocumento, ListaDocumental, R
 from .services import _requisitos_aplicables, configurar_requisito, crear_tipo_documento, registrar_estado_documento
 
 
-CODIGOS_OFICIALES = frozenset({
-    "certificado-nacimiento-estudiante", "dpi-encargado", "codigo-personal",
-    "certificacion-estudios-anteriores", "diploma-nivel-anterior", "contrato-firmado",
-})
-UNIVERSALES = CODIGOS_OFICIALES - {"certificacion-estudios-anteriores", "diploma-nivel-anterior"}
+CODIGOS_OFICIALES = frozenset({"certificado-nacimiento-estudiante", "certificacion-estudios-anteriores", "codigo-personal", "diploma-sexto-primaria", "diploma-tercero-basico"})
 MODELOS_DOCUMENTALES = (TipoDocumento, RequisitoDocumental, ListaDocumental, DocumentoInscripcion, HistorialDocumento)
 
 
@@ -57,50 +53,42 @@ class CatalogoDocumental2027Tests(RegistroHTTPBase):
         antes = self.snapshot_documental()
         with CaptureQueriesContext(connection) as consultas:
             self.configurar(dry_run=True)
-        escrituras = {"INSERT", "UPDATE", "DELETE", "REPLACE", "BEGIN", "SAVEPOINT", "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP"}
+        escrituras = {"INSERT","UPDATE","DELETE","REPLACE","BEGIN","SAVEPOINT","COMMIT","ROLLBACK","CREATE","ALTER","DROP"}
         self.assertTrue(consultas.captured_queries)
-        self.assertFalse([
-            consulta["sql"] for consulta in consultas.captured_queries
-            if consulta["sql"].lstrip().split(None, 1)[0].upper() in escrituras
-        ])
-        self.assertEqual(self.snapshot_documental(), antes)
+        self.assertFalse([q["sql"] for q in consultas if q["sql"].lstrip().split()[0].upper() in escrituras])
+        self.assertEqual(self.snapshot_documental(),antes)
         self.configurar()
-        self.assertSetEqual(set(TipoDocumento.objects.values_list("codigo", flat=True)), set(CODIGOS_OFICIALES))
-        self.assertEqual(RequisitoDocumental.objects.count(), 10)
-        self.assertFalse(RequisitoDocumental.objects.exclude(ciclo_escolar__anio=2027, obligatorio=True, vigente=True).exists())
-        self.assertEqual(RequisitoDocumental.objects.filter(condicion="TODOS").count(), 9)
-        self.assertEqual(RequisitoDocumental.objects.filter(tipo_documento__codigo="diploma-nivel-anterior", condicion="NUEVO", nivel__isnull=True, carrera__isnull=True, grado__isnull=True).count(), 1)
-        administrativos = set(TipoDocumento.objects.filter(ambito="ADMINISTRATIVO").values_list("codigo", flat=True))
-        self.assertSetEqual(administrativos, {"certificado-nacimiento-estudiante", "dpi-encargado", "contrato-firmado"})
+        self.assertSetEqual(set(TipoDocumento.objects.values_list("codigo",flat=True)),set(CODIGOS_OFICIALES))
+        self.assertEqual(RequisitoDocumental.objects.count(),24)
+        self.assertFalse(RequisitoDocumental.objects.exclude(ciclo_escolar__anio=2027,obligatorio=True,vigente=True).exists())
+        self.assertEqual(RequisitoDocumental.objects.filter(condicion="TODOS").count(),24)
+        self.assertEqual(set(TipoDocumento.objects.filter(ambito="ADMINISTRATIVO").values_list("codigo",flat=True)),{"certificado-nacimiento-estudiante"})
         from .catalogo_2027 import DOCUMENTOS_2027
-        for datos in DOCUMENTOS_2027:
-            self.assertEqual(TipoDocumento.objects.get(codigo=datos["codigo"]).nombre, datos["nombre"])
-        cargado = self.snapshot_documental()
-        self.configurar()
-        self.configurar(dry_run=True)
-        self.assertEqual(self.snapshot_documental(), cargado)
+        for d in DOCUMENTOS_2027:
+            self.assertEqual(TipoDocumento.objects.get(codigo=d["codigo"]).nombre,d["nombre"])
+        cargado=self.snapshot_documental()
+        self.configurar();self.configurar(dry_run=True)
+        self.assertEqual(self.snapshot_documental(),cargado)
         self.assertFalse(ListaDocumental.objects.exists())
 
     def test_aplicabilidad_exacta_de_las_23_ofertas_para_nuevos_y_continuantes(self):
         self.configurar()
-        ofertas = list(OfertaAcademica.objects.disponibles().filter(ciclo_escolar__anio=2027).select_related("nivel", "grado", "ciclo_escolar", "carrera"))
-        self.assertEqual(len(ofertas), 23)
-        for continua in (False, True):
-            total = 0
+        ofertas=list(OfertaAcademica.objects.disponibles().filter(ciclo_escolar__anio=2027).select_related("nivel","grado","ciclo_escolar","carrera"))
+        self.assertEqual(len(ofertas),23)
+        for continua in (False,True):
             for oferta in ofertas:
-                with self.subTest(oferta=oferta.pk, continua=continua):
-                    inscripcion = Inscripcion(oferta=oferta, ciclo_escolar=oferta.ciclo_escolar, estudia_en_colegio=continua)
-                    esperado = set(UNIVERSALES)
-                    if oferta.grado.codigo != "prekinder":
-                        esperado.add("certificacion-estudios-anteriores")
-                    diploma = not continua
-                    if diploma:
-                        esperado.add("diploma-nivel-anterior")
-                    requisitos = _requisitos_aplicables(inscripcion)
-                    self.assertSetEqual({requisito.tipo_documento.codigo for requisito in requisitos}, esperado)
-                    self.assertEqual(len(requisitos), len(esperado))
-                    total += len(requisitos)
-            self.assertEqual(total, 114 if continua else 137)
+                with self.subTest(oferta=oferta.pk,continua=continua):
+                    inscripcion=Inscripcion(oferta=oferta,ciclo_escolar=oferta.ciclo_escolar,estudia_en_colegio=continua,tipo_ingreso="REINGRESO" if continua else "NUEVO_ESTUDIOS")
+                    esperado={"certificado-nacimiento-estudiante"}
+                    if oferta.grado.codigo!="prekinder":
+                        esperado.update({"certificacion-estudios-anteriores","codigo-personal"})
+                    if oferta.nivel.codigo in ("basico","diversificado"):
+                        esperado.add("diploma-sexto-primaria")
+                    if oferta.nivel.codigo=="diversificado":
+                        esperado.add("diploma-tercero-basico")
+                    requisitos=_requisitos_aplicables(inscripcion)
+                    self.assertEqual({r.tipo_documento.codigo for r in requisitos},esperado)
+                    self.assertEqual(len(requisitos),len(esperado))
 
     def test_conflicto_o_fallo_intermedio_revierte_toda_la_carga_sin_sobrescribir(self):
         from .management.commands import configurar_documentos_2027 as comando

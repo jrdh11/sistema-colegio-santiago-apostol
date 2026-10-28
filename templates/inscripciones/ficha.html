@@ -1,6 +1,6 @@
 {% extends "inscripciones/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/mensualidades.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/anulaciones.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'documentacion/css/documentacion.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/mensualidades.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/anulaciones.css' %}">{% endblock %}
 {% block title %}Ficha de {{ estudiante.nombre_completo }}{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Expediente estudiantil</h2></div><div class="enrollment-actions"><span class="enrollment-status{% if inscripcion.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ inscripcion.get_estado_display }}</span>{% if puede_solicitar_correccion %}<a class="enrollment-button enrollment-button-primary" href="{% url 'correcciones:solicitar' inscripcion.pk %}">Solicitar corrección</a>{% endif %}</div></header>
@@ -39,7 +39,12 @@
   {% endif %}
   {% include "pagos/mensualidades/includes/ficha.html" %}
   <section class="enrollment-panel" aria-labelledby="notes-title"><h3 id="notes-title" class="section-title">Observaciones internas</h3><div class="record-notes">{{ inscripcion.observaciones|default:"Sin observaciones."|linebreaksbr }}</div></section>
+{% if resumen_documentos %}<section class="enrollment-panel" id="documentacion-fisica"><h2 class="section-title">Documentación física</h2>
+{% if resumen_documentos.mensaje %}<p class="field-help">{{ resumen_documentos.mensaje }}</p>{% endif %}
+{% include "documentacion/includes/lista_fisica.html" with resumen=resumen_documentos %}
+<a class="enrollment-link" href="{% url 'documentacion:panel' inscripcion.pk %}">Gestionar documentación física</a></section>{% endif %}
 </article>
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/ficha.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/ficha.js' %}" defer></script>
+{% endblock %}

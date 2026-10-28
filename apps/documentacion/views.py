@@ -42,7 +42,7 @@ def _exigir(permitido):
 
 
 def _contexto(request, **extra):
-    en_expediente = request.resolver_match.url_name in {"panel", "preparar", "registrar_documento", "historial"}
+    en_expediente = request.resolver_match.url_name in {"panel", "preparar", "registrar_documento", "historial", "revisar_lista"}
     return {
         **dashboard_context(request), "modulo_actual": "inscripciones" if en_expediente else "documentacion",
         "puede_configurar": puede_configurar_requisitos(request.user),
@@ -122,9 +122,9 @@ def _reglas(actor):
 def panel(request, pk):
     _exigir(puede_consultar_documentacion(request.user))
     inscripcion = _inscripcion(pk)
-    resumen = resumen_documentacion(actor=request.user, inscripcion=inscripcion)
+    resumen = resumen_documentacion(actor=request.user, inscripcion=inscripcion, version=int(request.GET["version"]) if request.GET.get("version", "").isdigit() else None)
     for documento in resumen["documentos"]:
-        documento.puede_registrar = resumen["puede_registrar"]
+        documento.puede_registrar = resumen["puede_registrar"] and documento.aplicabilidad not in ("POR_DEFINIR", "NO_APLICA")
     form = PrepararListaForm(initial={"token_operacion": _token(request, "preparar", pk)}) if resumen["puede_preparar"] else None
     return render(request, "documentacion/panel.html", _contexto(request, inscripcion=inscripcion, resumen=resumen, form=form))
 
@@ -301,3 +301,34 @@ def requisito_historial(request, identificador):
     requisito = get_object_or_404(_reglas(request.user), identificador=identificador)
     versiones = _reglas(request.user).filter(clave=requisito.clave).order_by("-version")
     return render(request, "documentacion/requisito_historial.html", _contexto(request, requisito=requisito, page_obj=Paginator(versiones, 25).get_page(request.GET.get("page"))))
+
+
+@never_cache
+@active_login_required
+@require_http_methods(["GET", "POST"])
+@sensitive_post_parameters()
+def revisar_lista(request, pk):
+    from .revision import previsualizar_revision, actualizar_lista
+    from .forms import RevisionListaForm
+    _exigir(puede_corregir_documentacion(request.user))
+    inscripcion = _inscripcion(pk)
+    plan = None
+    bloqueo = ""
+    try:
+        plan = previsualizar_revision(actor=request.user, inscripcion=inscripcion)
+    except ValidationError as error:
+        bloqueo = " ".join(error.messages)
+    form = RevisionListaForm(request.POST if request.method == "POST" else None, initial={
+        "token_operacion": _token(request,"revision",pk) if request.method == "GET" else None,
+        "huella": plan["huella"] if plan else "",
+    })
+    if request.method == "POST" and _validar_envio(request,form,"revision",pk):
+        try:
+            actualizar_lista(actor=request.user,inscripcion=inscripcion,**form.cleaned_data)
+        except (ValidationError, OperationalError) as error:
+            _error(form,error)
+        else:
+            messages.success(request,"Nueva versión de lista creada; evidencia anterior conservada.")
+            return redirect("documentacion:panel",pk=pk)
+    form.preparar_campos()
+    return render(request,"documentacion/revisar_lista.html",_contexto(request,inscripcion=inscripcion,plan=plan,bloqueo=bloqueo,form=form))
