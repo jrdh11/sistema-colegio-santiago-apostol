@@ -10,5 +10,6 @@
 {% if rol_cuenta == "Secretaría" %}
 {% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar inscripciones" titulo_id="cashier-title" nombre_cobro="inscripción" caja_habilitada=caja_habilitada ultima_caja=ultima_autorizacion_caja form_caja=form_caja ruta_caja="personal:caja" %}
 {% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar mensualidades" titulo_id="monthly-cashier-title" nombre_cobro="mensualidades" caja_habilitada=caja_mensualidad_habilitada ultima_caja=ultima_autorizacion_caja_mensualidad form_caja=form_caja_mensualidad ruta_caja="personal:caja_mensualidad" %}
+{% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar cuotas extraordinarias" titulo_id="event-cashier-title" nombre_cobro="cuotas extraordinarias" caja_habilitada=caja_evento_habilitada ultima_caja=ultima_autorizacion_caja_evento form_caja=form_caja_evento ruta_caja="personal:caja_evento" %}
 {% endif %}
 {% endblock %}

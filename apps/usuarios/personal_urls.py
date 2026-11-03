@@ -8,6 +8,7 @@ from . import personal_views
 app_name = "personal"
 
 urlpatterns = [
+    path("<int:pk>/caja/eventos/", personal_views.caja_evento, name="caja_evento"),
     path("", personal_views.listado, name="listado"),
     path("nuevo/", personal_views.crear, name="crear"),
     path("<int:pk>/", personal_views.detalle, name="detalle"),

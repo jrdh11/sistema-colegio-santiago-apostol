@@ -33,6 +33,7 @@ PERMISSION_DEFINITIONS = (
     PermissionDefinition("autorizar_correcciones_inscripcion", "Autorizar correcciones de inscripciones", "inscripciones", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("consultar_pagos", "Consultar pagos", "pagos"),
     PermissionDefinition("registrar_cobro_inscripcion", "Registrar cobros de inscripción", "pagos"),
+    PermissionDefinition("registrar_cobro_evento", "Puede cobrar cuotas extraordinarias", "pagos"),
     PermissionDefinition("registrar_cobro_mensualidad", "Registrar cobros de mensualidades", "pagos"),
     PermissionDefinition("solicitar_mensualidad_parcial", "Solicitar autorización de mensualidad parcial", "pagos"),
     PermissionDefinition("aprobar_mensualidad_parcial", "Aprobar mensualidad parcial", "pagos", frozenset({DIRECTION})),

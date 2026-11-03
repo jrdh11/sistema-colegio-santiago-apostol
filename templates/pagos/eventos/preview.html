@@ -1,0 +1,7 @@
+{% extends "pagos/eventos/base.html" %}
+{% block enrollment_content %}
+<h2>Vista previa · {{ evento.nombre }}</h2><p>{{ vista.estudiantes }} estudiantes · {{ vista.cantidad }} solicitudes. Referencia total Q{{ vista.referencia|floatformat:"2u" }}: no es recaudación ni deuda exigible.</p>
+{% for conflicto in vista.conflictos %}<p role="alert">{{ conflicto }}</p>{% endfor %}
+{% for grupo in vista.grupos %}<section class="enrollment-panel"><strong>{{ grupo.responsable }}</strong><ul>{% for i in grupo.estudiantes %}<li>{{ i.nombre }} · {{ i.oferta }}</li>{% endfor %}</ul></section>{% endfor %}
+<form method="post" class="enrollment-panel">{% csrf_token %}{{ form.as_p }}<p>La publicación conserva los destinatarios revisados. No condiciona notas, matrícula, documentos ni servicios.</p><button class="enrollment-button enrollment-button-primary" type="submit">Confirmar publicación / incorporación</button></form>
+{% endblock %}

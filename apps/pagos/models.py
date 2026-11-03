@@ -105,3 +105,5 @@ from .custodia_models import ConciliacionEntregaCaja, DetalleDenominacionConteo,
 from .beca_models import BecaEstudiante, HistorialBeca  # noqa: F401,E402
 
 from .mora_models import ConfiguracionMora, CargoMora, ExcepcionMora  # noqa: F401,E402
+
+from .evento_models import Evento, SolicitudEvento, ParticipanteEvento, HistorialEvento, PagoEvento, AnulacionEvento, ReversionEvento

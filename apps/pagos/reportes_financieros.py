@@ -7,7 +7,7 @@ from decimal import Decimal
 from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.core.permissions import has_institutional_permission, is_active_authenticated
@@ -19,6 +19,8 @@ from apps.inscripciones.reportes import RELACIONES, parametros_reporte
 from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import _resumen
 from .models import PagoInscripcion
+from .evento_models import PagoEvento, ParticipanteEvento
+from .evento_policy import cobrar as puede_cobrar_evento
 from .beca_services import desglose_pago
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 from .services import CERO, resumen_inscripcion
@@ -29,7 +31,7 @@ APARTADOS = {
     "mensualidades": "Control de mensualidades", "cajeros": "Recaudación por cajero",
     "anulaciones": "Anulaciones y conciliación",
 }
-TIPOS = (("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad"))
+TIPOS = (("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad"), ("EVENTO", "Cuotas extraordinarias / eventos"))
 ESTADOS_COBROS = (("VIGENTE", "Vigente"), ("ANULADO", "Anulado"))
 ESTADOS_SALDOS = (("PAGADO", "Pagado"), ("PARCIAL", "Con abonos"), ("PENDIENTE", "Con saldo"), ("SIN_PAGOS", "Sin pagos vigentes"))
 LIMITE = 50000
@@ -57,7 +59,7 @@ def tipos_autorizados(actor):
     ):
         return ()
     return tuple(codigo for codigo, comprobacion in (
-        ("INSCRIPCION", puede_registrar_cobro), ("MENSUALIDAD", puede_registrar_mensualidad),
+        ("INSCRIPCION", puede_registrar_cobro), ("MENSUALIDAD", puede_registrar_mensualidad), ("EVENTO", puede_cobrar_evento),
     ) if comprobacion(actor))
 
 
@@ -89,7 +91,7 @@ class FiltrosFinancierosForm(FiltrosInscripcionForm):
         tipos = tipos_autorizados(actor)
         self.fields["tipo"].choices = (("", "Tipos autorizados"), *((c, n) for c, n in TIPOS if c in tipos))
         # Incluye receptores históricos inactivos; no constituye habilitación para cobrar.
-        usuarios = get_user_model().objects.filter(Q(cobros_inscripcion_recibidos__isnull=False) | Q(cobros_mensualidades_recibidos__isnull=False)).distinct()
+        usuarios = get_user_model().objects.filter(Q(cobros_inscripcion_recibidos__isnull=False) | Q(cobros_mensualidades_recibidos__isnull=False) | Q(cobros_eventos__isnull=False)).distinct()
         if not es_direccion_financiera(actor):
             usuarios = usuarios.filter(pk=actor.pk)
         self.fields["cajero"].queryset = usuarios.order_by("first_name", "last_name", "username")
@@ -183,13 +185,18 @@ def _seccion(titulo, columnas, filas):
 def _sumar(pagos):
     ins = sum((p.monto for t, p in pagos if t == "INSCRIPCION"), CERO)
     mens = sum((p.monto for t, p in pagos if t == "MENSUALIDAD"), CERO)
-    reversos = sum((p.monto for _, p in pagos if not _vigente(p)), CERO)
+    reversos = sum((p.monto for t, p in pagos if t != "EVENTO" and not _vigente(p)), CERO)
+    eventos = sum((p.monto for t,p in pagos if t == "EVENTO"), CERO)
+    eventos_anulados = sum((p.monto for t,p in pagos if t == "EVENTO" and not _vigente(p)), CERO)
     fisico = sum((p.movimiento_caja.monto for _, p in pagos if getattr(p, "movimiento_caja", None)), CERO)
     sin_caja = sum((p.monto for _, p in pagos if getattr(p, "movimiento_caja", None) is None), CERO)
     resumen = componer_recaudacion(ins, mens, reversos, fisico, sin_caja)
     mora = sum((p.monto_mora for t, p in pagos if t == "MENSUALIDAD"), CERO)
     resumen = [(k, v - mora if k == "Mensualidades" else v) for k, v in resumen]
+    resumen = [(k, v+eventos_anulados if k == "Por conciliar institucional" else v) for k,v in resumen]
     resumen.extend([
+        ("Cuotas extraordinarias / eventos", eventos), ("Eventos anulados", eventos_anulados),
+        ("Total recibido", ins+mens+eventos), ("Neto total vigente", ins+mens+eventos-reversos-eventos_anulados),
         ("Mora recibida", mora),
         ("Mora anulada", sum((p.monto_mora for t, p in pagos if t == "MENSUALIDAD" and not _vigente(p)), CERO)),
     ])
@@ -213,8 +220,8 @@ def _desglose(pagos, por_cajero):
     for (fecha, _), movimientos in sorted(grupos.items(), key=lambda item: item[0], reverse=True):
         totales = dict(_sumar(movimientos))
         filas.append([fecha.strftime("%d/%m/%Y"), *([nombre_cajero(movimientos[0][1].recibido_por)] if por_cajero else []), len(movimientos),
-                      totales["Inscripciones"], totales["Mensualidades"], totales["Bruto académico"], totales["Anulaciones administrativas"], totales["Neto académico vigente"], totales["Mora recibida"], totales["Mora anulada"]])
-    columnas = ["Fecha", *(["Cajero"] if por_cajero else []), "Cobros", "Inscripción", "Mensualidades", "Recibido", "Anulado", "Neto vigente", "Mora recibida", "Mora anulada"]
+                      totales["Inscripciones"], totales["Mensualidades"], totales["Total recibido"], totales["Anulaciones administrativas"]+totales["Eventos anulados"], totales["Neto total vigente"], totales["Mora recibida"], totales["Mora anulada"], totales["Cuotas extraordinarias / eventos"]])
+    columnas = ["Fecha", *(["Cajero"] if por_cajero else []), "Cobros", "Inscripción", "Mensualidades", "Recibido", "Anulado", "Neto vigente", "Mora recibida", "Mora anulada", "Cuotas extraordinarias / eventos"]
     return _seccion("Por cajero y fecha" if por_cajero else "Por fecha de recepción", columnas, filas)
 
 
@@ -249,6 +256,7 @@ def construir_reporte(*, actor, apartado, filtros):
     inscripciones = _academicas(datos)
     pagos = _pagos(actor, inscripciones, datos)
     if apartado in ("recaudacion", "cajeros", "anulaciones"):
+        pagos += _pagos_eventos(actor, datos)
         estado = datos.get("estado")
         pagos = [(t, p) for t, p in pagos if not estado or (estado == "VIGENTE") == _vigente(p)]
         resultado["resumen"] = _sumar(pagos)
@@ -266,7 +274,7 @@ def construir_reporte(*, actor, apartado, filtros):
             filas.append([_fecha(pago.fecha_confirmacion), pago.referencia, dict(TIPOS)[tipo], nombre_cajero(pago.recibido_por), pago.monto,
                           "Anulado" if reversion else "Vigente", reversion.referencia if reversion else "—", _fecha(reversion.fecha_confirmacion) if reversion else "—",
                           reversion.monto if reversion else CERO, CERO if reversion else pago.monto, movimiento.monto if movimiento else CERO,
-                          pago.monto if reversion else CERO, pago.get_origen_pago_display() if tipo == "MENSUALIDAD" else "Inscripción", getattr(pago, "tercero_financiador", ""), getattr(pago,"monto_principal",pago.monto), getattr(pago,"monto_mora",CERO), *(desglose_pago(pago)[:2] if tipo == "MENSUALIDAD" else ("—", "—"))])
+                          pago.monto if reversion else CERO, pago.get_origen_pago_display() if tipo == "MENSUALIDAD" else dict(TIPOS)[tipo], getattr(pago, "tercero_financiador", ""), getattr(pago,"monto_principal",pago.monto), getattr(pago,"monto_mora",CERO), *(desglose_pago(pago)[:2] if tipo == "MENSUALIDAD" else ("—", "—"))])
         resultado["secciones"].append(_seccion("Cobros originales y ajustes asociados", columnas, filas))
         if not es_direccion_financiera(actor):
             resultado["nota"] = "Solo tus cobros y los tipos actualmente autorizados. " + NOTA_COBROS
@@ -388,3 +396,25 @@ def estado_cuenta(*, actor, inscripcion):
     filas = [fila for _, fila in sorted(eventos, key=lambda evento: (evento[0], evento[1][1]), reverse=True)]
     resultado["secciones"].append(_seccion("Historial financiero", ["Fecha", "Referencia", "Concepto / original", "Cajero del cobro", "Movimiento", "Importe", "Condición"], filas))
     return resultado
+
+
+def _pagos_eventos(actor,datos):
+    if "EVENTO" not in tipos_autorizados(actor) or datos.get("tipo") not in (None,"","EVENTO"):return []
+    qs=PagoEvento.objects.select_related("recibido_por","reversion","movimiento_caja","solicitud__evento")
+    if datos.get("ciclo_escolar"):qs=qs.filter(solicitud__evento__ciclo=datos["ciclo_escolar"])
+    academicas = {
+        "oferta_original__" + campo: datos[campo]
+        for campo in ("jornada", "nivel", "carrera", "grado") if datos.get(campo)
+    }
+    if academicas:
+        # Todas las condiciones deben cumplirse en un mismo participante publicado.
+        # EXISTS conserva una fila por pago, aunque varios hijos coincidan.
+        participantes = ParticipanteEvento.objects.filter(
+            solicitud_id=OuterRef("solicitud_id"), **academicas,
+        )
+        qs = qs.filter(Exists(participantes))
+    qs=_fechas(qs,datos,"fecha_confirmacion")
+    if not es_direccion_financiera(actor):qs=qs.filter(recibido_por=actor)
+    elif datos.get("cajero"):qs=qs.filter(recibido_por=datos["cajero"])
+    if qs.count()>LIMITE:raise ValidationError("Acota el reporte de eventos.")
+    return [("EVENTO",p) for p in qs]

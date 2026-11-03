@@ -143,6 +143,7 @@ class MovimientoCaja(EvidenciaMensual):
     referencia = models.CharField(max_length=38, default=referencia_movimiento_caja, unique=True, editable=False)
     jornada = models.ForeignKey(JornadaCaja, on_delete=models.PROTECT, related_name="movimientos")
     pago_inscripcion = models.OneToOneField("pagos.PagoInscripcion", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_caja")
+    pago_evento = models.OneToOneField("pagos.PagoEvento", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_caja")
     pago_mensualidad = models.OneToOneField("pagos.PagoMensualidad", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_caja")
     monto = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))], editable=False)
     moneda = models.CharField(max_length=3, default="GTQ", editable=False)
@@ -155,23 +156,23 @@ class MovimientoCaja(EvidenciaMensual):
         verbose_name_plural = "entradas de caja"
         ordering = ("-fecha", "-pk")
         constraints = [
-            models.CheckConstraint(condition=Q(pago_inscripcion__isnull=False, pago_mensualidad__isnull=True) | Q(pago_inscripcion__isnull=True, pago_mensualidad__isnull=False), name="caja_movimiento_original_xor"),
+            models.CheckConstraint(condition=Q(pago_inscripcion__isnull=False, pago_mensualidad__isnull=True,pago_evento__isnull=True) | Q(pago_inscripcion__isnull=True, pago_mensualidad__isnull=False,pago_evento__isnull=True) | Q(pago_inscripcion__isnull=True,pago_mensualidad__isnull=True,pago_evento__isnull=False), name="caja_movimiento_original_xor"),
             models.CheckConstraint(condition=Q(monto__gt=0, moneda="GTQ"), name="caja_movimiento_positivo_gtq"),
         ]
         indexes = [models.Index(fields=("jornada", "recibido_por", "fecha"), name="caja_mov_jornada_receptor_idx")]
 
     @property
     def tipo_pago(self):
-        return "INSCRIPCION" if self.pago_inscripcion_id else "MENSUALIDAD"
+        return "INSCRIPCION" if self.pago_inscripcion_id else ("EVENTO" if self.pago_evento_id else "MENSUALIDAD")
 
     @property
     def pago_original(self):
-        return self.pago_inscripcion if self.pago_inscripcion_id else self.pago_mensualidad
+        return self.pago_inscripcion if self.pago_inscripcion_id else (self.pago_evento if self.pago_evento_id else self.pago_mensualidad)
 
     def clean(self):
         super().clean()
         self._proteger_evidencia()
-        if bool(self.pago_inscripcion_id) == bool(self.pago_mensualidad_id):
+        if sum(bool(x) for x in (self.pago_inscripcion_id,self.pago_mensualidad_id,self.pago_evento_id)) != 1:
             raise ValidationError("La entrada debe corresponder a un único cobro confirmado.")
         pago = self.pago_original
         if pago.estado != "CONFIRMADO" or (self.monto, self.moneda, self.fecha, self.recibido_por_id) != (

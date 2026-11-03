@@ -81,4 +81,14 @@ def resumen_financiero_ciclo(*, actor, ciclo, propio=False):
             recibido=importe(PagoMensualidad.objects.filter(cargo_mora__in=cargos,reversion__isnull=True).aggregate(total=Sum(centavos("monto_mora")))["total"])
             resultado["saldo_mora"]=registrado-recibido
             resultado["saldo_mensualidades"]+=registrado-recibido
+    if "EVENTO" in tipos:
+        from .evento_models import PagoEvento
+        eventos=PagoEvento.objects.filter(solicitud__evento__ciclo=ciclo)
+        if propio:eventos=eventos.filter(recibido_por=actor)
+        ev=eventos.aggregate(bruto=Sum(centavos("monto")),anulado=Sum(centavos("monto"),filter=Q(reversion__isnull=False)),fisico=Sum(centavos("movimiento_caja__monto")),cantidad=Count("pk"))
+        bruto=importe(ev["bruto"]);anulado=importe(ev["anulado"])
+        resultado["recaudacion"].update({"Cuotas extraordinarias / eventos":bruto,"Eventos anulados":anulado})
+        resultado["recaudacion"]["Entradas físicas registradas"]+=importe(ev["fisico"])
+        resultado["recaudacion"]["Por conciliar institucional"]+=anulado
+        resultado["cantidad"]+=ev["cantidad"]
     return resultado

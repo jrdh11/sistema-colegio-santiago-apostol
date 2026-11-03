@@ -119,6 +119,8 @@ class ConfirmarCajaForm(PersonalForm):
         super().__init__(*args, **kwargs)
         if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD:
             self.fields["confirmacion"].label = "Confirmo la autorización de cobro de mensualidades"
+        if tipo_cobro == "EVENTO":
+            self.fields["confirmacion"].label = "Confirmo la autorización independiente para cobrar cuotas extraordinarias"
         self.preparar_campos()
 
     def clean_habilitada(self):

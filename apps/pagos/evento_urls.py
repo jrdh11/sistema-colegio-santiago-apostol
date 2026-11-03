@@ -1,0 +1,3 @@
+from django.urls import path
+from . import evento_views as v
+urlpatterns=[path("eventos/",v.listado,name="eventos"),path("eventos/nuevo/",v.editar,name="evento_nuevo"),path("eventos/<int:pk>/",v.detalle,name="evento_detalle"),path("eventos/<int:pk>/editar/",v.editar,name="evento_editar"),path("eventos/<int:pk>/publicar/",v.publicar,name="evento_publicar"),path("eventos/<int:pk>/accion/",v.accion,name="evento_accion"),path("eventos/solicitud/<int:pk>/participar/",v.participar,name="evento_participar"),path("eventos/solicitud/<int:pk>/cobrar/",v.cobrar,name="evento_cobrar"),path("eventos/comprobante/<uuid:identificador>/",v.comprobante,name="evento_comprobante")]

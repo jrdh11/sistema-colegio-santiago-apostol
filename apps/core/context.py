@@ -22,6 +22,7 @@ from apps.documentacion.policy import puede_configurar_requisitos, puede_consult
 def dashboard_context(request):
     from apps.inscripciones.reportes import puede_consultar_reportes
     from apps.pagos.reportes_financieros import puede_ver_reportes_financieros
+    from apps.pagos.evento_policy import consultar as consultar_eventos
     modules = []
     for module in DASHBOARD_MODULES:
         accessible = can_access_module(request.user, module)
@@ -30,7 +31,7 @@ def dashboard_context(request):
             "url": reverse(module.url_name) if accessible else None,
         })
     return {
-        "modules": modules, "school_year": SCHOOL_YEAR,
+        "puede_ver_eventos": consultar_eventos(request.user), "modules": modules, "school_year": SCHOOL_YEAR,
         "puede_ver_reportes_inscripciones": puede_consultar_reportes(request.user),
         "puede_ver_reportes_financieros": puede_ver_reportes_financieros(request.user),
         "puede_administrar_usuarios": puede_administrar_personal(request.user, "consultar"),

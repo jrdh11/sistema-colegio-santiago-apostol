@@ -100,7 +100,7 @@ class ConfigurarRolesTests(TestCase):
     def test_creacion_idempotente_de_cuatro_grupos_y_catorce_permisos(self):
         configure()
         self.assertEqual(Group.objects.count(), 4)
-        self.assertEqual(Permission.objects.filter(codename__in=PERMISSIONS).count(), 22)
+        self.assertEqual(Permission.objects.filter(codename__in=PERMISSIONS).count(), 23)
         before = authorization_snapshot()
         self.assertIn("Sin cambios pendientes", configure())
         self.assertEqual(authorization_snapshot(), before)

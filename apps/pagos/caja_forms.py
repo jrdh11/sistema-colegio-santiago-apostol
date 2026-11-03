@@ -138,7 +138,7 @@ class FiltrosCajaForm(FormularioMensual):
     cajero = forms.ChoiceField(label="Cajero", choices=(), required=False)
     tipo = forms.ChoiceField(
         label="Tipo", required=False,
-        choices=(("", "Todos"), ("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad")),
+        choices=(("", "Todos"), ("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad"), ("EVENTO", "Cuotas extraordinarias / eventos")),
     )
     estado = forms.ChoiceField(
         label="Estado administrativo", required=False,

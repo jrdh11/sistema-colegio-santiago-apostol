@@ -3,6 +3,7 @@
 from apps.core.permissions import has_institutional_permission, is_active_authenticated
 
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
+from .evento_policy import cobrar as puede_cobrar_evento
 
 
 def es_direccion_caja(actor):
@@ -11,7 +12,7 @@ def es_direccion_caja(actor):
 
 def puede_abrir_caja(actor):
     return bool(is_active_authenticated(actor) and (
-        puede_registrar_cobro(actor) or puede_registrar_mensualidad(actor)
+        puede_registrar_cobro(actor) or puede_registrar_mensualidad(actor) or puede_cobrar_evento(actor)
     ))
 
 

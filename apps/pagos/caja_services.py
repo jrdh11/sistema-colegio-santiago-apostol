@@ -19,12 +19,14 @@ from .denominaciones import DENOMINACIONES, normalizar_desglose, total_desglose
 from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_cerrar_caja, puede_arqueo, puede_consultar_caja
 from .mensual_models import PagoMensualidad
 from .models import PagoInscripcion
+from .evento_models import PagoEvento
+from .evento_policy import cobrar as puede_cobrar_evento
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 from .services import CENTAVO, CERO, _token_validado
 
 
 MONTOS_RESUMEN = (
-    "fondo_inicial", "ingresos_inscripcion", "ingresos_mensualidad", "ingresos_brutos",
+    "fondo_inicial", "ingresos_inscripcion", "ingresos_mensualidad", "ingresos_evento", "ingresos_brutos",
     "importe_reversiones", "neto_academico", "por_conciliar", "efectivo_esperado",
 )
 
@@ -147,7 +149,7 @@ def jornada_para_cobro(*, actor, fecha):
     caja = bloquear_caja_institucional()
     if not caja.activa:
         raise ValidationError("La Caja General no está activa para recibir efectivo.")
-    actor = _actor_actual(actor, lambda usuario: puede_registrar_cobro(usuario) or puede_registrar_mensualidad(usuario))
+    actor = _actor_actual(actor, lambda usuario: puede_registrar_cobro(usuario) or puede_registrar_mensualidad(usuario) or puede_cobrar_evento(usuario))
     if not isinstance(fecha, datetime) or timezone.is_naive(fecha):
         raise ValidationError("La fecha del cobro debe proceder del servidor.")
     dia = timezone.localtime(fecha).date()
@@ -174,6 +176,9 @@ def registrar_movimiento_cobro(*, pago, jornada):
     elif isinstance(pago, PagoMensualidad):
         original = PagoMensualidad.objects.filter(pk=pago.pk).first()
         campos = {"pago_mensualidad_id": pago.pk}
+    elif isinstance(pago, PagoEvento):
+        original = PagoEvento.objects.filter(pk=pago.pk).first()
+        campos = {"pago_evento_id": pago.pk}
     else:
         raise ValidationError("La entrada de caja requiere un cobro confirmado real.")
     if original is None:
@@ -183,7 +188,7 @@ def registrar_movimiento_cobro(*, pago, jornada):
         if (anterior.jornada_id, anterior.monto, anterior.recibido_por_id) != (_id_jornada(jornada), original.monto, original.recibido_por_id):
             raise ValidationError("El cobro ya pertenece a otra entrada histórica de caja.")
         return anterior, False
-    permiso_cobro = puede_registrar_cobro if isinstance(original, PagoInscripcion) else puede_registrar_mensualidad
+    permiso_cobro = puede_registrar_cobro if isinstance(original, PagoInscripcion) else (puede_cobrar_evento if isinstance(original, PagoEvento) else puede_registrar_mensualidad)
     actor = _actor_actual(original.recibido_por, permiso_cobro)
     actual = jornada_para_cobro(actor=actor, fecha=original.fecha_confirmacion)
     if actual.pk != _id_jornada(jornada):
@@ -204,7 +209,7 @@ def jornadas_visibles(actor):
 def _movimientos_completos():
     return MovimientoCaja.objects.select_related(
         "jornada", "recibido_por", "pago_inscripcion__reversion", "pago_mensualidad__reversion",
-        "pago_mensualidad__mensualidad",
+        "pago_mensualidad__mensualidad", "pago_evento__reversion",
     )
 
 
@@ -239,12 +244,12 @@ def _resumen_actual(jornada, movimientos):
         pago = movimiento.pago_original
         reversion = getattr(pago, "reversion", None)
         monto_revertido = reversion.monto if reversion is not None else CERO
-        campo = "ingresos_inscripcion" if movimiento.pago_inscripcion_id else "ingresos_mensualidad"
+        campo = "ingresos_inscripcion" if movimiento.pago_inscripcion_id else ("ingresos_evento" if movimiento.pago_evento_id else "ingresos_mensualidad")
         importes[campo] += movimiento.monto
         importes["importe_reversiones"] += monto_revertido
         receptor = desglose.setdefault(movimiento.recibido_por_id, {
             "user_id": movimiento.recibido_por_id, "nombre": _nombre(movimiento.recibido_por),
-            "ingresos_inscripcion": CERO, "ingresos_mensualidad": CERO,
+            "ingresos_inscripcion": CERO, "ingresos_mensualidad": CERO, "ingresos_evento": CERO,
             "total": CERO, "reversiones": CERO, "neto_academico": CERO, "cantidad": 0,
         })
         receptor["cantidad"] += 1
@@ -269,7 +274,7 @@ def _resumen_actual(jornada, movimientos):
                 "monto": reversion.monto, "fecha": reversion.fecha_confirmacion.isoformat(),
                 "recibido_por_id": movimiento.recibido_por_id,
             })
-    importes["ingresos_brutos"] = importes["ingresos_inscripcion"] + importes["ingresos_mensualidad"]
+    importes["ingresos_brutos"] = importes["ingresos_inscripcion"] + importes["ingresos_mensualidad"] + importes["ingresos_evento"]
     importes["neto_academico"] = importes["ingresos_brutos"] - importes["importe_reversiones"]
     importes["por_conciliar"] = importes["importe_reversiones"]
     importes["efectivo_esperado"] = importes["fondo_inicial"] + importes["ingresos_brutos"]
@@ -313,9 +318,9 @@ def _snapshot_visible(snapshot, actor):
     visible = dict(snapshot)
     direccion = es_direccion_caja(actor)
     for clave in MONTOS_RESUMEN:
-        visible[clave] = Decimal(visible[clave])
+        visible[clave] = Decimal(visible.get(clave, "0.00"))
     visible["desglose_cajeros"] = [
-        {clave: Decimal(valor) if clave in ("ingresos_inscripcion", "ingresos_mensualidad", "total", "reversiones", "neto_academico") else valor for clave, valor in fila.items()}
+        {clave: Decimal(valor) if clave in ("ingresos_inscripcion", "ingresos_mensualidad", "ingresos_evento", "total", "reversiones", "neto_academico") else valor for clave, valor in fila.items()}
         for fila in snapshot.get("desglose_cajeros", ())
         if direccion or fila["user_id"] == actor.pk
     ]

@@ -19,7 +19,7 @@ CODIGOS_PERMISOS_MENSUALIDAD = frozenset({
 })
 CODIGO_PERMISO_ANULACION = "solicitar_anulacion_pago"
 CODIGOS_PERMISOS_CAJA_TODOS = (
-    CODIGOS_PERMISOS_CAJA | CODIGOS_PERMISOS_MENSUALIDAD | {CODIGO_PERMISO_ANULACION}
+    CODIGOS_PERMISOS_CAJA | CODIGOS_PERMISOS_MENSUALIDAD | {CODIGO_PERMISO_ANULACION, "registrar_cobro_evento"}
 )
 
 
@@ -38,6 +38,7 @@ class HabilitacionCaja(models.Model):
     class TipoCobro(models.TextChoices):
         INSCRIPCION = "INSCRIPCION", "Inscripción"
         MENSUALIDAD = "MENSUALIDAD", "Mensualidades"
+        EVENTO = "EVENTO", "Cuotas extraordinarias"
 
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     usuario = models.ForeignKey(
@@ -69,7 +70,7 @@ class HabilitacionCaja(models.Model):
                 name="usuarios_caja_sin_autoasignar",
             ),
             models.CheckConstraint(
-                condition=Q(tipo_cobro__in=("INSCRIPCION", "MENSUALIDAD")),
+                condition=Q(tipo_cobro__in=("INSCRIPCION", "MENSUALIDAD", "EVENTO")),
                 name="usuarios_caja_tipo_valido",
             ),
             models.CheckConstraint(
@@ -113,6 +114,8 @@ def codigos_permisos_caja(tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION):
         return CODIGOS_PERMISOS_CAJA
     if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD:
         return CODIGOS_PERMISOS_MENSUALIDAD
+    if tipo_cobro == "EVENTO":
+        return frozenset({"consultar_pagos", "registrar_cobro_evento"})
     raise ValidationError("El tipo de autorización de caja no es válido.")
 
 

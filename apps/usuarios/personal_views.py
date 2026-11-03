@@ -47,9 +47,10 @@ def _cuenta(request, pk, operacion):
     return cuenta
 
 
-def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caja_mensualidad=None):
+def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caja_mensualidad=None, form_caja_evento=None):
     caja_habilitada = tiene_habilitacion_caja(cuenta)
     caja_mensualidad_habilitada = tiene_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
+    ultima_evento = ultima_habilitacion_caja(cuenta,"EVENTO")
     ultima_caja = ultima_habilitacion_caja(cuenta)
     ultima_mensualidad = ultima_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
     return _context(
@@ -57,6 +58,9 @@ def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caj
         form_estado=form_estado or EstadoPersonalForm(actor=request.user, cuenta=cuenta),
         puede_gestionar_estado=puede_administrar_personal(request.user, "estado", cuenta),
         puede_restablecer=puede_administrar_personal(request.user, "credenciales", cuenta),
+        caja_evento_habilitada=tiene_habilitacion_caja(cuenta,"EVENTO"),
+        form_caja_evento=form_caja_evento or ConfirmarCajaForm(habilitada=tiene_habilitacion_caja(cuenta,"EVENTO"),tipo_cobro="EVENTO",permite_anulaciones=bool(ultima_evento and ultima_evento.habilitada and ultima_evento.permite_anulaciones)),
+        ultima_autorizacion_caja_evento=ultima_evento,
         caja_habilitada=caja_habilitada,
         ultima_autorizacion_caja=ultima_caja,
         puede_habilitar_caja=puede_habilitar_caja(request.user, cuenta),
@@ -189,13 +193,13 @@ def _cambiar_caja(request, pk, tipo_cobro):
         except ValidationError as error:
             form.add_error(None, error.messages)
         else:
-            nombre = "mensualidades" if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD else "inscripción"
+            nombre = dict(HabilitacionCaja.TipoCobro.choices)[tipo_cobro]
             messages.success(request, (
                 f"Autorización de caja de {nombre} guardada." if form.cleaned_data["habilitada"]
                 else f"Autorización de cobro de {nombre} revocada."
             ))
             return redirect("personal:detalle", pk=cuenta.pk)
-    formulario = "form_caja_mensualidad" if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD else "form_caja"
+    formulario = "form_caja_evento" if tipo_cobro == "EVENTO" else ("form_caja_mensualidad" if tipo_cobro == HabilitacionCaja.TipoCobro.MENSUALIDAD else "form_caja")
     return render(request, "usuarios/personal/detalle.html", _detalle_context(
         request, cuenta, **{formulario: form},
     ), status=400)
@@ -207,3 +211,11 @@ def _cambiar_caja(request, pk, tipo_cobro):
 @sensitive_post_parameters()
 def caja_mensualidad(request, pk):
     return _cambiar_caja(request, pk, HabilitacionCaja.TipoCobro.MENSUALIDAD)
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("POST",))
+@sensitive_post_parameters()
+def caja_evento(request, pk):
+    return _cambiar_caja(request, pk, "EVENTO")

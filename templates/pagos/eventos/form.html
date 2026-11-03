@@ -1,0 +1,6 @@
+{% extends "pagos/eventos/base.html" %}
+{% block enrollment_content %}
+<a href="{% url 'pagos:eventos' %}">Cuotas extraordinarias</a><h2>{{ titulo }}</h2>
+{% if solicitud %}<section class="enrollment-panel"><h3>{{ solicitud.evento.nombre }}</h3><p>{{ solicitud.responsable }} · {{ solicitud.get_estado_display }}</p><p>Importe completo: <strong>Q{{ solicitud.monto|floatformat:"2u" }}</strong></p><p>Fecha límite: {{ solicitud.evento.fecha_limite|date:"d/m/Y" }}. Sin mora ni recargos.</p></section>{% endif %}
+<form method="post" class="enrollment-panel">{% csrf_token %}{{ form.non_field_errors }}{% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}<div class="enrollment-form-grid">{% for field in form.visible_fields %}{% include "inscripciones/includes/campo.html" with field=field %}{% endfor %}</div><button class="enrollment-button enrollment-button-primary" type="submit">Guardar</button></form>
+{% endblock %}

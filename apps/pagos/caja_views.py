@@ -183,8 +183,8 @@ def movimientos(request):
         if datos.get("cajero"):
             registros = registros.filter(recibido_por_id=datos["cajero"])
         if datos.get("tipo"):
-            registros = registros.filter(**{"pago_inscripcion__isnull": datos["tipo"] != "INSCRIPCION"})
-        anulados = Q(pago_inscripcion__reversion__isnull=False) | Q(pago_mensualidad__reversion__isnull=False)
+            registros = registros.filter(**{{"INSCRIPCION":"pago_inscripcion__isnull","MENSUALIDAD":"pago_mensualidad__isnull","EVENTO":"pago_evento__isnull"}[datos["tipo"]]:False})
+        anulados = Q(pago_inscripcion__reversion__isnull=False) | Q(pago_mensualidad__reversion__isnull=False) | Q(pago_evento__reversion__isnull=False)
         if datos.get("estado") == "ANULADO":
             registros = registros.filter(anulados)
         elif datos.get("estado") == "CONFIRMADO":

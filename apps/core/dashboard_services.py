@@ -66,7 +66,9 @@ def _caja(actor):
         # Todas las reversiones siguen sin tratamiento físico en la política actual.
         # No filtrar por ciclo: es una incidencia institucional, no ingreso del ciclo.
         reversiones = ReversionPago.objects.aggregate(cantidad=Count("pk"), monto=Sum(centavos("monto")))
-        resultado["anulaciones"] = {"cantidad": reversiones["cantidad"], "monto": importe(reversiones["monto"])}
+        from apps.pagos.evento_models import ReversionEvento
+        eventos = ReversionEvento.objects.aggregate(cantidad=Count("pk"), monto=Sum(centavos("monto")))
+        resultado["anulaciones"] = {"cantidad": reversiones["cantidad"]+eventos["cantidad"], "monto": importe(reversiones["monto"])+importe(eventos["monto"])}
     return resultado
 
 
@@ -129,6 +131,7 @@ def indicadores_dashboard(*, actor, parametros):
                 "tarjetas": [(etiqueta, recaudacion[clave]) for tipo, etiqueta, clave in (
                     ("INSCRIPCION", "Inscripciones recibidas", "Inscripciones"),
                     ("MENSUALIDAD", "Mensualidades recibidas", "Mensualidades"),
+                    ("EVENTO", "Cuotas extraordinarias / eventos", "Cuotas extraordinarias / eventos"),
                 ) if tipo in finanzas["tipos"]] + [("Neto académico propio" if not financiero else "Neto académico vigente", recaudacion["Neto académico vigente"])],
             }
             if recaudacion.get("Mora"):
