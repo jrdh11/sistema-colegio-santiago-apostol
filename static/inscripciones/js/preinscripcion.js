@@ -37,11 +37,6 @@
     birth.addEventListener("input", updateAge); updateAge();
   }
 
-  const phoneCheckbox = field("posee_telefono_propio"), phone = field("telefono_propio");
-  if (phoneCheckbox && phone) {
-    const updatePhone = () => { show(form.querySelector("[data-phone-field]"), phoneCheckbox.checked); phone.required = phoneCheckbox.checked; if (!phoneCheckbox.checked) phone.value = ""; };
-    phoneCheckbox.addEventListener("change", updatePhone); updatePhone();
-  }
   const relationship = field("parentesco"), relationshipOther = field("especificacion_parentesco");
   if (relationship && relationshipOther) {
     const updateRelationship = () => { const other = relationship.value === "OTRO"; show(form.querySelector("[data-other-relationship]"), other); relationshipOther.required = other; if (!other) relationshipOther.value = ""; };

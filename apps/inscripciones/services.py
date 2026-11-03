@@ -73,6 +73,7 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                                                    token_registro=token_registro, datos=datos)
                 else:
                     encargado = Encargado.objects.create(
+                        nombre_completo=datos.get("encargado_nombre_completo", ""),
                         nombres=datos.get("encargado_nombres", ""), apellidos=datos.get("encargado_apellidos", ""),
                         telefono=datos.get("encargado_telefono", ""), telefono_alternativo=datos.get("encargado_telefono_alternativo", ""),
                     )

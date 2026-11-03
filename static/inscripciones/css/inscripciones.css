@@ -177,3 +177,6 @@
 
 .record-photo-empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: .5rem; font-size: .85rem; }
 .record-photo[hidden] { display: none; }
+
+.guardian-search { min-width: 0; }
+.guardian-results button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; }

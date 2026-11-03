@@ -44,7 +44,7 @@ class PreinscripcionForm(CapturaBecaForm):
     sexo = forms.ChoiceField(label="Sexo", choices=(("", "Selecciona"), ("HOMBRE", "Hombre"), ("MUJER", "Mujer")))
     codigo_personal = forms.CharField(label="Código personal", max_length=64, required=False)
     fotografia = forms.FileField(label="Fotografía", required=False, help_text="JPEG o PNG, hasta 5 MiB.", widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png", "data-max-bytes": MAX_FOTO_BYTES}))
-    posee_telefono_propio = forms.BooleanField(label="Tiene teléfono propio", required=False)
+    posee_telefono_propio = forms.BooleanField(required=False, widget=forms.HiddenInput)
     telefono_propio = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono propio", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
     direccion = forms.CharField(label="Dirección de residencia", max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
     oferta = forms.ModelChoiceField(label="Oferta académica", queryset=OfertaAcademica.objects.none(), empty_label="Selecciona una oferta")
@@ -62,8 +62,9 @@ class PreinscripcionForm(CapturaBecaForm):
     estudia_en_colegio = forms.BooleanField(label="Estudió el año anterior en este colegio", required=False)
     establecimiento_origen = forms.CharField(label="Establecimiento de origen", max_length=255, required=False)
     tipo_establecimiento = forms.ChoiceField(label="Tipo de establecimiento", choices=(("", "Selecciona"), *Inscripcion.TipoEstablecimiento.choices), required=False)
-    encargado_nombres = forms.CharField(label="Nombres del encargado", max_length=120)
-    encargado_apellidos = forms.CharField(label="Apellidos del encargado", max_length=120)
+    encargado_nombre_completo = forms.CharField(label="Nombre completo del encargado", max_length=241, required=False, widget=forms.TextInput(attrs={"autocomplete": "off"}), help_text="Escribe el nombre completo o selecciona una persona registrada.")
+    encargado_nombres = forms.CharField(max_length=120, required=False, widget=forms.HiddenInput)
+    encargado_apellidos = forms.CharField(max_length=120, required=False, widget=forms.HiddenInput)
     encargado_telefono = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono del encargado", error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
     encargado_telefono_alternativo = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono alternativo", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8}))
     parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), ("PADRE", "Padre"), ("MADRE", "Madre"), ("OTRO", "Otro encargado")))
@@ -83,6 +84,10 @@ class PreinscripcionForm(CapturaBecaForm):
         self.estudiante = estudiante_existente
         self.posibles_duplicados = []
         super().__init__(*args, **kwargs)
+        self.fields["encargado_nombre_completo"].required = not self.estudiante and (
+            not self.is_bound or "encargado_nombre_completo" in self.data
+        )
+        self.fields["telefono_propio"].help_text = "Opcional. Si lo proporcionas, escribe ocho dígitos."
         self.puede_cobrar = puede_registrar_cobro(actor)
         self.fields.update({name: deepcopy(field) for name, field in PagoInicialForm.base_fields.items()})
         ofertas = ofertas_disponibles()
@@ -126,6 +131,13 @@ class PreinscripcionForm(CapturaBecaForm):
 
     def clean(self):
         datos = super().clean()
+        # Compatibilidad con formularios anteriores; nunca dividir un nombre libre.
+        if "encargado_nombre_completo" not in self.data:
+            datos["encargado_nombre_completo"] = " ".join(
+                str(datos.get(c, "")).strip() for c in ("encargado_nombres", "encargado_apellidos")
+            ).strip()
+        elif not datos.get("encargado_seleccion"):
+            datos["encargado_nombres"] = datos["encargado_apellidos"] = ""
         accion = datos.get("accion_registro") or "PREINSCRIPCION"
         datos["accion_registro"] = accion
         if hasattr(self.data, "getlist") and any(len(self.data.getlist(name)) > 1 for name in self.fields):
@@ -213,15 +225,12 @@ class PreinscripcionForm(CapturaBecaForm):
         fecha = datos.get("fecha_nacimiento")
         if fecha and fecha > timezone.localdate():
             self.add_error("fecha_nacimiento", "La fecha de nacimiento no puede ser futura.")
-        for name in ("nombres", "apellidos", "encargado_nombres", "encargado_apellidos"):
+        for name in ("nombres", "apellidos", "encargado_nombre_completo"):
             if name in datos:
                 datos[name] = " ".join(datos[name].split())
                 if not datos[name]:
                     self.add_error(name, "Este campo es obligatorio.")
-        if datos.get("posee_telefono_propio") and not datos.get("telefono_propio"):
-            self.add_error("telefono_propio", "Ingresa el teléfono propio o desmarca la opción.")
-        if not datos.get("posee_telefono_propio"):
-            datos["telefono_propio"] = ""
+        datos["posee_telefono_propio"] = bool(datos.get("telefono_propio"))
         if datos.get("parentesco") == "OTRO" and not datos.get("especificacion_parentesco"):
             self.add_error("especificacion_parentesco", "Especifica la relación del otro encargado.")
         if datos.get("parentesco") != "OTRO":
@@ -240,7 +249,7 @@ class PreinscripcionForm(CapturaBecaForm):
             except ValidationError as error:
                 _model_errors(self, error)
         if all(name in datos for name in ("encargado_nombres", "encargado_apellidos", "encargado_telefono")):
-            encargado = Encargado(nombres=datos["encargado_nombres"], apellidos=datos["encargado_apellidos"], telefono=datos["encargado_telefono"], telefono_alternativo=datos.get("encargado_telefono_alternativo", ""))
+            encargado = Encargado(nombre_completo=datos.get("encargado_nombre_completo", ""), nombres=datos["encargado_nombres"], apellidos=datos["encargado_apellidos"], telefono=datos["encargado_telefono"], telefono_alternativo=datos.get("encargado_telefono_alternativo", ""))
             try:
                 encargado.full_clean()
             except ValidationError as error:

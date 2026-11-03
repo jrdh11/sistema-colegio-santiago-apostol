@@ -36,13 +36,13 @@ class EstudianteAdmin(ConsultaTecnicaAdmin):
 
 @admin.register(Encargado)
 class EncargadoAdmin(ConsultaTecnicaAdmin):
-    list_display = ("nombres", "apellidos", "creado_en")
-    search_fields = ("nombres", "apellidos")
+    list_display = ("nombre_completo", "creado_en")
+    search_fields = ("nombre_completo",)
 
 
 @admin.register(EstudianteEncargado)
 class EstudianteEncargadoAdmin(ConsultaTecnicaAdmin):
     list_display = ("estudiante", "encargado", "parentesco", "principal")
     list_filter = ("parentesco", "principal")
-    search_fields = ("estudiante__nombres", "estudiante__apellidos", "encargado__nombres", "encargado__apellidos")
+    search_fields = ("estudiante__nombres", "estudiante__apellidos", "encargado__nombre_completo")
     list_select_related = ("estudiante", "encargado")

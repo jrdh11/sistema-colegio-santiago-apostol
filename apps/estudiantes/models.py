@@ -145,8 +145,9 @@ class Estudiante(ExpedienteValidado):
 
 
 class Encargado(ExpedienteValidado):
-    nombres = models.CharField(max_length=120)
-    apellidos = models.CharField(max_length=120)
+    nombre_completo = models.CharField(max_length=241, blank=True, default="")
+    nombres = models.CharField(max_length=120, blank=True)
+    apellidos = models.CharField(max_length=120, blank=True)
     telefono = models.CharField("teléfono", max_length=8, validators=[telefono_guatemala])
     telefono_alternativo = models.CharField("teléfono alternativo", max_length=8, blank=True, validators=[telefono_guatemala])
     creado_en = models.DateTimeField(auto_now_add=True)
@@ -157,16 +158,16 @@ class Encargado(ExpedienteValidado):
     def clean(self):
         super().clean()
         self._validar_datos_corregibles()
-        self.proteger_datos(("nombres", "apellidos", "telefono", "telefono_alternativo"))
+        self.proteger_datos(("nombre_completo", "nombres", "apellidos", "telefono", "telefono_alternativo"))
 
     def _validar_datos_corregibles(self):
         self.nombres, self.apellidos = normalizar_nombre(self.nombres), normalizar_nombre(self.apellidos)
-        if not self.nombres or not self.apellidos:
-            raise ValidationError("Introduce los nombres y apellidos del encargado.")
-
-    @property
-    def nombre_completo(self):
-        return f"{self.nombres} {self.apellidos}"
+        if not self.nombre_completo:
+            if not self.nombres or not self.apellidos:
+                raise ValidationError("Introduce el nombre completo del encargado.")
+            self.nombre_completo = f"{self.nombres} {self.apellidos}"
+        if not self.nombre_completo.strip():
+            raise ValidationError("Introduce el nombre completo del encargado.")
 
     def __str__(self):
         return self.nombre_completo

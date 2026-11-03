@@ -104,6 +104,11 @@ class SolicitudCorreccionForm(FormularioCerrado):
             elif isinstance(campo_modelo, TextField):
                 opciones["widget"] = forms.Textarea(attrs={"rows": 2})
             campo = campo_modelo.formfield(**opciones)
+            if clave in ("encargado.nombres", "encargado.apellidos"):
+                campo.widget = forms.HiddenInput()
+                campo.disabled = True
+            if clave == "encargado.nombre_completo":
+                campo.required = True
             if clave == "inscripcion.oferta":
                 disponibles = OfertaAcademica.objects.disponibles().filter(
                     ciclo_escolar_id=inscripcion.ciclo_escolar_id,
@@ -144,6 +149,7 @@ class SolicitudCorreccionForm(FormularioCerrado):
                     "actual": presentar_valor(clave, self.datos_actuales.get(clave), self.inscripcion),
                 }
                 for clave in CAMPOS_CORREGIBLES if clave.startswith(f"{entidad}.")
+                and clave not in ("encargado.nombres", "encargado.apellidos")
             ]
             if campos:
                 resultado.append({"titulo": titulo, "campos": campos})

@@ -11,7 +11,7 @@ from apps.core.permissions import has_institutional_permission
 from apps.estudiantes.models import Encargado
 
 
-CAMPOS = ("nombres", "apellidos", "telefono", "telefono_alternativo")
+CAMPOS = ("nombre_completo", "nombres", "apellidos", "telefono", "telefono_alternativo")
 SALT = "inscripciones.encargado.seleccion.v1"
 
 
@@ -57,6 +57,7 @@ def validar_encargado(*, actor, seleccion, token_registro, datos):
             raise ValueError
     except (signing.BadSignature, KeyError, ValueError, TypeError, Encargado.DoesNotExist) as error:
         raise ValidationError({"encargado_seleccion": "Busca y selecciona nuevamente al encargado; la selección no es válida o sus datos cambiaron."}) from error
-    if any(" ".join(str(datos.get("encargado_" + c, "")).split()) != getattr(encargado, c) for c in CAMPOS):
+    campos = ("nombre_completo", "telefono", "telefono_alternativo") if "encargado_nombre_completo" in datos else CAMPOS[1:]
+    if any(" ".join(str(datos.get("encargado_" + c, "")).split()) != " ".join(getattr(encargado, c).split()) for c in campos):
         raise ValidationError({"encargado_seleccion": "Los datos del encargado seleccionado son compartidos. Utiliza el procedimiento de corrección autorizado; no se modifican desde esta inscripción."})
     return encargado

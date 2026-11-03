@@ -217,3 +217,13 @@ a.sidebar-link:hover { color: var(--csa-white); background: rgba(255, 255, 255, 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Navegaci?n com?n en p?ginas institucionales largas. */
+.csa-back-top { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); width: 44px; height: 44px; border: 0; border-radius: 50%; background: #101E3B; color: #fff; display: grid; place-items: center; box-shadow: 0 2px 7px #101e3b40; z-index: 1020; transition: background-color .15s, transform .15s; }
+.csa-back-top[hidden] { display: none; }
+.csa-back-top:hover { transform: translateY(-2px); }
+.csa-back-top:focus-visible { outline: 3px solid #F8D447; outline-offset: 3px; }
+.dashboard-main { padding-bottom: 5rem; }
+@media (max-width: 575px) { .csa-back-top { right: .65rem; bottom: .65rem; } }
+@media (prefers-reduced-motion: reduce) { .csa-back-top { transition: none; } }
+@media print { .csa-back-top { display: none !important; } }

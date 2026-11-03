@@ -5,6 +5,7 @@ STUDENT_FIELDS = (
     "fotografia", "posee_telefono_propio", "telefono_propio", "direccion",
 )
 GUARDIAN_FIELDS = (
+    "encargado_nombre_completo",
     "encargado_nombres", "encargado_apellidos", "encargado_telefono",
     "encargado_telefono_alternativo", "parentesco", "especificacion_parentesco",
 )

@@ -24,6 +24,7 @@ _DEFINICIONES = (
     ("estudiante.direccion", "Dirección", "Estudiante"),
     ("estudiante.telefono_propio", "Teléfono propio", "Estudiante"),
     ("encargado.nombres", "Nombres", "Encargado principal"),
+    ("encargado.nombre_completo", "Nombre completo", "Encargado principal"),
     ("encargado.apellidos", "Apellidos", "Encargado principal"),
     ("encargado.telefono", "Teléfono", "Encargado principal"),
     ("encargado.telefono_alternativo", "Teléfono alternativo", "Encargado principal"),

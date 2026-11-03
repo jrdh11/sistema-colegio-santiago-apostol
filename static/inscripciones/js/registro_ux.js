@@ -6,27 +6,37 @@
   const field = name => form.elements.namedItem(name);
   const search = form.querySelector("[data-guardian-search]");
   if (search) {
-    const input = search.querySelector("#guardian-query");
+    const input = field("encargado_nombre_completo");
     const status = search.querySelector("[data-guardian-status]");
     const list = search.querySelector("[data-guardian-results]");
     const next = search.querySelector("[data-guardian-next]");
     const clear = search.querySelector("[data-guardian-clear]");
     const shared = search.querySelector("[data-guardian-shared]");
     const selection = field("encargado_seleccion");
-    const names = ["nombres", "apellidos", "telefono", "telefono_alternativo"];
-    let page = 1, query = "", generation = 0;
+    const phones = ["telefono", "telefono_alternativo"];
+    let page = 1, query = "", generation = 0, timer;
+    input.setAttribute("aria-controls", "guardian-results");
+    input.setAttribute("aria-expanded", "false");
+    const resetResults = () => { list.replaceChildren(); next.hidden = true; input.setAttribute("aria-expanded", "false"); };
     const lock = selected => {
-      names.forEach(name => { field(`encargado_${name}`).readOnly = selected; });
+      phones.forEach(name => { field(`encargado_${name}`).readOnly = selected; });
       clear.hidden = shared.hidden = !selected;
     };
-    search.hidden = false;
+    const invalidate = () => {
+      ++generation; clearTimeout(timer); resetResults();
+      if (selection.value) {
+        selection.value = ""; lock(false);
+        phones.forEach(name => { field(`encargado_${name}`).value = ""; });
+        status.textContent = "Selección anterior descartada. Selecciona otra persona o completa los datos de un encargado nuevo.";
+      }
+    };
     lock(Boolean(selection.value));
     if (selection.value) status.textContent = "Encargado registrado seleccionado. Revisa la relación con este estudiante.";
     const find = async (more = false) => {
-      if (!more) { page = 1; query = input.value.trim(); }
+      if (!more) { page = 1; query = input.value.trim().slice(0, 100); }
       const request = ++generation;
-      next.hidden = true; list.replaceChildren();
-      if (query.length < 3) { status.textContent = "Escribe al menos tres caracteres."; return; }
+      resetResults();
+      if (query.length < 3) return;
       status.textContent = "Buscando…";
       const params = new URLSearchParams({q: query, page, token_registro: field("token_registro").value});
       try {
@@ -37,35 +47,42 @@
         data.resultados.forEach(contact => {
           const li = document.createElement("li"), button = document.createElement("button");
           button.type = "button"; button.className = "enrollment-button enrollment-button-secondary";
-          button.textContent = `${contact.nombres} ${contact.apellidos} · ${contact.telefono}`;
+          button.textContent = `${contact.nombre_completo} · ${contact.telefono} · Contacto ${contact.referencia}`;
           button.addEventListener("click", () => {
-            ++generation;
-            names.forEach(name => {
-              field(`encargado_${name}`).value = contact[name];
-              field(`encargado_${name}`).dispatchEvent(new Event("input"));
-            });
+            ++generation; clearTimeout(timer);
+            input.value = contact.nombre_completo;
+            phones.forEach(name => { field(`encargado_${name}`).value = contact[name]; field(`encargado_${name}`).dispatchEvent(new Event("input")); });
             selection.value = contact.seleccion; lock(true);
             field("parentesco").value = ""; field("especificacion_parentesco").value = "";
             field("parentesco").dispatchEvent(new Event("change"));
-            list.replaceChildren(); next.hidden = true;
+            resetResults();
             status.textContent = "Encargado registrado seleccionado. No se modificará su información compartida.";
             field("parentesco").focus();
           });
           li.append(button); list.append(li);
         });
         next.hidden = !data.siguiente;
-        status.textContent = data.resultados.length ? `Página ${page}. Selecciona el contacto correcto.` : "Sin coincidencias. Puedes registrar un encargado nuevo.";
-      } catch { if (request === generation) status.textContent = "No se pudo consultar. Revisa tu sesión e intenta nuevamente."; }
+        input.setAttribute("aria-expanded", String(data.resultados.length > 0));
+        status.textContent = data.resultados.length ? `Página ${page}. Selecciona el contacto correcto o continúa como nuevo.` : "Sin coincidencias. Puedes registrar un encargado nuevo.";
+      } catch { if (request === generation) status.textContent = "No se pudo consultar. Puedes registrar manualmente un encargado nuevo o revisar tu sesión."; }
     };
-    search.querySelector("[data-guardian-find]").addEventListener("click", () => find());
-    input.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); find(); } });
-    next.addEventListener("click", () => { page++; find(true); });
-    clear.addEventListener("click", () => {
-      ++generation; selection.value = ""; lock(false);
-      names.forEach(name => { field(`encargado_${name}`).value = ""; field(`encargado_${name}`).dispatchEvent(new Event("input")); });
-      status.textContent = "Busca otro contacto o completa los datos de un encargado nuevo.";
-      input.focus();
+    input.addEventListener("input", () => { invalidate(); timer = setTimeout(() => find(), 300); });
+    input.addEventListener("keydown", event => {
+      if (event.key === "ArrowDown" && list.firstElementChild) { event.preventDefault(); list.querySelector("button").focus(); }
+      if (event.key === "Enter" && !selection.value) { event.preventDefault(); clearTimeout(timer); find(); }
+      if (event.key === "Escape") { ++generation; clearTimeout(timer); resetResults(); }
     });
+    list.addEventListener("keydown", event => {
+      const buttons = [...list.querySelectorAll("button")], index = buttons.indexOf(document.activeElement);
+      if (event.key === "Escape") { ++generation; resetResults(); input.focus(); }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const target = index + (event.key === "ArrowDown" ? 1 : -1);
+        (buttons[target] || input).focus();
+      }
+    });
+    next.addEventListener("click", () => { page++; find(true); });
+    clear.addEventListener("click", () => { invalidate(); input.value = ""; input.focus(); });
   }
 
   const photo = field("fotografia"), root = form.querySelector("[data-photo-capture]");

@@ -167,6 +167,9 @@ def _candidatos_validados(entidades, propuestas):
             raise ValidationError("El valor propuesto no corresponde al campo seleccionado.")
         campo = candidato._meta.get_field(definicion.atributo)
         setattr(candidato, definicion.atributo, campo.to_python(valor))
+    if {"encargado.nombres", "encargado.apellidos"} & propuestas.keys() and "encargado.nombre_completo" not in propuestas:
+        encargado = candidatos["encargado"]
+        encargado.nombre_completo = f"{encargado.nombres} {encargado.apellidos}".strip()
     if candidatos["inscripcion"].tipo_ingreso != "TRASLADO":
         candidatos["inscripcion"].traslado_verificado_por = None
     candidatos["estudiante"].posee_telefono_propio = bool(candidatos["estudiante"].telefono_propio)
@@ -272,7 +275,7 @@ def _aplicar_cambios_validos(solicitud, candidatos, actor):
     if any(clave.startswith("encargado.") for clave in claves):
         cambios = {
             atributo: getattr(encargado, atributo)
-            for atributo in ("nombres", "apellidos", "telefono", "telefono_alternativo")
+            for atributo in ("nombre_completo", "nombres", "apellidos", "telefono", "telefono_alternativo")
             if f"encargado.{atributo}" in claves
         }
         models.QuerySet(model=Encargado).filter(pk=encargado.pk).update(**cambios)

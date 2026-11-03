@@ -317,8 +317,8 @@ def buscar_encargados(request):
         return JsonResponse({"error": "Escribe entre 3 y 100 caracteres y una página válida."}, status=400)
     contactos = encargados_disponibles()
     for palabra in query.split():
-        contactos = contactos.filter(Q(nombres__icontains=palabra) | Q(apellidos__icontains=palabra) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
-    filas = list(contactos.order_by("apellidos", "nombres", "pk")[(page-1)*10:page*10+1])
-    return JsonResponse({"resultados": [{**{c: getattr(e, c) for c in CAMPOS},
+        contactos = contactos.filter(Q(nombre_completo__icontains=palabra) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
+    filas = list(contactos.order_by("nombre_completo", "pk")[(page-1)*10:page*10+1])
+    return JsonResponse({"resultados": [{**{c: getattr(e, c) for c in CAMPOS}, "referencia": e.pk,
                          "seleccion": seleccion_encargado(request.user, e, token)} for e in filas[:10]],
                          "siguiente": len(filas) > 10, "pagina": page})
