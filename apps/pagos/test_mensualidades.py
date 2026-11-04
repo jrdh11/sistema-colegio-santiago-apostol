@@ -29,7 +29,7 @@ from .mensual_services import (
 )
 from .models import PagoInscripcion
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
-from .services import confirmar_pago
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import asegurar_jornada_pruebas, cerrar_jornada_vacia_pruebas
 from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 

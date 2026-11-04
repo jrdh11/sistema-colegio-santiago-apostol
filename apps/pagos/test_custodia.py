@@ -31,7 +31,7 @@ from .custodia_services import (
 )
 from .denominaciones import DENOMINACIONES
 from .models import PagoInscripcion
-from .services import confirmar_pago
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import cantidades_para_arqueo_pruebas
 
 

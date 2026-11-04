@@ -87,9 +87,9 @@ class SeguridadPreinscripcionHTTPTests(RegistroHTTPBase):
         self.client.force_login(self.escritor)
         datos = self.obtener_datos()
         response = self.client.post(reverse("inscripciones:nueva"), datos)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(Inscripcion.objects.count(), 1)
-        self.assertEqual(self.client.get(response.url).status_code, 200)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Inscripcion.objects.count(), 0)
+        self.assertContains(response, 'no está habilitada')
         self.assertEqual(self.client.get(reverse("inscripciones:listado")).status_code, 403)
         self.assertFalse(has_institutional_permission(self.escritor, "usuarios.consultar_inscripciones"))
 
@@ -138,8 +138,9 @@ class SeguridadPreinscripcionHTTPTests(RegistroHTTPBase):
         datos = self.obtener_datos(client=client)
         datos["csrfmiddlewaretoken"] = client.cookies["csrftoken"].value
         response = client.post(reverse("inscripciones:nueva"), datos)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(Inscripcion.objects.count(), 1)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Inscripcion.objects.count(), 0)
+        self.assertContains(response, 'no está habilitada')
 
     def test_post_con_campos_administrativos_o_costos_ajenos_se_rechaza_sin_escribir(self):
         datos = self.obtener_datos(
@@ -298,7 +299,8 @@ class SeguridadPreinscripcionHTTPTests(RegistroHTTPBase):
         before_permissions = list(user_model.user_permissions.through.objects.order_by("pk").values_list())
         datos = self.obtener_datos(is_staff="on", is_superuser="on", groups=Group.objects.get(name="Dirección").pk)
         response = self.client.post(reverse("inscripciones:nueva"), datos)
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Inscripcion.objects.count(), 0)
         self.assertEqual(list(user_model.objects.order_by("pk").values_list()), before_users)
         self.assertEqual(list(Group.objects.order_by("pk").values_list()), before_groups)
         self.assertEqual(list(user_model.groups.through.objects.order_by("pk").values_list()), before_memberships)
@@ -342,13 +344,13 @@ class FotografiasPrivadasHTTPTests(RegistroHTTPBase):
         response = self.client.generic(
             "POST", reverse("inscripciones:nueva"), data=body, content_type=MULTIPART_CONTENT,
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(int(response.wsgi_request.META["CONTENT_LENGTH"]), len(body))
-        self.assertEqual(Inscripcion.objects.count(), 1)
-        self.assertEqual(Estudiante.objects.count(), 1)
-        foto = Inscripcion.objects.get().estudiante.fotografia
-        with foto.open("rb") as handle:
-            bytes_guardados = handle.read()
+        self.assertEqual(Inscripcion.objects.count(), 0)
+        self.assertEqual(Estudiante.objects.count(), 0)
+        # La carga válida se procesa, pero no crea matrícula sin pago.
+        foto = response.context['form'].cleaned_data['fotografia']
+        bytes_guardados = foto.read()
         self.assertLess(len(bytes_guardados), 5 * 1024 * 1024)
         Image.open(BytesIO(bytes_guardados)).verify()
 

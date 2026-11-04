@@ -26,7 +26,7 @@ from .custodia_policy import puede_operar_custodia
 from .custodia_services import _minutos_reserva, cancelar_entrega, custodia_actual, iniciar_control
 from .models import PagoInscripcion
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
-from .services import confirmar_pago
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 
 
 class OperacionCajerosTests(RegistroHTTPBase):

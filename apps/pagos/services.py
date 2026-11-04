@@ -131,8 +131,8 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
             resumen = resumen_inscripcion(actual)
             if resumen["saldo"] <= CERO:
                 raise ValidationError("La inscripción no tiene saldo pendiente.")
-            if importe > resumen["saldo"]:
-                raise ValidationError("El monto recibido no puede superar el saldo pendiente.")
+            if importe != resumen["saldo"]:
+                raise ValidationError("Debes recibir el saldo completo de inscripción; no se admiten pagos parciales.")
             if actual.moneda != "GTQ" or actual.tarifa.oferta_id != actual.oferta_id:
                 raise ValidationError("La obligación histórica no es compatible con la inscripción.")
             from apps.inscripciones.ingreso import validar_formalizacion

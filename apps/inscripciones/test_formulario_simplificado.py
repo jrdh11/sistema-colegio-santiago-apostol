@@ -20,6 +20,16 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         super().setUpTestData()
         cls.registrador.groups.add(Group.objects.get(name=SECRETARIAT))
 
+    def setUp(self):
+        super().setUp()
+        from apps.usuarios.personal_services import habilitar_caja_personal
+        from apps.pagos.testing import asegurar_jornada_pruebas
+        autoridad=get_user_model().objects.create_user(username='simplificado_direccion_caja')
+        autoridad.groups.add(Group.objects.get(name=DIRECTION))
+        self.registrador.user_permissions.clear()
+        habilitar_caja_personal(actor=autoridad,objetivo_pk=self.registrador.pk,habilitada=True)
+        asegurar_jornada_pruebas(actor=self.registrador)
+
     def nuevo(self, **cambios):
         datos = self.obtener_datos(**cambios)
         datos.pop("encargado_nombres", None)
@@ -28,7 +38,7 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         return datos
 
     def guardar(self, datos):
-        respuesta = self.client.post(reverse("inscripciones:nueva"), datos)
+        respuesta = self.post_integrado(datos)
         self.assertEqual(respuesta.status_code, 302, getattr(respuesta, "context", None))
         return Inscripcion.objects.latest("pk")
 
@@ -70,7 +80,7 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         encargado = registro.estudiante.encargado_principal.encargado
         self.assertEqual(encargado.nombre_completo, self.nombre)
         self.assertEqual((encargado.nombres, encargado.apellidos), ("", ""))
-        self.assertEqual(registro.estado, "PREINSCRITO")
+        self.assertEqual(registro.estado, "INSCRITO")
         self.assertFalse(registro.estudiante.fotografia)
         self.assertContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), self.nombre)
         direccion = get_user_model().objects.create_user(username="direccion_simplificacion")

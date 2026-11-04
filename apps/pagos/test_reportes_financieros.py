@@ -27,7 +27,8 @@ from .mensual_services import confirmar_pago_mensualidad
 from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .models import PagoInscripcion
 from .reportes_financieros import estado_cuenta, exigir_finanzas
-from .services import confirmar_pago, resumen_inscripcion
+from .services import resumen_inscripcion
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import asegurar_jornada_pruebas
 
 

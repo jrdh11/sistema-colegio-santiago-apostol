@@ -139,7 +139,40 @@ def comprobante(request, identificador):
         ), identificador=identificador,
     )
     preparar_pago(request.user, pago)
+    from .recepcion_models import RecepcionInscripcion
+    from .policy import puede_registrar_mensualidad
+    from apps.core.role_catalog import DIRECTION
+    recepcion = RecepcionInscripcion.objects.filter(pago_inscripcion=pago).first()
+    ver_recepcion = bool(recepcion and (not recepcion.detalle['mensualidades']
+        or puede_registrar_mensualidad(request.user)
+        or request.user.groups.filter(name=DIRECTION).exists()))
     return render(request, "pagos/comprobante.html", _context(
         request, pago=pago, inscripcion=pago.inscripcion,
+        puede_ver_recepcion=ver_recepcion,
         puede_consultar_inscripciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
     ))
+
+
+@active_login_required
+@never_cache
+@require_http_methods(('GET',))
+def recepcion_integrada(request, identificador):
+    from .recepcion_models import RecepcionInscripcion
+    from .policy import puede_registrar_mensualidad
+    from apps.core.role_catalog import DIRECTION
+    if not puede_consultar_pagos(request.user):
+        raise PermissionDenied
+    recibo = get_object_or_404(RecepcionInscripcion.objects.select_related(
+        'pago_inscripcion__inscripcion__estudiante','pago_inscripcion__inscripcion__ciclo_escolar',
+        'pago_inscripcion__inscripcion__oferta__grado','pago_inscripcion__recibido_por'),
+        pago_inscripcion__identificador=identificador)
+    pago = recibo.pago_inscripcion
+    # El comprobante compuesto exige alcance financiero para todos sus conceptos.
+    if recibo.detalle['mensualidades'] and not (
+        puede_registrar_mensualidad(request.user) or request.user.groups.filter(name=DIRECTION).exists()
+    ):
+        raise PermissionDenied
+    preparar_pago(request.user, pago)
+    return render(request, 'pagos/recepcion_integrada.html', _context(request,
+        pago=pago, inscripcion=pago.inscripcion, recibo=recibo,
+        puede_consultar_inscripciones=has_institutional_permission(request.user, 'usuarios.consultar_inscripciones')))

@@ -1,7 +1,7 @@
 {% extends "pagos/base.html" %}
-{% block title %}Registrar abono de inscripción{% endblock %}
+{% block title %}Liquidar inscripción{% endblock %}
 {% block enrollment_content %}
-<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#pagos-inscripcion">Volver al expediente</a><h2>Registrar abono</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#pagos-inscripcion">Volver al expediente</a><h2>Liquidar inscripción</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
 <section class="enrollment-panel">{% include "pagos/includes/resumen.html" %}</section>
 {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=True %}
 {% if form %}

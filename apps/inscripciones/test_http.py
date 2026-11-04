@@ -116,25 +116,64 @@ class RegistroHTTPBase(TestCase):
 
     def registrar(self, oferta=None, **changes):
         datos = self.obtener_datos(oferta, **changes)
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
-        self.assertEqual(response.status_code, 302, getattr(response, "context", None))
-        return Inscripcion.objects.order_by("pk").last()
+        return RegistroHTTPBase.guardar_historico(self, datos)
+
+    def guardar_historico(self, datos):
+        """Fixture anterior a CSA-INS-03B; nunca una ruta de escritura del producto."""
+        from apps.pagos.testing_historico import preinscripcion_historica
+        from .forms import PreinscripcionForm
+        actor=get_user_model().objects.get(pk=self.client.session['_auth_user_id'])
+        estudiante=Estudiante.objects.filter(numero_expediente=datos.get('estudiante_existente')).first() if datos.get('estudiante_existente') else None
+        entrada={**datos,'accion_registro':'PREINSCRIPCION'}
+        for campo in ('modalidad_pago','monto_pago','confirmar_cobro','observaciones_pago'):
+            entrada.pop(campo,None)
+        foto=entrada.pop('fotografia',None)
+        form=PreinscripcionForm(entrada,{'fotografia':foto} if foto else None,actor=actor,estudiante_existente=estudiante)
+        self.assertTrue(form.is_valid(),form.errors)
+        return preinscripcion_historica(actor=actor,datos=form.cleaned_data,token_registro=datos['token_registro'])[0]
+
+    def post_integrado(self, datos):
+        """Dos POST reales: revisión sin escrituras y confirmación explícita."""
+        if datos.get('revision_cobro') and datos.get('accion_registro')=='PAGO':
+            return self.client.post(reverse('inscripciones:nueva'),datos)
+        datos['accion_registro']='REVISION'
+        foto=datos.get('fotografia')
+        if foto: foto.seek(0)
+        response=self.client.post(reverse('inscripciones:nueva'),datos)
+        if not response.context or not response.context.get('firma_revision') or response.context['form'].errors:
+            return response
+        datos.update(accion_registro='PAGO',revision_cobro=response.context['firma_revision'],confirmar_cobro='on')
+        if foto: foto.seek(0)
+        return self.client.post(reverse('inscripciones:nueva'),datos)
 
     def archivos_media(self):
         return [path for path in Path(self.media.name).rglob("*") if path.is_file()]
 
 
 class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import Group
+        from apps.core.role_catalog import DIRECTION, SECRETARIAT
+        from apps.usuarios.personal_services import habilitar_caja_personal
+        from apps.pagos.testing import asegurar_jornada_pruebas
+        autoridad=get_user_model().objects.create_user(username='flujo_direccion')
+        autoridad.groups.add(Group.objects.get(name=DIRECTION))
+        self.registrador.groups.add(Group.objects.get(name=SECRETARIAT))
+        self.registrador.user_permissions.clear()
+        habilitar_caja_personal(actor=autoridad,objetivo_pk=self.registrador.pk,habilitada=True)
+        asegurar_jornada_pruebas(actor=self.registrador)
+
     def test_formulario_registra_expediente_encargado_relacion_y_preinscripcion_con_prg(self):
         datos = self.obtener_datos(nombres="  Elena   ficticia ", apellidos="  Prueba   HTTP  ")
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
-        self.assertRedirects(response, reverse("inscripciones:ficha", args=[Inscripcion.objects.get().pk]))
+        response = self.post_integrado(datos)
+        self.assertEqual(response.status_code,302)
         registro = Inscripcion.objects.select_related("estudiante", "tarifa").get()
         alumno = registro.estudiante
         self.assertEqual(alumno.nombres, "Elena ficticia")
         self.assertEqual(alumno.apellidos, "Prueba HTTP")
         self.assertEqual(alumno.fecha_nacimiento, date(2022, 4, 10))
-        self.assertEqual(registro.estado, "PREINSCRITO")
+        self.assertEqual(registro.estado, "INSCRITO")
         self.assertEqual(registro.registrado_por_id, self.registrador.pk)
         self.assertIsNotNone(registro.fecha_registro)
         self.assertEqual(registro.costo_inscripcion, registro.tarifa.inscripcion)
@@ -147,7 +186,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
 
     def test_error_conserva_datos_y_no_deja_expedientes_incompletos(self):
         datos = self.obtener_datos(encargado_telefono="1234", nombres="Nombre conservado ficticio")
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
+        response = self.post_integrado(datos)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["form"].errors)
         self.assertContains(response, "Nombre conservado ficticio")
@@ -158,8 +197,8 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
 
     def test_reenvio_del_mismo_post_no_duplica_estudiante_encargado_ni_inscripcion(self):
         datos = self.obtener_datos()
-        first = self.client.post(reverse("inscripciones:nueva"), datos)
-        second = self.client.post(reverse("inscripciones:nueva"), datos)
+        first = self.post_integrado(datos)
+        second = self.post_integrado(datos)
         self.assertEqual(first.status_code, 302)
         self.assertEqual(second.status_code, 302)
         self.assertEqual(first.url, second.url)
@@ -168,7 +207,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
 
     def test_reenvio_no_modifica_datos_del_registro_original(self):
         datos = self.obtener_datos()
-        self.client.post(reverse("inscripciones:nueva"), datos)
+        self.post_integrado(datos)
         original = Inscripcion.objects.get()
         self.client.post(reverse("inscripciones:nueva"), {
             **datos, "nombres": "Otro nombre ficticio", "observaciones": "Texto alterado",
@@ -181,7 +220,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_codigo_personal_unico_rechaza_un_segundo_expediente(self):
         self.registrar(codigo_personal="TEST-HTTP-001")
         datos = self.obtener_datos(nombres="Otro estudiante ficticio", codigo_personal="TEST-HTTP-001")
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
+        response = self.post_integrado(datos)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["form"].errors)
         self.assertEqual(Estudiante.objects.count(), 1)
@@ -190,11 +229,11 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_posible_duplicado_advierte_sin_fusionar_y_exige_confirmacion_explicita(self):
         self.registrar()
         datos = self.obtener_datos()
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
+        response = self.post_integrado(datos)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["form"].errors)
         self.assertEqual(Estudiante.objects.count(), 1)
-        confirmed = self.client.post(reverse("inscripciones:nueva"), {**datos, "confirmar_nuevo": "on"})
+        confirmed = self.post_integrado({**datos, "confirmar_nuevo": "on"})
         self.assertEqual(confirmed.status_code, 302)
         self.assertEqual(Estudiante.objects.count(), 2)
         self.assertEqual(Encargado.objects.count(), 2)
@@ -203,7 +242,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_reutilizar_expediente_del_mismo_ciclo_no_crea_otra_inscripcion(self):
         first = self.registrar()
         datos = self.obtener_datos(parametros={"estudiante": str(first.estudiante.numero_expediente)})
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
+        response = self.post_integrado(datos)
         self.assertIn(response.status_code, (200, 302))
         self.assertEqual(Estudiante.objects.count(), 1)
         self.assertEqual(Encargado.objects.count(), 1)
@@ -230,7 +269,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
             nombres="Cambio no autorizado", direccion="Otra dirección no autorizada",
             encargado_telefono="55559999", fotografia=imagen_ficticia(),
         )
-        response = self.client.post(reverse("inscripciones:nueva"), datos)
+        response = self.post_integrado(datos)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Inscripcion.objects.get().estudiante_id, alumno.pk)
         self.assertEqual(Estudiante.objects.count(), 1)
@@ -264,7 +303,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         )
         before = Inscripcion.objects.values().get(pk=anterior.pk)
         datos = self.obtener_datos(parametros={"estudiante": str(alumno.numero_expediente)})
-        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 302)
+        self.assertEqual(self.post_integrado(datos).status_code, 302)
         self.assertEqual(Inscripcion.objects.count(), 2)
         self.assertEqual(Estudiante.objects.count(), 1)
         self.assertEqual(Encargado.objects.count(), 1)
@@ -274,7 +313,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_falla_del_vinculo_revierte_toda_transaccion_y_retira_archivo_nuevo(self):
         datos = self.obtener_datos(fotografia=imagen_ficticia())
         with patch.object(EstudianteEncargado, "save", side_effect=ValidationError("Fallo ficticio de relación")):
-            response = self.client.post(reverse("inscripciones:nueva"), datos)
+            response = self.post_integrado(datos)
         self.assertEqual(response.status_code, 200)
         for modelo in (Estudiante, Encargado, EstudianteEncargado, Inscripcion):
             self.assertEqual(modelo.objects.count(), 0)

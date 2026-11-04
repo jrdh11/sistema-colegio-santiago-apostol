@@ -21,7 +21,8 @@ from apps.inscripciones.test_http import RegistroHTTPBase
 from apps.pagos.caja_models import JornadaCaja, MovimientoCaja
 from apps.pagos.mensual_models import Mensualidad, PagoMensualidad
 from apps.pagos.models import PagoInscripcion
-from apps.pagos.services import confirmar_pago, resumen_inscripcion
+from apps.pagos.services import resumen_inscripcion
+from apps.pagos.testing_historico import pago_inscripcion_historico as confirmar_pago
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 

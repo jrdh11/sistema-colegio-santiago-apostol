@@ -21,7 +21,8 @@ from apps.usuarios.personal_policy import puede_administrar_personal, personal_a
 from apps.usuarios.personal_services import cambiar_estado_personal, habilitar_caja_personal, restablecer_credenciales_personal
 
 from .models import PagoInscripcion
-from .services import confirmar_pago, resumen_inscripcion
+from .services import resumen_inscripcion
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import asegurar_jornada_pruebas
 
 
@@ -52,7 +53,13 @@ class CobrosInscripcionTests(RegistroHTTPBase):
             accion_registro="PAGO", modalidad_pago=modalidad,
             confirmar_cobro="on", monto_pago=monto or "", **extra,
         )
-        respuesta = self.client.post(reverse("inscripciones:nueva"), datos)
+        if modalidad == 'PARCIAL':
+            self.assertEqual(self.client.post(reverse('inscripciones:nueva'),datos).status_code,200)
+            registro=self.guardar_historico(datos)
+            self.cobrar(registro,monto,token=datos['token_registro'])
+            registro.refresh_from_db()
+            return registro,datos
+        respuesta = self.post_integrado(datos)
         self.assertEqual(respuesta.status_code, 302, getattr(respuesta, "context", None))
         return Inscripcion.objects.order_by("pk").last(), datos
 
@@ -67,7 +74,7 @@ class CobrosInscripcionTests(RegistroHTTPBase):
         self.assertEqual(resumen["saldo"], registro.costo_inscripcion)
         self.assertEqual(resumen["estado_financiero"], "PREINSCRITO")
         respuesta = self.client.get(reverse("inscripciones:ficha", args=[registro.pk]))
-        self.assertNotContains(respuesta, "Registrar abono")
+        self.assertNotContains(respuesta, "Liquidar inscripción")
 
     def test_pago_total_inicial_formaliza_y_comprobante_es_historico_privado(self):
         registro, datos = self.registrar_pagando()
@@ -101,7 +108,7 @@ class CobrosInscripcionTests(RegistroHTTPBase):
             "costo": Decimal("250.00"), "total_pagado": Decimal("100.25"),
             "saldo": Decimal("149.75"), "estado_financiero": "INSCRITO_CON_SALDO",
         })
-        self.assertContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), "Registrar abono")
+        self.assertContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), "Liquidar inscripción")
 
     def test_abono_posterior_completa_saldo_sin_cambiar_formalizacion_ni_recibo_anterior(self):
         registro = self.registrar()
@@ -123,7 +130,7 @@ class CobrosInscripcionTests(RegistroHTTPBase):
         self.assertEqual(PagoInscripcion.objects.count(), 2)
         self.assertEqual(resumen_inscripcion(registro)["saldo"], Decimal("0.00"))
         self.assertContains(self.client.get(reverse("pagos:historial", args=[registro.pk])), primer_pago.referencia)
-        self.assertNotContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), "Registrar abono")
+        self.assertNotContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), "Liquidar inscripción")
 
     def test_importes_invalidos_excesivos_anulacion_y_edicion_se_rechazan(self):
         registro = self.registrar()
@@ -168,7 +175,7 @@ class CobrosInscripcionTests(RegistroHTTPBase):
         self.assertEqual(PagoInscripcion.objects.count(), 1)
         self.client.force_login(self.caja)
         previo = self.obtener_datos(nombres="Otra persona ficticia")
-        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), previo).status_code, 302)
+        self.guardar_historico(previo)
         convertido = {**previo, "accion_registro": "PAGO", "modalidad_pago": "TOTAL", "confirmar_cobro": "on"}
         self.assertEqual(self.client.post(reverse("inscripciones:nueva"), convertido).status_code, 200)
         self.assertEqual(PagoInscripcion.objects.count(), 1)

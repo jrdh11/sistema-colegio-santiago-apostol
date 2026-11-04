@@ -205,7 +205,7 @@
     form.dataset.submitting = "true";
     const submit = event.submitter || submits[0];
     const action = document.createElement("input");
-    action.type = "hidden"; action.name = "accion_registro"; action.value = submit ? submit.value : "PREINSCRIPCION";
+    action.type = "hidden"; action.name = "accion_registro"; action.value = submit ? submit.value : "REVISION";
     action.dataset.submittedAction = "true"; form.append(action);
     submits.forEach(button => { button.disabled = true; if (button === submit) button.textContent = "Guardando…"; });
   });

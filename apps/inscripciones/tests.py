@@ -18,7 +18,7 @@ from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado
 
 from .forms import PreinscripcionForm, edad_en_fecha
 from .models import COLEGIO, Inscripcion
-from .services import registrar_preinscripcion
+from apps.pagos.testing_historico import preinscripcion_historica as registrar_preinscripcion
 
 
 class PreinscripcionModelTests(TestCase):

@@ -15,11 +15,17 @@ from .ingreso import CAMPOS_INGRESO
 
 
 def registrar_preinscripcion(*, actor, datos, token_registro):
+    raise ValidationError("Las nuevas inscripciones requieren pago completo. Utiliza Inscribir y registrar pago.")
+
+
+def _registrar_expediente(*, actor, datos, token_registro):
     """Devuelve (inscripción, creada); repetir un token propio no vuelve a escribir.
 
     Las vistas deben comprobar además que el token fue emitido para la sesión.
     La restricción UNIQUE en SQLite es la última barrera ante envíos simultáneos.
     """
+    if not connection.in_atomic_block:
+        raise ValidationError("El expediente nuevo debe formar parte de la recepción atómica de efectivo.")
     if not has_institutional_permission(actor, "usuarios.registrar_preinscripciones"):
         raise PermissionDenied
     try:
@@ -87,7 +93,12 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
             if ingreso.get("tipo_ingreso") not in Inscripcion.TipoIngreso.values:
                 raise ValidationError({"tipo_ingreso": "Selecciona la modalidad de ingreso."})
             verificador = None
-            if ingreso.get("referencia_verificacion_traslado"):
+            from .traslados import resolver_verificacion
+            verificacion = resolver_verificacion(datos,actor)
+            if verificacion:
+                verificador=verificacion.verificado_por
+                ingreso['referencia_verificacion_traslado']=verificacion.referencia
+            elif ingreso.get("referencia_verificacion_traslado"):
                 from django.contrib.auth import get_user_model
                 autoridad = get_user_model().objects.get(pk=actor.pk)
                 if not has_institutional_permission(autoridad, "usuarios.autorizar_correcciones_inscripcion"):
@@ -102,6 +113,11 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
                 tipo_establecimiento=datos.get("tipo_establecimiento", ""), observaciones=datos.get("observaciones", ""),
                 tarifa=tarifa, costo_inscripcion=tarifa.inscripcion, costo_mensualidad=tarifa.mensualidad, moneda=tarifa.moneda,
             )
+            if verificacion:
+                from django.db import models
+                from .traslado_models import VerificacionTraslado
+                if models.QuerySet(model=VerificacionTraslado).filter(pk=verificacion.pk,inscripcion__isnull=True).update(inscripcion=registro)!=1:
+                    raise ValidationError('La verificación de traslado ya fue utilizada.')
             from apps.documentacion.services import generar_documentacion_inscripcion
 
             generar_documentacion_inscripcion(inscripcion=registro, actor=actor)

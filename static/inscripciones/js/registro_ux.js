@@ -168,7 +168,7 @@
   // Con foto, conserva el File en memoria ante errores del servidor; nunca usa base64 ni almacenamiento persistente.
   form.addEventListener("submit", async event => {
     cancel();
-    if (!photo.files.length || !form.checkValidity() || event.defaultPrevented) return;
+    if (!form.checkValidity() || event.defaultPrevented) return;
     event.preventDefault();
     const reset = () => {
       form.dataset.submitting = "false";
@@ -180,8 +180,10 @@
       if (response.redirected) { window.location.assign(response.url); return; }
       const html = new DOMParser().parseFromString(await response.text(), "text/html");
       const errors = html.querySelector("#form-errors");
-      if (!errors) throw new Error();
-      document.querySelector("#form-errors")?.remove(); form.before(errors);
+      const review = html.querySelector('#integrated-review');
+      if (!errors && !review?.querySelector('[name=revision_cobro]')) throw new Error();
+      document.querySelector("#form-errors")?.remove(); if(errors) form.before(errors);
+      if (review) form.querySelector('#integrated-review')?.replaceWith(review);
       const confirmation = html.querySelector(".enrollment-confirmation");
       if (confirmation && !form.querySelector(".enrollment-confirmation")) {
         form.querySelector(".enrollment-submit-row").before(confirmation);
@@ -192,9 +194,9 @@
       });
       const notice = html.querySelector("#registration-cash-notice");
       if (notice) document.querySelector("#registration-cash-notice")?.replaceWith(notice);
-      status.textContent = "Revisa los errores. La fotografía seleccionada se conserva en este formulario.";
-      errors.focus();
+      status.textContent = errors ? "Revisa los errores. La fotografía seleccionada se conserva en este formulario." : "Revisa el resumen antes de confirmar el efectivo total.";
+      if(errors) errors.focus();
     } catch { status.textContent = "No se pudo confirmar el resultado. Conservamos tus datos y fotografía; reintenta la misma solicitud para evitar duplicados."; }
-    finally { reset(); }
+    finally { reset(); form.dispatchEvent(new Event('csa:review')); }
   });
 })();

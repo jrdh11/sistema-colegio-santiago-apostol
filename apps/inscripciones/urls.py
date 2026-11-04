@@ -3,10 +3,12 @@ from django.urls import path
 from apps.academico.calendario import configurar as configurar_calendario
 from . import views
 from . import reportes_views
+from . import traslados
 
 app_name = "inscripciones"
 
 urlpatterns = [
+    path('traslados/verificar/', traslados.verificar, name='verificar_traslado'),
     path("calendario/<int:pk>/", configurar_calendario, name="calendario"),
     path("", views.listado, name="listado"),
     path("reportes/", reportes_views.reporte, name="reportes"),

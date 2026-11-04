@@ -17,7 +17,7 @@ from apps.pagos.caja_services import abrir_caja, iniciar_arqueo_cierre
 from apps.pagos.models import PagoInscripcion
 from apps.usuarios.personal_services import habilitar_caja_personal
 from .models import Inscripcion
-from .services import registrar_preinscripcion
+from apps.pagos.testing_historico import preinscripcion_historica as registrar_preinscripcion
 from .test_http import RegistroHTTPBase, imagen_ficticia
 
 
@@ -84,9 +84,11 @@ class MejorasInscripcionTests(RegistroHTTPBase):
         self.assertFalse(PagoInscripcion.objects.exists())
         self.assertFalse(MovimientoCaja.objects.exists())
         datos["accion_registro"] = "PREINSCRIPCION"
-        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 302)
+        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 200)
+        self.assertEqual(Inscripcion.objects.count(), 1)
 
     def test_encargado_reutilizado_sin_editar_y_reenvio_idempotente(self):
+        self.abrir()
         self.client.force_login(self.caja)
         anterior = self.registrar(nombres="Hermana ficticia")
         contacto = Encargado.objects.values().get()
@@ -100,8 +102,8 @@ class MejorasInscripcionTests(RegistroHTTPBase):
         datos["encargado_seleccion"] = seleccion["seleccion"]
         for name in ("nombres", "apellidos", "telefono", "telefono_alternativo"):
             datos["encargado_"+name] = seleccion[name]
-        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 302)
-        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 302)
+        self.assertEqual(self.post_integrado(datos).status_code, 302)
+        self.assertEqual(self.post_integrado(datos).status_code, 302)
         self.assertEqual(Encargado.objects.count(), 1)
         self.assertEqual(Encargado.objects.values().get(), contacto)
         self.assertEqual(EstudianteEncargado.objects.count(), 2)
@@ -162,7 +164,7 @@ class MejorasInscripcionTests(RegistroHTTPBase):
         self.assertFalse(Estudiante.objects.exists())
         self.assertEqual(self.archivos_media(), [])
         datos["fotografia"] = imagen_ficticia("captura.jpg")
-        respuesta = self.client.post(reverse("inscripciones:nueva"), datos)
+        respuesta = self.post_integrado(datos)
         self.assertEqual(respuesta.status_code, 302)
         registro = Inscripcion.objects.get()
         self.assertEqual(registro.estado, "INSCRITO")
@@ -176,6 +178,6 @@ class MejorasInscripcionTests(RegistroHTTPBase):
         self.assertEqual(foto.status_code, 200)
         foto.close()
         datos["fotografia"] = imagen_ficticia("captura.jpg")
-        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 302)
+        self.assertEqual(self.post_integrado(datos).status_code, 302)
         self.assertEqual(PagoInscripcion.objects.count(), 1)
         self.assertEqual(len(self.archivos_media()), 1)

@@ -3,6 +3,7 @@
 {% block enrollment_content %}
 {% if pago.url_solicitar_anulacion %}<div class="enrollment-actions receipt-actions"><a class="enrollment-link" href="{{ pago.url_solicitar_anulacion }}">Solicitar anulación</a></div>{% endif %}
 <div class="enrollment-actions receipt-actions">{% if puede_consultar_inscripciones %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#pagos-inscripcion">Volver al expediente</a>{% endif %}<button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir comprobante</button></div>
+{% if puede_ver_recepcion %}<p class="receipt-actions"><a href="{% url 'pagos:recepcion_integrada' pago.identificador %}">Consultar recepción consolidada</a></p>{% endif %}
 <article class="enrollment-panel internal-receipt" aria-labelledby="receipt-title">
   {% include "pagos/anulaciones/includes/estado.html" %}
   {% include "includes/encabezado_institucional.html" with subtitulo="Comprobante interno" referencia=pago.referencia %}

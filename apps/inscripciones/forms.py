@@ -59,6 +59,7 @@ class PreinscripcionForm(CapturaBecaForm):
     inicio_ciclo_en_origen = forms.BooleanField(label="Inició este mismo ciclo en el establecimiento de origen", required=False)
     fecha_traslado = forms.DateField(label="Fecha del traslado", required=False, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
     referencia_verificacion_traslado = forms.CharField(label="Referencia de verificación administrativa", required=False, max_length=255, help_text="Dirección o Coordinación validan procedencia y calendario; Secretaría puede guardar el traslado pendiente sin referencia.")
+    verificacion_traslado = forms.UUIDField(label='Código de verificación previa de traslado',required=False,help_text='Solicita la verificación a Dirección o Coordinación antes de inscribir un traslado.')
     estudia_en_colegio = forms.BooleanField(label="Estudió el año anterior en este colegio", required=False)
     establecimiento_origen = forms.CharField(label="Establecimiento de origen", max_length=255, required=False)
     tipo_establecimiento = forms.ChoiceField(label="Tipo de establecimiento", choices=(("", "Selecciona"), *Inscripcion.TipoEstablecimiento.choices), required=False)
@@ -140,7 +141,7 @@ class PreinscripcionForm(CapturaBecaForm):
             datos["encargado_nombres"] = datos["encargado_apellidos"] = ""
         accion = datos.get("accion_registro") or "PREINSCRIPCION"
         datos["accion_registro"] = accion
-        if hasattr(self.data, "getlist") and any(len(self.data.getlist(name)) > 1 for name in self.fields):
+        if hasattr(self.data, "getlist") and any(len(self.data.getlist(name)) > 1 for name in self.fields if name != 'meses_pago'):
             self.add_error(None, "El formulario contiene campos repetidos. Abre un formulario nuevo.")
         if accion == "PAGO" and any(name not in {*self.fields, "csrfmiddlewaretoken"} for name in self.data):
             self.add_error(None, "El formulario contiene campos no permitidos.")
@@ -187,7 +188,16 @@ class PreinscripcionForm(CapturaBecaForm):
             )
             if self.estudiante:
                 candidato.estudiante = self.estudiante
-            if datos.get("referencia_verificacion_traslado"):
+            verificacion = None
+            if datos.get('verificacion_traslado'):
+                from .traslados import resolver_verificacion
+                try:
+                    verificacion=resolver_verificacion(datos,self.actor)
+                    candidato.referencia_verificacion_traslado=datos['referencia_verificacion_traslado']
+                    candidato.traslado_verificado_por=verificacion.verificado_por
+                except ValidationError as error:
+                    _model_errors(self,error)
+            if datos.get("referencia_verificacion_traslado") and not verificacion:
                 if has_institutional_permission(self.actor, "usuarios.autorizar_correcciones_inscripcion"):
                     candidato.traslado_verificado_por = self.actor
                 else:
@@ -272,6 +282,37 @@ class FiltrosInscripcionForm(forms.Form):
             self.fields[campo].queryset = model.objects.all()
         for field in self.fields.values():
             field.widget.attrs["class"] = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
+
+
+class InscripcionPagoForm(PreinscripcionForm):
+    from apps.pagos.mensual_models import MESES
+    meses_pago = forms.TypedMultipleChoiceField(label='Mensualidades que desea pagar', choices=MESES,
+        coerce=int, required=False, widget=forms.CheckboxSelectMultiple)
+    revision_cobro = forms.CharField(required=False, widget=forms.HiddenInput, max_length=8000)
+    accion_registro = forms.ChoiceField(choices=(('REVISION','Revisar total'),('PAGO','Confirmar inscripción y efectivo')), widget=forms.HiddenInput)
+    foto_revisada = forms.BooleanField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        from apps.pagos.policy import puede_registrar_mensualidad
+        self.puede_cobrar_meses = puede_registrar_mensualidad(kwargs['actor'])
+        super().__init__(*args, **kwargs)
+        self.fields['meses_pago'].widget.attrs['class'] = 'monthly-selection'
+        oferta = self.cleaned_data.get('oferta') if self.is_bound else None
+        if oferta:
+            self.fields['meses_pago'].choices = [(mes, f'{nombre} · Q{oferta.tarifa_vigente.mensualidad:.2f}') for mes,nombre in self.MESES]
+        self.fields['referencia_verificacion_traslado'].help_text = 'Un traslado requiere verificación administrativa autorizada antes del cobro.'
+
+    def clean(self):
+        datos = super().clean()
+        if not self.puede_cobrar:
+            self.add_error(None, 'Tu cuenta no está habilitada para registrar inscripciones con pago.')
+        if datos.get('meses_pago') and not self.puede_cobrar_meses:
+            self.add_error('meses_pago', 'Se requiere habilitación de mensualidades para incluir meses.')
+        if any(k not in {*self.fields, 'csrfmiddlewaretoken'} for k in self.data):
+            self.add_error(None, 'El formulario contiene campos no permitidos.')
+        if datos.get('accion_registro') == 'PAGO' and datos.get('foto_revisada') and not datos.get('fotografia'):
+            self.add_error('fotografia', 'Selecciona nuevamente la fotografía revisada antes de confirmar.')
+        return datos
 
 
 def edad_en_fecha(nacimiento, hoy=None):

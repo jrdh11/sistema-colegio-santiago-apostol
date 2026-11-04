@@ -17,13 +17,13 @@ from apps.academico.models import CicloEscolar, OfertaAcademica, TarifaAcademica
 from apps.correcciones.services import crear_solicitud, aprobar_solicitud
 from apps.estudiantes.models import Estudiante
 from apps.pagos.models import PagoInscripcion
-from apps.pagos.services import confirmar_pago
+from apps.pagos.testing_historico import pago_inscripcion_historico as confirmar_pago
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 from .forms import PreinscripcionForm
 from .ingreso import fecha_local, validar_formalizacion
 from .models import Inscripcion
-from .services import registrar_preinscripcion
+from apps.pagos.testing_historico import preinscripcion_historica as registrar_preinscripcion
 from .test_http import RegistroHTTPBase, imagen_ficticia
 
 
@@ -168,9 +168,7 @@ class IngresoCalendarioTests(RegistroHTTPBase):
         for n,nombre in enumerate(("captura.jpg","archivo.png")):
             datos=self.obtener_datos(nombres=f"Fotografía ficticia {n}")
             datos["fotografia"]=imagen_ficticia(nombre,"PNG" if n else "JPEG")
-            respuesta=self.client.post(reverse("inscripciones:nueva"),datos)
-            self.assertEqual(respuesta.status_code,302)
-            registro=Inscripcion.objects.latest("pk")
+            registro=self.guardar_historico(datos)
             url=reverse("estudiantes:foto",args=[registro.estudiante.numero_expediente])
             ficha=self.client.get(reverse("inscripciones:ficha",args=[registro.pk]))
             self.assertContains(ficha,f'src="{url}"')

@@ -23,7 +23,7 @@ from apps.documentacion import tests as doc_utilidades
 from apps.documentacion.models import DocumentoInscripcion, ListaDocumental
 from apps.documentacion.services import resumen_documentacion
 from apps.estudiantes.models import Estudiante
-from apps.pagos.services import confirmar_pago
+from apps.pagos.testing_historico import pago_inscripcion_historico as confirmar_pago
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 

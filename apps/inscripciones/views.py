@@ -28,7 +28,7 @@ from apps.pagos.beca_views import contexto_becas
 from apps.pagos.beca_services import puede_solicitar_beca
 from apps.pagos.anulacion_context import preparar_pagos
 
-from .forms import FiltrosInscripcionForm, PreinscripcionForm, edad_en_fecha, ofertas_disponibles
+from .forms import FiltrosInscripcionForm, PreinscripcionForm, InscripcionPagoForm, edad_en_fecha, ofertas_disponibles
 from apps.academico.calendario import puede_configurar
 from apps.academico.models import CicloEscolar
 from .models import Inscripcion, requiere_procedencia
@@ -42,7 +42,9 @@ TOKEN_LIFETIME = 2 * 60 * 60
 
 
 def _context(request, **extra):
+    from .traslados import puede_verificar
     return {
+        'puede_verificar_traslado':puede_verificar(request.user),
         **dashboard_context(request), "modulo_actual": "inscripciones", "school_year": "Según la oferta académica",
         "puede_consultar": has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
         "puede_registrar": has_institutional_permission(request.user, "usuarios.registrar_preinscripciones"),
@@ -155,7 +157,7 @@ def _registro_redirect(request, registro, creada):
 def _registro_pago_redirect(request, registro, pago, creada):
     messages.success(request, "Inscripción y pago registrados correctamente." if creada else "Esta operación ya fue registrada; no se creó un duplicado.")
     if puede_consultar_pagos(request.user):
-        return redirect("pagos:comprobante", identificador=pago.identificador)
+        return redirect("pagos:recepcion_integrada", identificador=pago.identificador)
     if has_institutional_permission(request.user, "usuarios.consultar_inscripciones"):
         return redirect("inscripciones:ficha", pk=registro.pk)
     return redirect("inscripciones:nueva")
@@ -175,67 +177,48 @@ def nueva(request):
         except (ValueError, AttributeError, TypeError):
             return HttpResponse("El número de expediente no es válido.", status=400)
         estudiante = get_object_or_404(Estudiante, numero_expediente=identificador)
+    resumen_recepcion = None
+    firma_revision = ""
     if request.method == "POST":
-        error_reenvio = None
         token = request.POST.get("token_registro")
-        token_valido = _token_valido(request, token)
-        accion = request.POST.get("accion_registro") or "PREINSCRIPCION"
-        if accion == "PAGO" and not puede_registrar_cobro(request.user):
-            raise PermissionDenied
-        if token_valido:
-            anterior = Inscripcion.objects.filter(token_registro=token, registrado_por=request.user).first()
-            if anterior and accion == "PREINSCRIPCION":
-                if PagoInscripcion.objects.filter(inscripcion=anterior, token_operacion=token).exists():
-                    error_reenvio = "Esta operación ya incluyó un pago. Consulta el comprobante registrado."
-                else:
-                    return _registro_redirect(request, anterior, False)
-            if anterior and accion == "PAGO":
-                if not puede_registrar_cobro(request.user):
-                    raise PermissionDenied
-                pago_form = PagoInicialForm(request.POST, costo=anterior.costo_inscripcion)
-                permitidos = {*PreinscripcionForm.base_fields, *PagoInicialForm.base_fields, "csrfmiddlewaretoken"}
-                if pago_form.is_valid() and all(name in permitidos for name in request.POST) and all(len(request.POST.getlist(name)) == 1 for name in request.POST):
-                    try:
-                        registro, pago, creada = registrar_inscripcion_con_pago(
-                            actor=request.user, datos={}, token_registro=token,
-                            monto=pago_form.cleaned_data["monto_pago"] if pago_form.cleaned_data["modalidad_pago"] == "PARCIAL" else None,
-                            confirmado=pago_form.cleaned_data["confirmar_cobro"], observaciones=pago_form.cleaned_data["observaciones_pago"],
-                        )
-                    except ValidationError as error:
-                        # El formulario completo conserva los datos y presenta el error del servicio.
-                        error_reenvio = error.messages
-                    else:
-                        return _registro_pago_redirect(request, registro, pago, creada)
-        form = PreinscripcionForm(request.POST, request.FILES, actor=request.user, estudiante_existente=estudiante)
+        valido = _token_valido(request, token)
+        from apps.pagos.recepcion import revisar_recepcion
+        from apps.pagos.recepcion_models import RecepcionInscripcion
+        anterior = RecepcionInscripcion.objects.filter(pago_inscripcion__token_operacion=token,
+            pago_inscripcion__recibido_por=request.user).first() if valido else None
+        campos_validos = all(k in {*InscripcionPagoForm.base_fields, *PagoInicialForm.base_fields, 'csrfmiddlewaretoken'} for k in request.POST)
+        campos_validos = campos_validos and all(k == 'meses_pago' or len(request.POST.getlist(k)) == 1 for k in request.POST)
+        if anterior and campos_validos and request.POST.get('accion_registro') == 'PAGO' and not request.POST.get('monto_pago') and request.POST.get('modalidad_pago', 'TOTAL') == 'TOTAL':
+            try:
+                if request.POST.get('confirmar_cobro') != 'on':
+                    raise ValidationError('Confirma la recepción del efectivo.')
+                registro, pago, creada = registrar_inscripcion_con_pago(actor=request.user, datos={},
+                    token_registro=token, confirmado=True, revision=request.POST.get('revision_cobro',''),
+                    meses=request.POST.getlist('meses_pago'), observaciones=request.POST.get('observaciones_pago',''))
+                return _registro_pago_redirect(request, registro, pago, creada)
+            except ValidationError:
+                pass
+        form = InscripcionPagoForm(request.POST, request.FILES, actor=request.user, estudiante_existente=estudiante)
         form.is_valid()
-        if error_reenvio:
-            form.add_error(None, error_reenvio)
-        if not token_valido:
-            form.add_error(None, "La solicitud expiró o no es válida. Abre un formulario nuevo antes de registrar.")
-        if getattr(request, "csa_upload_error", None):
+        if not valido:
+            form.add_error(None, 'La solicitud expiró. Abre un formulario nuevo.')
+        if getattr(request, 'csa_upload_error', None):
             form.add_error(None, request.csa_upload_error)
         if form.is_valid():
             try:
-                if form.cleaned_data["accion_registro"] == "PAGO":
-                    registro, pago, creada = registrar_inscripcion_con_pago(
-                        actor=request.user, datos=form.cleaned_data, token_registro=form.cleaned_data["token_registro"],
-                        monto=form.cleaned_data["monto_pago"] if form.cleaned_data["modalidad_pago"] == "PARCIAL" else None,
-                        confirmado=form.cleaned_data["confirmar_cobro"], observaciones=form.cleaned_data["observaciones_pago"],
-                    )
-                else:
-                    registro, creada = registrar_preinscripcion(actor=request.user, datos=form.cleaned_data, token_registro=form.cleaned_data["token_registro"])
-            except ValidationError as error:
-                if hasattr(error, "message_dict"):
-                    for campo, errores in error.message_dict.items():
-                        form.add_error(campo if campo in form.fields else None, errores)
-                else:
-                    form.add_error(None, error)
-            else:
-                if form.cleaned_data["accion_registro"] == "PAGO":
+                resumen_recepcion, firma_revision = revisar_recepcion(actor=request.user,
+                    datos=form.cleaned_data, token=token, meses=form.cleaned_data['meses_pago'])
+                if form.cleaned_data['accion_registro'] == 'PAGO':
+                    registro, pago, creada = registrar_inscripcion_con_pago(actor=request.user,
+                        datos=form.cleaned_data, token_registro=token, confirmado=form.cleaned_data['confirmar_cobro'],
+                        revision=form.cleaned_data['revision_cobro'], meses=form.cleaned_data['meses_pago'],
+                        observaciones=form.cleaned_data['observaciones_pago'])
                     return _registro_pago_redirect(request, registro, pago, creada)
-                return _registro_redirect(request, registro, creada)
+            except ValidationError as error:
+                form.add_error(None, error.messages)
     else:
-        form = PreinscripcionForm(actor=request.user, estudiante_existente=estudiante, initial={"token_registro": _emitir_token(request)})
+        form = InscripcionPagoForm(actor=request.user, estudiante_existente=estudiante,
+            initial={'token_registro':_emitir_token(request)})
     if form.is_bound:
         form.marcar_errores()
     nacimiento = form.cleaned_data.get("fecha_nacimiento") if form.is_bound else None
@@ -246,6 +229,7 @@ def nueva(request):
         saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
     return render(request, "inscripciones/nueva.html", _context(
         request, **contexto_operativo_cobros(request.user), **_aviso_caja_registro(request.user),
+        resumen_recepcion=resumen_recepcion, firma_revision=firma_revision, puede_cobrar_meses=form.puede_cobrar_meses,
         puede_configurar_calendario=puede_configurar(request.user),
         puede_solicitar_beca=puede_solicitar_beca(request.user),
         calendarios=CicloEscolar.objects.filter(activo=True),
@@ -288,11 +272,11 @@ def _aviso_caja_registro(actor):
     jornada = JornadaCaja.objects.filter(caja_id=1, estado__in=("ABIERTA", "EN_ARQUEO")).select_related("caja").first()
     mensaje = ""
     if jornada and jornada.estado == "EN_ARQUEO":
-        mensaje = "Caja General en arqueo. Debe finalizarse esa jornada antes de abrir otra y registrar pagos. Puedes guardar una preinscripción sin pago."
+        mensaje = "Caja General en arqueo. Debe finalizarse esa jornada antes de abrir otra y registrar pagos."
     elif jornada and jornada.fecha_operativa != timezone.localdate():
-        mensaje = "Caja General tiene una jornada de fecha anterior. Debe finalizarse y abrir una jornada vigente para registrar pagos. Puedes guardar una preinscripción sin pago."
+        mensaje = "Caja General tiene una jornada de fecha anterior. Debe finalizarse y abrir una jornada vigente para registrar pagos."
     elif not jornada or not jornada.caja.activa:
-        mensaje = "Caja General cerrada. Para registrar un pago de inscripción, primero debes abrir una jornada de caja. Puedes continuar guardando una preinscripción sin pago."
+        mensaje = "Caja General cerrada. Para registrar un pago de inscripción, primero debes abrir una jornada de caja."
     return {"aviso_caja_registro": mensaje, "registro_puede_ver_caja": puede_consultar_caja(actor),
             "registro_puede_abrir_caja": not jornada and puede_abrir_caja(actor)}
 

@@ -22,7 +22,7 @@ from .custodia_models import ConciliacionEntregaCaja, EventoCustodiaCaja
 from .custodia_services import cancelar_entrega, conciliar_entrega, custodia_actual, situacion_entrega
 from .mensual_models import Mensualidad
 from .mensual_services import confirmar_pago_mensualidad
-from .services import confirmar_pago
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import cantidades_para_arqueo_pruebas
 
 

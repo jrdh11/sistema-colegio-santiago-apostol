@@ -16,7 +16,7 @@ from .beca_models import BecaEstudiante, HistorialBeca
 from .beca_services import (solicitar_beca, resolver_beca, preview_aplicacion, aplicar_beca_existente, puede_consultar_becas)
 from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import resumen_mensualidad, confirmar_pago_mensualidad, solicitar_parcialidad, aprobar_parcialidad, resumenes_inscripcion
-from .services import confirmar_pago
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import asegurar_jornada_pruebas
 from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .caja_models import MovimientoCaja

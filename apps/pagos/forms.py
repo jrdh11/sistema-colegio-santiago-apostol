@@ -19,7 +19,7 @@ def _estilizar(form):
 
 class PagoInicialForm(forms.Form):
     modalidad_pago = forms.ChoiceField(
-        label="Modalidad", choices=(("TOTAL", "Pago total"), ("PARCIAL", "Pago parcial")),
+        label="Modalidad", choices=(("TOTAL", "Pago completo"),),
         required=False, initial="TOTAL",
     )
     monto_pago = forms.DecimalField(
@@ -67,10 +67,13 @@ class AbonoForm(forms.Form):
         self.saldo = saldo
         super().__init__(*args, **kwargs)
         self.fields["monto"].widget.attrs["max"] = format(saldo, ".2f")
+        self.fields["monto"].widget.attrs["readonly"] = True
+        self.fields["monto"].initial = saldo
+        self.fields["monto"].label = "Saldo completo a recibir"
         _estilizar(self)
 
     def clean_monto(self):
         monto = self.cleaned_data["monto"]
-        if monto > self.saldo:
-            raise forms.ValidationError("El importe no puede superar el saldo pendiente.")
+        if monto != self.saldo:
+            raise forms.ValidationError("Debes recibir el saldo completo; no se admiten pagos parciales.")
         return monto

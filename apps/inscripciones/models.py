@@ -208,3 +208,6 @@ class Inscripcion(models.Model):
 
     def __str__(self):
         return f"{self.estudiante.codigo_expediente} · {self.ciclo_escolar} · {self.get_estado_display()}"
+
+
+from .traslado_models import VerificacionTraslado

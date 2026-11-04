@@ -16,7 +16,7 @@ from .mora_services import (GT,fechas_habiles,configurar_mora,configuracion_actu
 from .mora_models import ConfiguracionMora,CargoMora,ExcepcionMora
 from .mensual_models import Mensualidad,PagoMensualidad
 from .mensual_services import confirmar_pago_mensualidad,resumen_mensualidad,solicitar_parcialidad,aprobar_parcialidad
-from .services import confirmar_pago
+from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .beca_services import solicitar_beca,resolver_beca
 from .caja_models import JornadaCaja,MovimientoCaja
 from .caja_services import registrar_arqueo,cerrar_caja,resumen_jornada

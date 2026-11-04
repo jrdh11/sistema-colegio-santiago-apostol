@@ -7,6 +7,7 @@ from . import views
 app_name = "pagos"
 
 urlpatterns = [
+    path("recepcion/<uuid:identificador>/", views.recepcion_integrada, name="recepcion_integrada"),
     path("", include("apps.pagos.evento_urls")),
     path("", include("apps.pagos.mora_urls")),
     path("", include("apps.pagos.beca_urls")),

@@ -25,7 +25,7 @@ from apps.pagos.caja_services import abrir_caja
 from apps.pagos.mensual_models import Mensualidad, PagoMensualidad
 from apps.pagos.mensual_services import confirmar_pago_mensualidad
 from apps.pagos.models import PagoInscripcion
-from apps.pagos.services import confirmar_pago
+from apps.pagos.testing_historico import pago_inscripcion_historico as confirmar_pago
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .identidad_services import actualizar_identidad, obtener_identidad
