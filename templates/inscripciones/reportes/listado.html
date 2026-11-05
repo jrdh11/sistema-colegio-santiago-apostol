@@ -1,5 +1,6 @@
 {% extends "inscripciones/reportes/base.html" %}
 {% block enrollment_content %}
+{% include "includes/modulos_tabs.html" with grupo_modulos="reportes" pestana_seccion="inscripciones" %}
 <header class="enrollment-heading"><div><h2>Reportes de inscripciones</h2><span class="enrollment-cycle">Consulta administrativa</span></div><div class="enrollment-actions">{% if filtros.is_valid %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_excel' %}?{{ pagination_query }}">Exportar Excel</a><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_imprimir' %}?{{ pagination_query }}">Vista imprimible</a>{% endif %}</div></header>
 <section class="enrollment-panel enrollment-filter-panel" aria-label="Filtros del reporte">
 <form method="get" action="{% url 'inscripciones:reportes' %}" class="enrollment-filter-form report-filter-form" data-enrollment-filters>

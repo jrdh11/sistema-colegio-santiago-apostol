@@ -21,30 +21,44 @@ from apps.documentacion.policy import puede_configurar_requisitos, puede_consult
 
 def dashboard_context(request):
     from apps.inscripciones.reportes import puede_consultar_reportes
-    from apps.pagos.reportes_financieros import puede_ver_reportes_financieros
+    from apps.pagos.reportes_financieros import tipos_autorizados
     from apps.pagos.evento_policy import consultar as consultar_eventos
+    eventos = consultar_eventos(request.user)
+    tipos_financieros = tipos_autorizados(request.user)
+    finanzas = bool(tipos_financieros)
+    cuenta = bool({"INSCRIPCION", "MENSUALIDAD"}.intersection(tipos_financieros)) and has_institutional_permission(request.user, "usuarios.consultar_inscripciones")
     modules = []
     for module in DASHBOARD_MODULES:
-        accessible = can_access_module(request.user, module)
+        accessible = (cuenta or eventos) if module.key == "estado-cuenta" else can_access_module(request.user, module)
         modules.append({
             **asdict(module), "accessible": accessible,
-            "url": reverse(module.url_name) if accessible else None,
+            "url": (reverse("pagos:estado_cuenta_inicio") if cuenta else reverse("pagos:eventos"))
+            if module.key == "estado-cuenta" and accessible else reverse(module.url_name) if accessible else None,
         })
+    inscripciones = puede_consultar_reportes(request.user)
+    correcciones = bool(
+        has_institutional_permission(request.user, "usuarios.consultar_inscripciones")
+        and (puede_solicitar(request.user) or es_autoridad(request.user))
+    )
+    anulaciones = bool(
+        puede_autorizar_anulacion(request.user) or puede_solicitar_anulacion(request.user)
+    )
+    filtros_compartidos = request.GET.__class__(mutable=True)
+    for nombre in ("ciclo_escolar", "jornada", "nivel", "carrera", "grado"):
+        if len(request.GET.getlist(nombre)) == 1:
+            filtros_compartidos[nombre] = request.GET[nombre]
     return {
-        "puede_ver_eventos": consultar_eventos(request.user), "modules": modules, "school_year": SCHOOL_YEAR,
-        "puede_ver_reportes_inscripciones": puede_consultar_reportes(request.user),
-        "puede_ver_reportes_financieros": puede_ver_reportes_financieros(request.user),
+        "puede_ver_eventos": eventos, "modules": modules, "school_year": SCHOOL_YEAR,
+        "puede_ver_reportes_inscripciones": inscripciones,
+        "puede_ver_reportes_financieros": finanzas,
+        "puede_ver_estado_cuenta": cuenta,
         "puede_administrar_usuarios": puede_administrar_personal(request.user, "consultar"),
-        "puede_ver_bandeja_correcciones": bool(
-            has_institutional_permission(request.user, "usuarios.consultar_inscripciones")
-            and (puede_solicitar(request.user) or es_autoridad(request.user))
-        ),
+        "puede_ver_bandeja_correcciones": correcciones,
         "puede_ver_parcialidades": bool(
             puede_autorizar_parcialidad(request.user) or puede_solicitar_parcialidad(request.user)
         ),
-        "puede_ver_anulaciones": bool(
-            puede_autorizar_anulacion(request.user) or puede_solicitar_anulacion(request.user)
-        ),
+        "puede_ver_anulaciones": anulaciones,
+        "reportes_tabs_query": filtros_compartidos.urlencode(),
         "puede_ver_caja": puede_consultar_caja(request.user),
         "puede_consultar_documentacion": puede_consultar_documentacion(request.user),
         "puede_configurar_documentacion": puede_configurar_requisitos(request.user),

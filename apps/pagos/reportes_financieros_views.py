@@ -3,8 +3,9 @@
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
@@ -45,7 +46,8 @@ def _respuesta(request, datos, contexto, formato):
 @require_GET
 def inicio(request):
     actor = exigir_finanzas(request.user)
-    return redirect("pagos:finanzas", apartado="recaudacion" if es_direccion_financiera(actor) else "cajeros")
+    destino = reverse("pagos:finanzas", kwargs={"apartado": "recaudacion" if es_direccion_financiera(actor) else "cajeros"})
+    return HttpResponseRedirect(destino + ("?" + request.GET.urlencode() if request.GET else ""))
 
 
 @active_login_required
@@ -63,7 +65,7 @@ def reporte(request, apartado, formato="pantalla"):
     if formato != "pantalla" and not filtros.is_valid():
         return HttpResponse("Revisa los filtros antes de exportar o imprimir.", status=400)
     contexto = {
-        **dashboard_context(request), "modulo_actual": "reportes_financieros", "apartado": apartado,
+        **dashboard_context(request), "modulo_actual": "reportes_financieros", "pestana_seccion": "financieros", "apartado": apartado,
         "apartados": APARTADOS.items() if es_direccion_financiera(actor) else (("cajeros", "Mis cobros"),),
         "filtros": filtros, "filtros_aplicados": filtros_aplicados(filtros), "query": query.urlencode(), "tabs_query": tabs_query.urlencode(), "generado": timezone.localtime(),
         "propio": not es_direccion_financiera(actor),
@@ -82,12 +84,22 @@ def reporte(request, apartado, formato="pantalla"):
 @require_GET
 def cuenta(request, pk, formato="pantalla"):
     actor = exigir_finanzas(request.user)
-    if set(request.GET) - {"page", "page_1", "page_2"}:
+    if set(request.GET) - {"page", "page_1", "page_2", "tab"} or any(len(request.GET.getlist(key)) != 1 for key in request.GET):
         return HttpResponse("El estado de cuenta muestra el ciclo y el historial completo del expediente.", status=400)
+    tab = request.GET.get("tab", "resumen")
+    if tab not in ("resumen", "pagos") or (formato != "pantalla" and "tab" in request.GET):
+        return HttpResponse("Selecciona una pestaña válida.", status=400)
     registro = get_object_or_404(Inscripcion, pk=pk)
     with transaction.atomic():
         datos = estado_cuenta(actor=actor, inscripcion=registro)
-        contexto = {**dashboard_context(request), "modulo_actual": "reportes_financieros", "estado_cuenta": True,
+        if formato == "pantalla":
+            datos = {**datos,
+                "resumen": datos["resumen"] if tab == "resumen" else [],
+                "secciones": [seccion for seccion in datos["secciones"]
+                             if (seccion["titulo"] == "Historial financiero") == (tab == "pagos")],
+            }
+        contexto = {**dashboard_context(request), "modulo_actual": "estado-cuenta", "estado_cuenta": True,
+                    "pestana_seccion": tab, "cuenta_pk": registro.pk,
                     "inscripcion": datos["inscripcion"], "generado": timezone.localtime(),
                     "filtros_aplicados": [{"nombre": "Ciclo", "valor": str(datos["inscripcion"].ciclo_escolar.anio)}]}
         try:

@@ -224,6 +224,13 @@ a.sidebar-link:hover { color: var(--csa-white); background: rgba(255, 255, 255, 
 .csa-back-top:hover { transform: translateY(-2px); }
 .csa-back-top:focus-visible { outline: 3px solid #F8D447; outline-offset: 3px; }
 .dashboard-main { padding-bottom: 5rem; }
+.module-tabs { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; margin: 0 0 1rem; border-bottom: 1px solid #d8dee8; }
+.module-tabs a { min-width: 0; max-width: 100%; padding: .55rem .7rem; color: #101E3B; text-decoration: none; font-size: .875rem; font-weight: 500; overflow-wrap: anywhere; border-bottom: 3px solid transparent; }
+.module-tabs a:hover, .module-tabs a:focus-visible { color: #101E3B; background: #f3f5f9; }
+.module-tabs a[aria-current="page"] { border-bottom-color: #F8D447; font-weight: 700; }
+.account-pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem; padding: 1rem 0 0; }
+.account-pages a { color: #101E3B; font-weight: 600; }
+@media print { .module-tabs { display: none !important; } }
 @media (max-width: 575px) { .csa-back-top { right: .65rem; bottom: .65rem; } }
 @media (prefers-reduced-motion: reduce) { .csa-back-top { transition: none; } }
 @media print { .csa-back-top { display: none !important; } }

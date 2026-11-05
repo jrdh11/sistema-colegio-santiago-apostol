@@ -1,0 +1,19 @@
+{% if grupo_modulos == 'cuenta' %}
+<nav class="module-tabs" aria-label="Estado de Cuenta">
+  {% if puede_ver_estado_cuenta %}
+  <a href="{% if cuenta_pk %}{% url 'pagos:estado_cuenta' cuenta_pk %}?tab=resumen{% else %}{% url 'pagos:estado_cuenta_inicio' %}?tab=resumen{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% endif %}"{% if pestana_seccion == 'resumen' %} aria-current="page"{% endif %}>Resumen</a>
+  <a href="{% if cuenta_pk %}{% url 'pagos:estado_cuenta' cuenta_pk %}?tab=pagos{% else %}{% url 'pagos:estado_cuenta_inicio' %}?tab=pagos{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% endif %}"{% if pestana_seccion == 'pagos' %} aria-current="page"{% endif %}>Pagos</a>
+  {% endif %}
+  {% if puede_ver_eventos %}<a href="{% url 'pagos:eventos' %}"{% if pestana_seccion == 'eventos' %} aria-current="page"{% endif %}>Cuotas extraordinarias</a>{% endif %}
+</nav>
+{% elif grupo_modulos == 'correcciones' %}
+<nav class="module-tabs" aria-label="Correcciones y Anulaciones">
+  {% if puede_ver_bandeja_correcciones %}<a href="{% url 'correcciones:bandeja' %}"{% if pestana_seccion == 'correcciones' %} aria-current="page"{% endif %}>Correcciones</a>{% endif %}
+  {% if puede_ver_anulaciones %}<a href="{% url 'pagos:anulaciones' %}"{% if pestana_seccion == 'anulaciones' %} aria-current="page"{% endif %}>Anulaciones</a>{% endif %}
+</nav>
+{% elif grupo_modulos == 'reportes' %}
+<nav class="module-tabs" aria-label="Reportes">
+  {% if puede_ver_reportes_inscripciones %}<a href="{% url 'inscripciones:reportes' %}{% if reportes_tabs_query %}?{{ reportes_tabs_query }}{% endif %}"{% if pestana_seccion == 'inscripciones' %} aria-current="page"{% endif %}>Inscripciones</a>{% endif %}
+  {% if puede_ver_reportes_financieros %}<a href="{% url 'pagos:finanzas_inicio' %}{% if reportes_tabs_query %}?{{ reportes_tabs_query }}{% endif %}"{% if pestana_seccion == 'financieros' %} aria-current="page"{% endif %}>Financieros</a>{% endif %}
+</nav>
+{% endif %}

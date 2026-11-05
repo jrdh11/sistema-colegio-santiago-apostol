@@ -1,5 +1,6 @@
 {% extends "pagos/eventos/base.html" %}
 {% block enrollment_content %}
+{% include "includes/modulos_tabs.html" with grupo_modulos="cuenta" pestana_seccion="eventos" %}
 <h2>Cuotas extraordinarias</h2><p>Aportes voluntarios para eventos. No son deuda académica ni condicionan servicios educativos.</p>
 {% if admin_eventos %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:evento_nuevo' %}">Crear evento</a>{% endif %}
 {% for e in eventos %}<section class="enrollment-panel"><a href="{% url 'pagos:evento_detalle' e.pk %}">{{ e.nombre }}</a> · {{ e.ciclo }} · {{ e.get_estado_display }} · Q{{ e.monto|floatformat:"2u" }}</section>{% empty %}<p>No hay eventos registrados.</p>{% endfor %}

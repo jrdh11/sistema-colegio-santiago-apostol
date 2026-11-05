@@ -1,8 +1,10 @@
 from django.urls import path
 
 from . import reportes_financieros_views as views
+from . import estado_cuenta_inicio
 
 urlpatterns = [
+    path("estado-cuenta/", estado_cuenta_inicio.inicio, name="estado_cuenta_inicio"),
     path("reportes/", views.inicio, name="finanzas_inicio"),
     path("reportes/<str:apartado>/", views.reporte, name="finanzas"),
     path("reportes/<str:apartado>/excel/", views.reporte, {"formato": "excel"}, name="finanzas_excel"),

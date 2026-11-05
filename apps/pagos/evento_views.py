@@ -13,7 +13,7 @@ from . import evento_services as svc,evento_policy as policy
 
 def contexto(request,**kw):
     if not policy.consultar(request.user): raise PermissionDenied
-    return {**dashboard_context(request),"modulo_actual":"eventos", "admin_eventos":policy.administrar(request.user),"secretaria_eventos":policy.rol(request.user,("Secretaría",)),"cobrar_eventos":policy.cobrar(request.user),"direccion_eventos":policy.direccion(request.user),**kw}
+    return {**dashboard_context(request),"modulo_actual":"estado-cuenta", "admin_eventos":policy.administrar(request.user),"secretaria_eventos":policy.rol(request.user,("Secretaría",)),"cobrar_eventos":policy.cobrar(request.user),"direccion_eventos":policy.direccion(request.user),**kw}
 
 @active_login_required
 @never_cache

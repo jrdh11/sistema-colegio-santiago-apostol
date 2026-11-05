@@ -1,0 +1,18 @@
+{% extends "inscripciones/base.html" %}
+{% block title %}Estado de Cuenta{% endblock %}
+{% block topbar_title %}Estado de Cuenta{% endblock %}
+{% block enrollment_content %}
+{% include "includes/modulos_tabs.html" with grupo_modulos="cuenta" %}
+<header class="enrollment-heading"><h2>{% if pestana_seccion == 'pagos' %}Pagos por expediente{% else %}Estado de cuenta por expediente{% endif %}</h2></header>
+<form method="get" action="{% url 'pagos:estado_cuenta_inicio' %}" class="enrollment-panel" role="search">
+  <input type="hidden" name="tab" value="{{ pestana_seccion }}">
+  <label class="form-label" for="account-search">Buscar estudiante o expediente</label>
+  <div class="enrollment-actions"><input class="form-control" id="account-search" name="q" value="{{ q }}" maxlength="150" autocomplete="off"><button class="enrollment-button enrollment-button-primary" type="submit">Buscar</button></div>
+</form>
+{% if q %}<section class="enrollment-panel enrollment-records" aria-label="Expedientes encontrados">
+  {% if page_obj %}<table class="enrollment-table"><thead><tr><th>Estudiante</th><th>Expediente</th><th>Ciclo</th><th>Grado</th><th>Consulta</th></tr></thead><tbody>
+  {% for registro in page_obj %}<tr><td data-label="Estudiante">{{ registro.estudiante.nombre_completo }}</td><td data-label="Expediente">{{ registro.estudiante.codigo_expediente }}</td><td data-label="Ciclo">{{ registro.ciclo_escolar.anio }}</td><td data-label="Grado">{{ registro.oferta.grado.nombre }}</td><td data-label="Consulta"><a class="enrollment-link" href="{% url 'pagos:estado_cuenta' registro.pk %}?tab={{ pestana_seccion }}">{% if pestana_seccion == 'pagos' %}Ver pagos{% else %}Ver resumen{% endif %}</a></td></tr>{% endfor %}
+  </tbody></table>{% if page_obj.has_other_pages %}<nav class="account-pages" aria-label="Páginas de expedientes">{% if page_obj.has_previous %}<a href="?tab={{ pestana_seccion }}&amp;q={{ q|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a href="?tab={{ pestana_seccion }}&amp;q={{ q|urlencode }}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
+  {% else %}<p class="enrollment-empty">No se encontraron expedientes.</p>{% endif %}
+</section>{% endif %}
+{% endblock %}

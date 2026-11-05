@@ -5,6 +5,7 @@
 {% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/reportes-financieros.css' %}">{% endblock %}
 {% block enrollment_content %}
 <div class="finance-report">
+  {% if estado_cuenta %}{% include "includes/modulos_tabs.html" with grupo_modulos="cuenta" %}{% else %}{% include "includes/modulos_tabs.html" with grupo_modulos="reportes" %}{% endif %}
   <header class="enrollment-heading"><div><h2>{{ datos.titulo }}</h2>{% if estado_cuenta %}<p>{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.estudiante.codigo_expediente }} · Ciclo {{ inscripcion.ciclo_escolar.anio }}</p>{% elif propio %}<p>Operaciones propias de los tipos de cobro habilitados.</p>{% endif %}</div><div class="enrollment-actions">
     {% if estado_cuenta %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Ficha</a><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:estado_cuenta_excel' inscripcion.pk %}">Excel</a><a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:estado_cuenta_imprimir' inscripcion.pk %}">Vista imprimible</a>
     {% else %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:finanzas_excel' apartado %}?{{ query }}">Excel</a><a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:finanzas_imprimir' apartado %}?{{ query }}">Vista imprimible</a>{% endif %}
@@ -35,7 +36,7 @@
     {% include "pagos/reportes/includes/tabla.html" %}
     {% if seccion.pagina.has_other_pages %}<nav class="finance-pagination" aria-label="Paginación de {{ seccion.titulo }}">{% if seccion.pagina.has_previous %}<a href="?{{ seccion.query }}&amp;{{ seccion.parametro }}={{ seccion.pagina.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ seccion.pagina.number }} de {{ seccion.pagina.paginator.num_pages }}</span>{% if seccion.pagina.has_next %}<a href="?{{ seccion.query }}&amp;{{ seccion.parametro }}={{ seccion.pagina.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
   </section>
-  {% empty %}<p>No hay resultados para los filtros seleccionados.</p>{% endfor %}
+  {% empty %}{% if not estado_cuenta or not datos.resumen %}<p>No hay resultados para los filtros seleccionados.</p>{% endif %}{% endfor %}
   <p class="finance-disclaimer">Reporte interno — No constituye factura fiscal</p>
 </div>
 {% endblock %}
