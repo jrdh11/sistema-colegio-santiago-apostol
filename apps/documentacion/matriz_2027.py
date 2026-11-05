@@ -90,6 +90,8 @@ def resolver_aplicabilidad(inscripcion, requisito):
     nivel, ordinal = inscripcion.oferta.nivel.codigo, inscripcion.oferta.grado.ordinal
     inicial = nivel == "preprimaria" or (nivel == "primaria" and ordinal == 1)
     if tipo == "PRIMER_INGRESO":
+        if inscripcion.curso_grado_anterior is None and inscripcion.curso_preparatoria is None:
+            return "POR_DEFINIR", "Pendiente de definir requisito"
         return ("NO_APLICA", "Sin estudios anteriores declarados") if inicial else ("POR_DEFINIR", "Revisar antecedentes para este grado")
     if criterio == "SIEMPRE":
         return "EXIGIDO", "Exigido por nivel y grado"

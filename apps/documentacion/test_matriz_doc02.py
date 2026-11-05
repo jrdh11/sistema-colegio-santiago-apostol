@@ -56,8 +56,8 @@ class MatrizDoc02Tests(RegistroHTTPBase):
                     estados=self.escenario(oferta,tipo)
                     self.assertEqual(estados[NAC],"POR_DEFINIR" if tipo=="PENDIENTE" else "EXIGIDO")
                     if oferta.grado.codigo!="prekinder":
-                        self.assertEqual(estados[CERT],"NO_APLICA" if tipo=="PRIMER_INGRESO" else "POR_DEFINIR")
-                        self.assertEqual(estados[COD],"NO_APLICA" if tipo=="PRIMER_INGRESO" else "POR_DEFINIR")
+                        self.assertEqual(estados[CERT],"POR_DEFINIR")
+                        self.assertEqual(estados[COD],"POR_DEFINIR")
                         conocido=self.escenario(oferta,tipo if tipo!="PENDIENTE" else "NUEVO_ESTUDIOS",curso_grado_anterior=True,dispone_codigo_personal=True)
                         if tipo!="PRIMER_INGRESO":
                             self.assertEqual(conocido[CERT],"CONDICIONAL")
@@ -67,7 +67,8 @@ class MatrizDoc02Tests(RegistroHTTPBase):
 
     def test_primero_primaria_no_infiere_antecedentes(self):
         self.instalar()
-        self.assertEqual(self.escenario(self.primaria,"PRIMER_INGRESO"),{NAC:"EXIGIDO",CERT:"NO_APLICA",COD:"NO_APLICA"})
+        self.assertEqual(self.escenario(self.primaria,"PRIMER_INGRESO"),{NAC:"EXIGIDO",CERT:"POR_DEFINIR",COD:"POR_DEFINIR"})
+        self.assertEqual(self.escenario(self.primaria,"PRIMER_INGRESO",curso_grado_anterior=False,curso_preparatoria=False),{NAC:"EXIGIDO",CERT:"NO_APLICA",COD:"NO_APLICA"})
         for grado in (None,False,True):
             for prepa in (None,False,True):
                 for codigo in (None,False,True):

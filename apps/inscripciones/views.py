@@ -224,12 +224,18 @@ def nueva(request):
     nacimiento = form.cleaned_data.get("fecha_nacimiento") if form.is_bound else None
     oferta_seleccionada = form.cleaned_data.get("oferta") if form.is_bound else None
     saldo_pago_resultante = None
+    documentacion_previa = []
     if oferta_seleccionada:
+        from .documentacion_previa import requisitos_previos
+        documentacion_previa = requisitos_previos(oferta_seleccionada, {
+            **form.cleaned_data, 'traslado': form.cleaned_data.get('verificacion_traslado'),
+            'codigo_disponible': bool(estudiante.codigo_personal if estudiante else form.cleaned_data.get('codigo_personal'))})
         costo = oferta_seleccionada.tarifa_vigente.inscripcion
         saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
     return render(request, "inscripciones/nueva.html", _context(
         request, **contexto_operativo_cobros(request.user), **_aviso_caja_registro(request.user),
         resumen_recepcion=resumen_recepcion, firma_revision=firma_revision, puede_cobrar_meses=form.puede_cobrar_meses,
+        documentacion_previa=documentacion_previa,
         puede_configurar_calendario=puede_configurar(request.user),
         puede_solicitar_beca=puede_solicitar_beca(request.user),
         calendarios=CicloEscolar.objects.filter(activo=True),
@@ -300,8 +306,16 @@ def buscar_encargados(request):
     except ValueError:
         return JsonResponse({"error": "Escribe entre 3 y 100 caracteres y una página válida."}, status=400)
     contactos = encargados_disponibles()
+    from django.db.models.functions import Lower, Replace
+    from django.db.models import F, Value
+    import unicodedata
+    nombre = F('nombre_completo')
+    for caracter, reemplazo in zip('ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun'):
+        nombre = Replace(nombre, Value(caracter), Value(reemplazo))
+    contactos = contactos.alias(nombre_busqueda=Lower(nombre))
     for palabra in query.split():
-        contactos = contactos.filter(Q(nombre_completo__icontains=palabra) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
+        normalizada = ''.join(c for c in unicodedata.normalize('NFD', palabra.lower()) if not unicodedata.combining(c))
+        contactos = contactos.filter(Q(nombre_busqueda__contains=normalizada) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
     filas = list(contactos.order_by("nombre_completo", "pk")[(page-1)*10:page*10+1])
     return JsonResponse({"resultados": [{**{c: getattr(e, c) for c in CAMPOS}, "referencia": e.pk,
                          "seleccion": seleccion_encargado(request.user, e, token)} for e in filas[:10]],

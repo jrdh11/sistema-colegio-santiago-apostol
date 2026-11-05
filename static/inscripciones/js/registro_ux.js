@@ -88,6 +88,7 @@
   const photo = field("fotografia"), root = form.querySelector("[data-photo-capture]");
   if (!photo || !root || photo.disabled) return;
   root.hidden = false;
+  root.querySelector("[data-camera-open]").disabled = false;
   const get = name => root.querySelector(`[data-${name}]`);
   const panel = get("camera-panel"), video = get("camera-video"), preview = get("camera-preview");
   const saved = get("photo-preview"), status = get("photo-status");

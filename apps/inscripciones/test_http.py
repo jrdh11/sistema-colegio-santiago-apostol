@@ -214,7 +214,8 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         })
         original.refresh_from_db()
         self.assertEqual(original.estudiante.nombres, "Elena ficticia")
-        self.assertEqual(original.observaciones, datos["observaciones"])
+        # El formulario simplificado no captura observaciones internas nuevas.
+        self.assertEqual(original.observaciones, "")
         self.assertEqual(Estudiante.objects.count(), 1)
 
     def test_codigo_personal_unico_rechaza_un_segundo_expediente(self):

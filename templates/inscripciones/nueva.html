@@ -25,7 +25,7 @@
   <ul class="duplicate-list">{% for candidato in posibles_duplicados %}<li><div><strong>{{ candidato.nombre_completo }}</strong><span>{{ candidato.codigo_expediente }} · {{ candidato.fecha_nacimiento|date:"d/m/Y" }}</span></div>{% if puede_consultar %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:nueva' %}?estudiante={{ candidato.numero_expediente }}">Usar expediente</a>{% endif %}</li>{% endfor %}</ul>
 </aside>
 {% endif %}
-<form method="post" action="{% url 'inscripciones:nueva' %}{% if estudiante_existente %}?estudiante={{ estudiante_existente.numero_expediente }}{% endif %}" enctype="multipart/form-data" class="preenrollment-form" data-preenrollment-form data-local-today="{{ local_today }}">
+<form method="post" action="{% url 'inscripciones:nueva' %}{% if estudiante_existente %}?estudiante={{ estudiante_existente.numero_expediente }}{% endif %}" enctype="multipart/form-data" class="preenrollment-form" data-preenrollment-form data-local-today="{{ local_today }}" data-code-known="{{ estudiante_existente.codigo_personal|yesno:'true,false' }}" data-documentation-url="{% url 'inscripciones:documentacion_previa' %}">
   {% csrf_token %}
   {{ form.token_registro }}{{ form.estudiante_existente }}{{ form.encargado_seleccion }}
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">1</span><span class="section-label">Datos del estudiante</span></legend>
@@ -64,28 +64,13 @@
     {% if form.oferta.errors %}<div class="enrollment-field-error dependent-offer-error" role="alert">{% for error in form.oferta.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
   </fieldset>
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">3</span><span class="section-label">Establecimiento de origen</span></legend>
-    {% include "inscripciones/includes/campo.html" with field=form.tipo_ingreso %}
-    {% for ciclo in calendarios %}
-      {% if puede_configurar_calendario %}<a href="{% url 'inscripciones:calendario' ciclo.pk %}">Configurar calendario {{ ciclo.anio }}</a>{% endif %}
-      <p class="field-help">Ciclo {{ ciclo.anio }}: {% if ciclo.fecha_limite_ordinaria %}inscripción ordinaria hasta el {{ ciclo.fecha_limite_ordinaria|date:"d/m/Y" }} inclusive.{% else %}Fecha límite pendiente de configurar.{% endif %} {% if not ciclo.calendario_validado %}Sujeta a validación institucional.{% endif %} El cobro vuelve a comprobar el plazo antes de formalizar.</p>
-    {% endfor %}
-    <div class="enrollment-form-grid">
-      {% include "inscripciones/includes/campo.html" with field=form.curso_grado_anterior %}
-      {% include "inscripciones/includes/campo.html" with field=form.curso_preparatoria %}
-      {% include "inscripciones/includes/campo.html" with field=form.dispone_codigo_personal %}
-    </div>
-    <div class="enrollment-form-grid" data-transfer-fields>
-      {% include "inscripciones/includes/campo.html" with field=form.verificacion_traslado %}
-      {% include "inscripciones/includes/campo.html" with field=form.inicio_ciclo_en_origen %}
-      {% include "inscripciones/includes/campo.html" with field=form.fecha_traslado %}
-      {% include "inscripciones/includes/campo.html" with field=form.referencia_verificacion_traslado %}
-    </div>
-    <label class="enrollment-check" for="{{ form.estudia_en_colegio.id_for_label }}">{{ form.estudia_en_colegio }}<span>Estudió el año anterior en el Colegio Santiago Apóstol</span></label>
+    <label class="enrollment-check" for="{{ form.estudia_en_colegio.id_for_label }}">{{ form.estudia_en_colegio }}<span>¿Estudió el año anterior en el Colegio Santiago Apóstol?</span></label>
     {% if form.estudia_en_colegio.errors %}<div class="enrollment-field-error" role="alert" id="estudia_en_colegio-errors">{{ form.estudia_en_colegio.errors }}</div>{% endif %}
     <div class="enrollment-form-grid enrollment-origin-fields">
       {% include "inscripciones/includes/campo.html" with field=form.establecimiento_origen %}
       {% include "inscripciones/includes/campo.html" with field=form.tipo_establecimiento %}
     </div>
+    <div data-transfer-fields>{% include "inscripciones/includes/campo.html" with field=form.verificacion_traslado %}</div>
   </fieldset>
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">4</span><span class="section-label">Datos del encargado principal</span></legend>
     {% if estudiante_existente %}
@@ -100,9 +85,9 @@
     </div>
     {% endif %}
   </fieldset>
+  <section class="enrollment-panel" aria-labelledby="documentation-title"><h3 id="documentation-title" class="section-title">Documentación necesaria</h3>{% include "inscripciones/includes/documentacion_previa.html" %}</section>
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">5</span><span class="section-label">Información de inscripción</span></legend>
     <div class="enrollment-fees" aria-live="polite"><div><span id="enrollment-fee-label" class="form-label">Costo de inscripción</span><output id="enrollment-fee" class="fee-value" aria-labelledby="enrollment-fee-label">{% if oferta_seleccionada %}Q{{ oferta_seleccionada.tarifa_vigente.inscripcion|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div><div><span id="monthly-fee-label" class="form-label">Valor de mensualidad</span><output id="monthly-fee" class="fee-value" aria-labelledby="monthly-fee-label">{% if oferta_seleccionada %}Q{{ oferta_seleccionada.tarifa_vigente.mensualidad|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div><div><span class="form-label">Estado inicial</span><span class="enrollment-status">Inscrito tras confirmar el pago</span></div></div>
-    {% include "inscripciones/includes/campo.html" with field=form.observaciones wide=True %}
     {% if puede_cobrar %}
     <section class="payment-initial-controls" aria-labelledby="initial-payment-title">
       <h3 id="initial-payment-title" class="section-title">Inscripción completa y mensualidades opcionales</h3>
@@ -123,9 +108,9 @@
 <label class="enrollment-check">{{ form.estudiante_becado }}<span>Estudiante becado</span></label><p class="field-help">La beca interna requiere aprobación de Dirección. El financiamiento externo se registra sin aprobación y no sustituye el pago de inscripción.</p>
 <div data-beca-campos class="enrollment-form-grid">{% include "inscripciones/includes/campo.html" with field=form.beca_tipo %}{% include "inscripciones/includes/campo.html" with field=form.beca_porcentaje %}{% include "inscripciones/includes/campo.html" with field=form.beca_monto_fijo %}{% include "inscripciones/includes/campo.html" with field=form.beca_mes_inicial %}{% include "inscripciones/includes/campo.html" with field=form.beca_mes_final %}{% include "inscripciones/includes/campo.html" with field=form.beca_tercero_financiador %}{% include "inscripciones/includes/campo.html" with field=form.beca_motivo %}</div></section>{% endif %}
   {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
-  <div class="enrollment-submit-row"><p class="field-help">Revisa el resumen antes de confirmar el efectivo. No se guardan nuevas preinscripciones.</p><div class="enrollment-actions">{% if puede_cobrar %}<button type="submit" name="accion_registro" value="REVISION" class="enrollment-button enrollment-button-primary" data-registration-submit>Revisar total</button><button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-secondary" data-registration-submit data-confirm-integrated {% if not firma_revision %}disabled{% endif %}>Confirmar inscripción y efectivo</button>{% endif %}</div></div>
+  <div class="enrollment-submit-row"><div class="enrollment-actions">{% if puede_cobrar %}<button type="submit" name="accion_registro" value="REVISION" class="enrollment-button enrollment-button-primary" data-registration-submit>Revisar total</button><button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-secondary" data-registration-submit data-confirm-integrated {% if not firma_revision %}disabled{% endif %}>Confirmar inscripción y efectivo</button>{% endif %}</div></div>
 </form>
 {{ ofertas_data|json_script:"academic-offers-data" }}
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj01" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csaaj01" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj01" defer></script>{% endblock %}

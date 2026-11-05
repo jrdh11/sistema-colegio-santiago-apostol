@@ -6,7 +6,7 @@
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Expediente estudiantil</h2></div><div class="enrollment-actions"><span class="enrollment-status{% if inscripcion.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ inscripcion.get_estado_display }}</span>{% if puede_solicitar_correccion %}<a class="enrollment-button enrollment-button-primary" href="{% url 'correcciones:solicitar' inscripcion.pk %}">Solicitar corrección</a>{% endif %}</div></header>
 <article class="student-record">
   <header class="record-identity enrollment-panel">
-    {% if fotografia_disponible %}<img data-record-photo class="record-photo" src="{% url 'estudiantes:foto' estudiante.numero_expediente %}" alt="Fotografía de {{ estudiante.nombre_completo }}" width="112" height="136">{% endif %}<span class="record-photo record-photo-empty" data-photo-empty {% if fotografia_disponible %}hidden{% endif %}>Sin fotografía disponible</span>
+    {% if fotografia_disponible %}<a href="{% url 'estudiantes:foto' estudiante.numero_expediente %}" data-photo-enlarge aria-label="Ampliar fotografía"><img data-record-photo class="record-photo" src="{% url 'estudiantes:foto' estudiante.numero_expediente %}" alt="Fotografía de {{ estudiante.nombre_completo }}" width="112" height="136"></a><dialog data-photo-dialog aria-label="Fotografía del estudiante"><button type="button" data-photo-close aria-label="Cerrar fotografía">Cerrar</button><img alt="Fotografía ampliada de {{ estudiante.nombre_completo }}"></dialog>{% endif %}<span class="record-photo record-photo-empty" data-photo-empty {% if fotografia_disponible %}hidden{% endif %}>Sin fotografía disponible</span>
     <div class="record-identity-text"><span class="record-eyebrow">Colegio Santiago Apóstol</span><h3>{{ estudiante.nombre_completo }}</h3><span class="enrollment-reference">{{ estudiante.codigo_expediente }}</span><span class="record-cycle">Ciclo escolar {{ inscripcion.ciclo_escolar.anio }}</span></div>
   </header>
   <nav class="record-sections" aria-label="Secciones del expediente"><a href="#datos-personales" aria-current="page">Ficha</a>{% if puede_consultar_pagos %}<a href="#pagos-inscripcion">Pagos de inscripción</a>{% else %}<span aria-disabled="true">Pagos</span>{% endif %}{% if puede_consultar_documentacion %}<a href="{% url 'documentacion:panel' inscripcion.pk %}">Documentación</a>{% endif %}{% if puede_consultar_correcciones %}<a href="{% url 'correcciones:historial' inscripcion.pk %}">Historial de correcciones</a>{% endif %}</nav>
@@ -47,5 +47,5 @@
 </article>
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/ficha.js' %}" defer></script>
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/ficha.js' %}?v=csaaj01" defer></script>
 {% endblock %}

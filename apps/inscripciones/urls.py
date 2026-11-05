@@ -4,10 +4,12 @@ from apps.academico.calendario import configurar as configurar_calendario
 from . import views
 from . import reportes_views
 from . import traslados
+from .documentacion_previa import previa
 
 app_name = "inscripciones"
 
 urlpatterns = [
+    path('documentacion/previa/', previa, name='documentacion_previa'),
     path('traslados/verificar/', traslados.verificar, name='verificar_traslado'),
     path("calendario/<int:pk>/", configurar_calendario, name="calendario"),
     path("", views.listado, name="listado"),

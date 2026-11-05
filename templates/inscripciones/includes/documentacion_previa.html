@@ -1,0 +1,5 @@
+<div id="documentation-preview" aria-live="polite">
+{% if error_documental %}<p role="alert">{{ error_documental }}</p>{% elif documentacion_previa %}
+<ul class="document-preview-list">{% for documento in documentacion_previa %}<li><span aria-hidden="true">□</span> <strong>{{ documento.nombre }}</strong><span>{{ documento.estado }}</span></li>{% endfor %}</ul>
+{% else %}<p class="field-help">{% if oferta_seleccionada %}Sin requisitos configurados para esta oferta.{% else %}Selecciona el grado para consultar los requisitos.{% endif %}</p>{% endif %}
+</div>

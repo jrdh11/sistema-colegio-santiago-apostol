@@ -294,6 +294,11 @@ class InscripcionPagoForm(PreinscripcionForm):
 
     def __init__(self, *args, **kwargs):
         from apps.pagos.policy import puede_registrar_mensualidad
+        from .origen_formulario import simplificar_origen
+        if args and args[0] is not None:
+            args = (simplificar_origen(args[0], kwargs.get('estudiante_existente')), *args[1:])
+        elif kwargs.get('data') is not None:
+            kwargs['data'] = simplificar_origen(kwargs['data'], kwargs.get('estudiante_existente'))
         self.puede_cobrar_meses = puede_registrar_mensualidad(kwargs['actor'])
         super().__init__(*args, **kwargs)
         self.fields['meses_pago'].widget.attrs['class'] = 'monthly-selection'
@@ -301,6 +306,9 @@ class InscripcionPagoForm(PreinscripcionForm):
         if oferta:
             self.fields['meses_pago'].choices = [(mes, f'{nombre} · Q{oferta.tarifa_vigente.mensualidad:.2f}') for mes,nombre in self.MESES]
         self.fields['referencia_verificacion_traslado'].help_text = 'Un traslado requiere verificación administrativa autorizada antes del cobro.'
+        for nombre in ('telefono_propio', 'encargado_nombre_completo'):
+            self.fields[nombre].help_text = ''
+            self.fields[nombre].widget.attrs.pop('aria-describedby', None)
 
     def clean(self):
         datos = super().clean()
@@ -312,6 +320,10 @@ class InscripcionPagoForm(PreinscripcionForm):
             self.add_error(None, 'El formulario contiene campos no permitidos.')
         if datos.get('accion_registro') == 'PAGO' and datos.get('foto_revisada') and not datos.get('fotografia'):
             self.add_error('fotografia', 'Selecciona nuevamente la fotografía revisada antes de confirmar.')
+        from .ingreso import fecha_local
+        oferta = datos.get('oferta')
+        if oferta and fecha_local() > date(oferta.ciclo_escolar.anio, 3, 31) and datos.get('tipo_ingreso') != 'TRASLADO':
+            self.add_error(None, 'Después del 31 de marzo se requiere un traslado válido con verificación administrativa previa.')
         return datos
 
 
