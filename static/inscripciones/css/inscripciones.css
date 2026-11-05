@@ -28,6 +28,10 @@
 .enrollment-module input[type="file"] { padding: .625rem .75rem; white-space: normal; overflow: hidden; }
 .enrollment-module .field-help { margin-top: .5rem; overflow-wrap: anywhere; }
 .enrollment-module .form-label { font-size: .875rem; }
+.enrollment-module [data-beca-interna] div.beca-radio { display: flex; flex-wrap: wrap; gap: .35rem .65rem; }
+.enrollment-module [data-beca-interna] div.beca-radio label { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .25rem .45rem; cursor: pointer; }
+.enrollment-module [data-beca-interna] input[type="radio"].beca-radio { flex: none; width: 1.125rem; height: 1.125rem; min-height: 0; margin: 0; appearance: auto; accent-color: var(--csa-midnight); }
+.enrollment-module [data-beca-interna] input[type="radio"].beca-radio:focus-visible { outline: 3px solid var(--csa-midnight); outline-offset: 3px; }
 .field-required { color: var(--csa-muted); }
 .enrollment-filter-panel { padding: .75rem; }
 .enrollment-filter-form { display: block; }

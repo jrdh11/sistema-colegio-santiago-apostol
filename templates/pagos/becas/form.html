@@ -1,9 +1,11 @@
 {% extends "pagos/mensualidades/base.html" %}
+{% load static %}
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:becas_panel' inscripcion.pk %}">Volver a becas</a><h2>{{ titulo }}</h2></div></header>
 {% if bloqueo %}<p class="enrollment-empty" role="alert">{{ bloqueo }}</p>{% endif %}
 {% if cuota %}<section class="enrollment-panel"><h3>{{ cuota.get_mes_display }} {{ inscripcion.ciclo_escolar.anio }}</h3><p>Tarifa oficial: Q{{ cuota.importe_historico|floatformat:"2u" }}. Neto anterior: Q{{ cuota.importe_neto|floatformat:"2u" }}.</p>
 <p>Descuento propuesto: Q{{ valores.descuento_beca|floatformat:"2u" }}. Cobertura externa propuesta: Q{{ valores.cobertura_externa|floatformat:"2u" }}.</p><p>El descuento reduce el neto; el compromiso externo conserva la obligación completa. Esta acción no recibe efectivo.</p></section>{% endif %}
-{% if form and not bloqueo %}<form method="post" class="enrollment-panel beca-form">{% csrf_token %}{{ form.non_field_errors }}{% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}<div class="enrollment-form-grid">
-{% for field in form.visible_fields %}{% include "inscripciones/includes/campo.html" with field=field %}{% endfor %}</div><button type="submit" class="enrollment-button enrollment-button-primary">Guardar</button></form>{% endif %}
+{% if form and not bloqueo %}<form method="post" class="enrollment-panel beca-form">{% csrf_token %}{{ form.non_field_errors }}{% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}<div class="enrollment-form-grid"{% if formulario_interno %} data-beca-interna data-beca-tarifa="{{ inscripcion.costo_mensualidad }}"{% endif %}>
+{% for field in form.visible_fields %}{% include "inscripciones/includes/campo.html" with field=field %}{% endfor %}</div>{% if formulario_interno %}<p class="field-help" data-beca-equiv-porcentaje aria-live="polite"></p><p class="field-help" data-beca-equiv-monto aria-live="polite"></p>{% endif %}<button type="submit" class="enrollment-button enrollment-button-primary">Guardar</button></form>{% endif %}
 {% endblock %}
+{% block extra_js %}{{ block.super }}{% if formulario_interno %}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script>{% endif %}{% endblock %}

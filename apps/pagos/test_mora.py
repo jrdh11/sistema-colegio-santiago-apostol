@@ -60,7 +60,14 @@ class MoraTests(RegistroHTTPBase):
         if beca:
             datos=dict(tipo="INTERNA",porcentaje="40",monto_fijo=None,mes_inicial=1,mes_final=10,tercero_financiador="",motivo="Beca sintética")
             datos.update(beca)
-            b=solicitar_beca(actor=self.caja,inscripcion=registro,datos=datos,token_operacion=uuid.uuid4())
+            if datos["tipo"] == "EXTERNA":
+                from .testing_historico import beca_externa_historica
+                b=beca_externa_historica(actor=self.caja,inscripcion=registro,
+                    porcentaje=datos["porcentaje"],monto_fijo=datos["monto_fijo"],
+                    mes_inicial=datos["mes_inicial"],mes_final=datos["mes_final"],
+                    tercero_financiador=datos["tercero_financiador"],motivo=datos["motivo"])
+            else:
+                b=solicitar_beca(actor=self.caja,inscripcion=registro,datos=datos,token_operacion=uuid.uuid4())
             if b.tipo=="INTERNA":
                 resolver_beca(actor=self.direccion,beca=b,accion="APROBADA",motivo="Resolución sintética")
         asegurar_jornada_pruebas(actor=self.direccion)

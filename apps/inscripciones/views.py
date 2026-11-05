@@ -181,10 +181,11 @@ def nueva(request):
         estudiante = get_object_or_404(Estudiante, numero_expediente=identificador)
     resumen_recepcion = None
     firma_revision = ""
+    token = None
     if request.method == "POST":
         token = request.POST.get("token_registro")
         valido = _token_valido(request, token)
-        from apps.pagos.recepcion import revisar_recepcion
+        from apps.pagos.recepcion import revisar_recepcion, firmar_tarifas_mostradas
         from apps.pagos.recepcion_models import RecepcionInscripcion
         anterior = RecepcionInscripcion.objects.filter(pago_inscripcion__token_operacion=token,
             pago_inscripcion__recibido_por=request.user).first() if valido else None
@@ -208,7 +209,7 @@ def nueva(request):
             form.add_error(None, request.csa_upload_error)
         if form.is_valid():
             try:
-                resumen_recepcion, firma_revision = revisar_recepcion(actor=request.user,
+                resumen_recepcion, firma_individual = revisar_recepcion(actor=request.user,
                     datos=form.cleaned_data, token=token, meses=form.cleaned_data['meses_pago'])
                 if form.cleaned_data['accion_registro'] == 'PAGO':
                     registro, pago, creada = registrar_inscripcion_con_pago(actor=request.user,
@@ -216,11 +217,18 @@ def nueva(request):
                         revision=form.cleaned_data['revision_cobro'], meses=form.cleaned_data['meses_pago'],
                         observaciones=form.cleaned_data['observaciones_pago'])
                     return _registro_pago_redirect(request, registro, pago, creada)
+                firma_revision = firma_individual
             except ValidationError as error:
                 form.add_error(None, error.messages)
+        if valido and not firma_revision and puede_registrar_cobro(request.user):
+            firma_revision = firmar_tarifas_mostradas(actor=request.user, token=token)
     else:
+        token = _emitir_token(request)
         form = InscripcionPagoForm(actor=request.user, estudiante_existente=estudiante,
-            initial={'token_registro':_emitir_token(request)})
+            initial={'token_registro': token})
+        if puede_registrar_cobro(request.user):
+            from apps.pagos.recepcion import firmar_tarifas_mostradas
+            firma_revision = firmar_tarifas_mostradas(actor=request.user, token=token)
     if form.is_bound:
         form.marcar_errores()
     nacimiento = form.cleaned_data.get("fecha_nacimiento") if form.is_bound else None

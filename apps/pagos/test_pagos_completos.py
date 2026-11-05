@@ -21,6 +21,7 @@ from .mora_models import CargoMora
 from .reportes_financieros import estado_cuenta, construir_reporte, FiltrosFinancierosForm
 from .anulacion_services import crear_solicitud_anulacion, aprobar_anulacion, ejecutar_anulacion
 from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
+from .testing_historico import beca_externa_historica
 
 class PagosCompletosTests(TransactionTestCase):
     serialized_rollback = True
@@ -96,10 +97,9 @@ class PagosCompletosTests(TransactionTestCase):
 
     def test_externa_registro_edicion_sin_aprobacion_y_csrf(self):
         self.client.force_login(self.caja)
-        r=self.registrar(nombres="Registro externo",estudiante_becado="on",beca_tipo="EXTERNA",
-            beca_porcentaje="60",beca_mes_inicial="1",beca_mes_final="10",beca_tercero_financiador="Entidad sintética",
-            beca_motivo="Financiamiento informado")
-        b=r.becas.get()
+        r=self.registrar(nombres="Registro externo")
+        b=beca_externa_historica(actor=self.caja, inscripcion=r, porcentaje="60",
+            tercero_financiador="Entidad sintética", motivo="Financiamiento histórico informado")
         self.assertEqual(b.estado,"REGISTRADA")
         self.assertIsNone(b.aprobado_por_id)
         self.assertIsNone(b.fecha_aprobacion)

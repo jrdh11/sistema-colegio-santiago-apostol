@@ -1,6 +1,7 @@
 import uuid
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -12,13 +13,21 @@ from .mensual_models import Mensualidad
 from .mensual_views import _context
 from .beca_forms import SolicitudBecaForm, ResolucionBecaForm, AplicarBecaForm
 from .beca_services import (puede_consultar_becas, puede_solicitar_beca, puede_resolver_beca,
-    solicitar_beca, resolver_beca, preview_aplicacion, aplicar_beca_existente)
+    solicitar_beca, resolver_beca, preview_aplicacion, aplicar_beca_existente,
+    externa_activa, revision_clasificacion_externa, clasificar_externa)
 
 def contexto_becas(actor, inscripcion):
     if not puede_consultar_becas(actor):
         return {}
+    activa = externa_activa(inscripcion)
+    historica = BecaEstudiante.objects.filter(inscripcion=inscripcion, tipo="EXTERNA",
+        estado__in=("REGISTRADA", "APROBADA", "SOLICITADA")
+        ).exclude(porcentaje__isnull=True, monto_fijo__isnull=True).order_by("pk").first()
     return {"becas_visibles": True, "becas": inscripcion.becas.select_related("registrado_por", "aprobado_por").prefetch_related("historial__actor"),
-        "puede_solicitar_beca": puede_solicitar_beca(actor), "puede_resolver_beca": puede_resolver_beca(actor)}
+        "puede_solicitar_beca": puede_solicitar_beca(actor), "puede_resolver_beca": puede_resolver_beca(actor),
+        "beca_externa_activa": activa,
+        "beca_externa_historica": historica,
+        "revision_beca_externa": revision_clasificacion_externa(actor=actor, inscripcion=inscripcion) if puede_solicitar_beca(actor) else ""}
 
 @active_login_required
 @never_cache
@@ -29,16 +38,39 @@ def solicitar(request, pk):
         raise PermissionDenied
     inscripcion = get_object_or_404(Inscripcion, pk=pk)
     form = SolicitudBecaForm(request.POST if request.method == "POST" else None,
-        initial={"token_operacion": uuid.uuid4(), "mes_inicial": 1, "mes_final": 10})
+        initial={"token_operacion": uuid.uuid4(), "tipo": "INTERNA", "modalidad": "PORCENTAJE",
+            "mes_inicial": 1, "mes_final": 10})
     if request.method == "POST" and form.is_valid():
         try:
             solicitar_beca(actor=request.user, inscripcion=inscripcion, datos=form.cleaned_data, token_operacion=form.cleaned_data["token_operacion"])
         except ValidationError as error:
             form.add_error(None, error)
         else:
-            messages.success(request, "Registro guardado. El financiamiento externo no requiere aprobación; una beca interna requiere resolución de Dirección.")
+            messages.success(request, "Solicitud de beca interna registrada para resolución de Dirección.")
             return redirect("pagos:becas_panel", pk=pk)
-    return render(request, "pagos/becas/form.html", _context(request, inscripcion=inscripcion, form=form, titulo="Registrar beca o financiamiento externo"))
+    return render(request, "pagos/becas/form.html", _context(request, inscripcion=inscripcion, form=form,
+        titulo="Solicitar beca interna", formulario_interno=True))
+
+@active_login_required
+@never_cache
+@require_POST
+@sensitive_post_parameters()
+def clasificacion_externa(request, pk):
+    if not puede_solicitar_beca(request.user):
+        raise PermissionDenied
+    inscripcion = get_object_or_404(Inscripcion, pk=pk)
+    if set(request.POST) != {"csrfmiddlewaretoken", "revision", "activar"} or any(
+        len(request.POST.getlist(c)) != 1 for c in ("revision", "activar")
+    ) or request.POST["activar"] not in ("1", "0"):
+        return HttpResponseBadRequest("La acción sobre la beca externa no es válida.")
+    try:
+        clasificar_externa(actor=request.user, inscripcion=inscripcion,
+            activa=request.POST["activar"] == "1", revision=request.POST["revision"])
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    else:
+        messages.success(request, "Beca externa actualizada en el historial.")
+    return redirect("inscripciones:ficha", pk=pk)
 
 @active_login_required
 @never_cache

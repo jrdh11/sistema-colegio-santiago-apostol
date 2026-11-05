@@ -126,9 +126,12 @@ class RetirosTarifasTests(TransactionTestCase):
         # A 100% internal scholarship and external financing keep their evidence.
         self.ahora=datetime(2027,1,1,10,tzinfo=GT)
         from apps.pagos.beca_services import solicitar_beca,resolver_beca
+        from apps.pagos.testing_historico import beca_externa_historica
         for tipo in ('INTERNA','EXTERNA'):
             previo=self.registrar(nombres='Beca '+tipo)
-            b=solicitar_beca(actor=self.caja,inscripcion=previo,datos=dict(tipo=tipo,porcentaje='100',monto_fijo=None,mes_inicial=1,mes_final=10,tercero_financiador='Entidad ficticia' if tipo=='EXTERNA' else '',motivo='Prueba'),token_operacion=uuid.uuid4())
+            b=(beca_externa_historica(actor=self.caja,inscripcion=previo,porcentaje='100',
+                tercero_financiador='Entidad ficticia',motivo='Prueba') if tipo=='EXTERNA' else
+                solicitar_beca(actor=self.caja,inscripcion=previo,datos=dict(tipo=tipo,porcentaje='100',monto_fijo=None,mes_inicial=1,mes_final=10,tercero_financiador='',motivo='Prueba'),token_operacion=uuid.uuid4()))
             if tipo=='INTERNA': resolver_beca(actor=self.direccion,beca=b,accion='APROBADA',motivo='Prueba aprobada')
             confirmar_pago(actor=self.caja,inscripcion=previo,monto=previo.costo_inscripcion,token_operacion=uuid.uuid4(),confirmado=True)
             previo.refresh_from_db();original=list(previo.mensualidades.values('importe_historico','descuento_beca','cobertura_externa','beca_snapshot'))

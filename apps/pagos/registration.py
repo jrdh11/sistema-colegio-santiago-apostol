@@ -14,7 +14,7 @@ from apps.inscripciones.services import _registrar_expediente
 from .models import PagoInscripcion
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 from .services import _token_validado, confirmar_pago
-from .recepcion import revisar_recepcion, leer_revision, meses_validos
+from .recepcion import revisar_recepcion, leer_revision, leer_tarifas_mostradas, meses_validos
 from .recepcion_models import RecepcionInscripcion
 
 
@@ -47,16 +47,22 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
             if meses and not puede_registrar_mensualidad(actual):
                 raise PermissionDenied
             previo = Inscripcion.objects.select_for_update().filter(token_registro=token).first()
-            revisada = leer_revision(revision, actor=actual, token=token, meses=meses, caducidad=None if previo else 1800)
             if previo is not None:
                 if previo.registrado_por_id != actual.pk:
                     raise PermissionDenied
                 recibo = RecepcionInscripcion.objects.select_related('pago_inscripcion').filter(pago_inscripcion__token_operacion=token).first()
+                if recibo and leer_tarifas_mostradas(revision, actor=actual, token=token, revision=recibo.revision, caducidad=None):
+                    revisada = recibo.revision
+                    if [fila['mes'] for fila in revisada['mensualidades']] != meses:
+                        raise ValidationError('La selección mensual no coincide con esta operación.')
+                else:
+                    revisada = leer_revision(revision, actor=actual, token=token, meses=meses, caducidad=None)
                 if not recibo or recibo.revision != revisada or recibo.pago_inscripcion.observaciones != observaciones.strip() or (monto is not None and Decimal(str(monto)) != recibo.pago_inscripcion.monto):
                     raise ValidationError("La solicitud ya tiene un resultado diferente. Consulta su comprobante o regulariza el expediente desde la ficha.")
                 return previo, recibo.pago_inscripcion, False
             else:
                 vigente, _ = revisar_recepcion(actor=actual, datos=datos, token=token, meses=meses)
+                revisada = vigente if leer_tarifas_mostradas(revision, actor=actual, token=token, revision=vigente) else leer_revision(revision, actor=actual, token=token, meses=meses)
                 if vigente != revisada:
                     raise ValidationError('Los importes o el calendario cambiaron. Revisa el nuevo resumen y confirma nuevamente.')
                 from .caja_services import jornada_para_cobro

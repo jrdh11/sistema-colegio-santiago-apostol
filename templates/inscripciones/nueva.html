@@ -1,6 +1,6 @@
 {% extends "inscripciones/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}?v=csaaj03">{% endblock %}
 {% block title %}Inscripción{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading">
@@ -91,26 +91,36 @@
     {% if puede_cobrar %}
     <section class="payment-initial-controls" aria-labelledby="initial-payment-title">
       <h3 id="initial-payment-title" class="section-title">Inscripción completa y mensualidades opcionales</h3>
-      <p>La inscripción se paga completa. No se aceptan pagos parciales. Cada mensualidad seleccionada se liquida completa.</p>
+      <p>La inscripción y cada mes seleccionado se pagan completos.</p>
       {% if puede_cobrar_meses %}
       <label class="enrollment-check" hidden data-all-months-label><input type="checkbox" id="all-months"><span>Todo el año (enero–octubre)</span></label>
       {% include "inscripciones/includes/campo.html" with field=form.meses_pago wide=True %}
       {% else %}<p>Tu cuenta puede cobrar inscripción, pero necesita habilitación de mensualidades para incluir meses.</p>{% endif %}
-      <p class="field-help">Solo se cobran meses habilitados. Una beca interna solicitada en este formulario no reduce el importe hasta su aprobación. El financiamiento externo no disminuye el efectivo exigible.</p>
-      <p data-integrated-estimate aria-live="polite">Selecciona una oferta y revisa el total calculado por el servidor.</p>
+      <p class="field-help">Una beca interna pendiente de aprobación no reduce este cobro.</p>
+      <p data-integrated-estimate aria-live="polite">Total general: selecciona la oferta.</p>
       {% include "inscripciones/includes/campo.html" with field=form.observaciones_pago wide=True %}
       {% include "inscripciones/includes/resumen_recepcion.html" %}
     </section>
     {% endif %}
     {% if posibles_duplicados or form.confirmar_nuevo.errors %}<div class="enrollment-confirmation"><label class="enrollment-check" for="{{ form.confirmar_nuevo.id_for_label }}">{{ form.confirmar_nuevo }}<span>Confirmo que los datos corresponden a otro estudiante y debe crearse un expediente nuevo.</span></label>{% if form.confirmar_nuevo.errors %}<div class="enrollment-field-error" role="alert" id="confirmar_nuevo-errors">{{ form.confirmar_nuevo.errors }}</div>{% endif %}</div>{% endif %}
   </fieldset>
-{% if puede_solicitar_beca %}<section class="enrollment-panel"><h3 class="section-title">Beca o financiamiento externo</h3>
-<label class="enrollment-check">{{ form.estudiante_becado }}<span>Estudiante becado</span></label><p class="field-help">La beca interna requiere aprobación de Dirección. El financiamiento externo se registra sin aprobación y no sustituye el pago de inscripción.</p>
-<div data-beca-campos class="enrollment-form-grid">{% include "inscripciones/includes/campo.html" with field=form.beca_tipo %}{% include "inscripciones/includes/campo.html" with field=form.beca_porcentaje %}{% include "inscripciones/includes/campo.html" with field=form.beca_monto_fijo %}{% include "inscripciones/includes/campo.html" with field=form.beca_mes_inicial %}{% include "inscripciones/includes/campo.html" with field=form.beca_mes_final %}{% include "inscripciones/includes/campo.html" with field=form.beca_tercero_financiador %}{% include "inscripciones/includes/campo.html" with field=form.beca_motivo %}</div></section>{% endif %}
+{% if puede_solicitar_beca %}<section class="enrollment-panel"><h3 class="section-title">Becas</h3>
+  {{ form.beca_tipo }}
+  <label class="enrollment-check" for="{{ form.beca_externa.id_for_label }}">{{ form.beca_externa }}<span>Beca externa</span></label>
+  <label class="enrollment-check" for="{{ form.estudiante_becado.id_for_label }}">{{ form.estudiante_becado }}<span>Solicitar beca interna</span></label>
+  <div data-beca-interna class="enrollment-form-grid">
+    {% include "inscripciones/includes/campo.html" with field=form.beca_modalidad wide=True %}
+    <div class="enrollment-field"><label class="form-label" for="{{ form.beca_porcentaje.id_for_label }}">Porcentaje</label>{{ form.beca_porcentaje }}<output class="field-help" data-beca-equiv-porcentaje aria-live="polite"></output>{% if form.beca_porcentaje.errors %}<div class="enrollment-field-error" id="beca_porcentaje-errors" role="alert">{{ form.beca_porcentaje.errors }}</div>{% endif %}</div>
+    <div class="enrollment-field"><label class="form-label" for="{{ form.beca_monto_fijo.id_for_label }}">Monto fijo mensual (Q)</label>{{ form.beca_monto_fijo }}<output class="field-help" data-beca-equiv-monto aria-live="polite"></output>{% if form.beca_monto_fijo.errors %}<div class="enrollment-field-error" id="beca_monto_fijo-errors" role="alert">{{ form.beca_monto_fijo.errors }}</div>{% endif %}</div>
+    {% include "inscripciones/includes/campo.html" with field=form.beca_mes_inicial %}
+    {% include "inscripciones/includes/campo.html" with field=form.beca_mes_final %}
+    {% include "inscripciones/includes/campo.html" with field=form.beca_motivo wide=True %}
+  </div>
+</section>{% endif %}
   {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
-  <div class="enrollment-submit-row"><div class="enrollment-actions">{% if puede_cobrar %}<button type="submit" name="accion_registro" value="REVISION" class="enrollment-button enrollment-button-primary" data-registration-submit>Revisar total</button><button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-secondary" data-registration-submit data-confirm-integrated {% if not firma_revision %}disabled{% endif %}>Confirmar inscripción y efectivo</button>{% endif %}</div></div>
+  <div class="enrollment-submit-row"><div class="enrollment-actions">{% if puede_cobrar %}<button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-primary" data-registration-submit>Inscribir</button>{% endif %}</div></div>
 </form>
 {{ ofertas_data|json_script:"academic-offers-data" }}
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj01" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csaaj01" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj01" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj01" defer></script>{% endblock %}

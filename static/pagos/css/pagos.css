@@ -15,12 +15,30 @@
 .receipt-amounts dd { margin: 0; font-weight: 600; }
 .receipt-amount-main dd { font-size: 1.25rem; }
 .receipt-disclaimer { margin: 1.5rem 0 0; color: var(--csa-muted); font-size: .8125rem; }
+.integrated-receipt .receipt-identity { gap: .875rem 1.25rem; }
+.integrated-receipt .receipt-concepts { margin-top: 1.5rem; }
+.integrated-receipt .receipt-concepts h3 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 600; }
+.integrated-receipt .receipt-concept { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .125rem .75rem; padding: .5rem 0; border-bottom: 1px solid var(--csa-border); break-inside: avoid; }
+.integrated-receipt .receipt-concept-description { min-width: 0; overflow-wrap: anywhere; font-size: .9375rem; }
+.integrated-receipt .receipt-concept-description strong { font-weight: 600; }
+.integrated-receipt .receipt-concept-reference { display: block; color: var(--csa-muted); font-size: .75rem; overflow-wrap: anywhere; }
+.integrated-receipt .receipt-concept-reference a { color: inherit; text-underline-offset: .15em; overflow-wrap: anywhere; }
+.integrated-receipt .receipt-concept-amount { align-self: start; white-space: nowrap; font-size: .9375rem; }
+.integrated-receipt .receipt-concept-detail { grid-column: 1 / -1; color: var(--csa-muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.integrated-receipt .receipt-amounts { margin: 1rem 0; }
+.integrated-receipt .receipt-history-note { margin: .5rem 0 0; color: var(--csa-muted); font-size: .75rem; line-height: 1.4; }
+.integrated-receipt .receipt-disclaimer { margin-top: 1rem; }
 @media (max-width: 575.98px) { .payment-summary { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
 @media print {
   @page { size: letter; margin: 18mm; }
-  .app-sidebar, .institution-topbar, .skip-link, .receipt-actions, .institution-messages { display: none !important; }
+  .app-sidebar, .institution-topbar, .skip-link, .receipt-actions, .institution-messages, .csa-back-top { display: none !important; }
   .annulment-status-banner .enrollment-link { display: none !important; }
   html, body, .dashboard-body, .app-shell, .app-workspace, .dashboard-main, .enrollment-module { display: block !important; width: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   .internal-receipt { width: 100%; max-width: none; border: 0; box-shadow: none; margin: 0; padding: 0; break-inside: avoid; color: #101E3B; }
+  .integrated-receipt { break-inside: auto; }
+  .integrated-receipt .receipt-identity > div, .integrated-receipt .receipt-amounts > div, .integrated-receipt .receipt-disclaimer, .integrated-receipt .receipt-history-note { break-inside: avoid; }
+  .integrated-receipt .receipt-concepts h3 { break-after: avoid; }
+  .integrated-receipt .receipt-concept { page-break-inside: avoid; }
+  .integrated-receipt .receipt-concept-reference a { text-decoration: none; }
   a[href]::after { content: none !important; }
 }

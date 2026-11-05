@@ -197,3 +197,20 @@ class PagoIntegradoTests(RegistroHTTPBase):
         self.assertEqual(list(historica.lista_documental.values_list('pk',flat=True)),documentos)
         self.assertEqual(resumen_inscripcion(historica)['saldo'],0)
         self.assertTrue(all(resumen_mensualidad(c)['saldo']==0 for c in historica.mensualidades.all()))
+
+    def test_comprobante_consolidado_diez_meses_sin_ingreso_duplicado(self):
+        meses=tuple(range(1,11))
+        _,datos,_,firma=self.preparar(meses)
+        _,pago,_=self.cobrar_integrado(datos,firma,meses)
+        recibo=RecepcionInscripcion.objects.get(pago_inscripcion=pago)
+        respuesta=self.client.get(reverse('pagos:recepcion_integrada',args=[pago.identificador]))
+        self.assertEqual(respuesta.status_code,200)
+        self.assertContains(respuesta,'class="receipt-concept"',count=11)
+        self.assertContains(respuesta,'Total efectivo recibido')
+        self.assertContains(respuesta,'No constituye factura fiscal')
+        for mensualidad in PagoMensualidad.objects.all():
+            self.assertContains(respuesta,mensualidad.referencia,count=1)
+        esperado=pago.monto+sum(PagoMensualidad.objects.values_list('monto',flat=True),Decimal('0.00'))
+        self.assertEqual(Decimal(recibo.detalle['total']),esperado)
+        self.assertEqual(sum(MovimientoCaja.objects.values_list('monto',flat=True),Decimal('0.00')),esperado)
+        self.assertEqual(MovimientoCaja.objects.count(),11)

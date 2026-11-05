@@ -5,8 +5,8 @@
 {% for fila in resumen_recepcion.mensualidades %}<p>{{ fila.nombre }}: tarifa Q{{ fila.tarifa }} · descuento Q{{ fila.descuento }} · neto Q{{ fila.principal }} · mora Q{{ fila.mora }}</p>{% empty %}<p>Sin mensualidades seleccionadas.</p>{% endfor %}
 <p>Mensualidades: Q{{ resumen_recepcion.total_mensualidades }} · Descuentos: Q{{ resumen_recepcion.descuentos }} · Mora: Q{{ resumen_recepcion.mora }}</p>
 <p><strong>TOTAL GENERAL A RECIBIR: Q{{ resumen_recepcion.total }}</strong></p>
+{% endif %}
 <input type="hidden" name="revision_cobro" value="{{ firma_revision }}">
 {% if fotografia_recibida %}<input type="hidden" name="foto_revisada" value="on"><noscript><p>Vuelve a seleccionar la fotografía antes de confirmar; el navegador no conserva el archivo al recargar.</p></noscript>{% endif %}
-<label class="enrollment-check"><input type="checkbox" name="confirmar_cobro" id="id_confirmar_cobro"><span>Confirmo que recibí en efectivo el TOTAL GENERAL indicado.</span></label>
-{% endif %}
+<label class="enrollment-check"><input type="checkbox" name="confirmar_cobro" id="id_confirmar_cobro"><span>Confirmo que recibí el efectivo completo de la inscripción y los meses seleccionados.</span></label>
 </div>

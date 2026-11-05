@@ -121,6 +121,12 @@ def _registrar_expediente(*, actor, datos, token_registro):
             from apps.documentacion.services import generar_documentacion_inscripcion
 
             generar_documentacion_inscripcion(inscripcion=registro, actor=actor)
+            if datos.get("beca_externa"):
+                from apps.pagos.beca_services import solicitar_beca
+                solicitar_beca(actor=actor, inscripcion=registro,
+                    datos={"tipo": "EXTERNA", "porcentaje": None, "monto_fijo": None,
+                        "mes_inicial": 1, "mes_final": 10, "tercero_financiador": "", "motivo": ""},
+                    token_operacion=uuid.uuid5(uuid.NAMESPACE_URL, "beca-externa:" + str(token_registro)))
             if datos.get("estudiante_becado"):
                 from apps.pagos.beca_services import solicitar_beca, CAMPOS
                 solicitar_beca(actor=actor, inscripcion=registro, datos={c: datos.get("beca_"+c) for c in CAMPOS},

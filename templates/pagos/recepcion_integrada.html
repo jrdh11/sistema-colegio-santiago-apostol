@@ -1,16 +1,37 @@
 {% extends "pagos/base.html" %}
 {% block title %}Recepción {{ pago.referencia }}{% endblock %}
 {% block enrollment_content %}
-<div class="enrollment-actions receipt-actions">{% if puede_consultar_inscripciones %}<a href="{% url 'inscripciones:ficha' inscripcion.pk %}">Ficha del estudiante</a>{% endif %}<button type="button" class="enrollment-button" data-print-receipt>Imprimir comprobante</button></div>
-<article class="enrollment-panel internal-receipt">
-{% include "includes/encabezado_institucional.html" with subtitulo="Comprobante interno consolidado" referencia=pago.referencia %}
-{% include "pagos/anulaciones/includes/estado.html" %}
-<dl class="record-data-grid"><div><dt>Estudiante</dt><dd>{{ inscripcion.estudiante.nombre_completo }}</dd></div><div><dt>Ciclo / grado</dt><dd>{{ inscripcion.ciclo_escolar.anio }} · {{ inscripcion.oferta.grado.nombre }}</dd></div><div><dt>Fecha y hora</dt><dd>{{ pago.fecha_confirmacion|date:"d/m/Y H:i" }}</dd></div><div><dt>Cajero</dt><dd>{{ pago.recibido_por.get_full_name|default:pago.recibido_por.username }}</dd></div></dl>
-<p>Inscripción completa: Q{{ pago.monto|floatformat:"2u" }} · <a href="{% url 'pagos:comprobante' pago.identificador %}">{{ pago.referencia }}</a></p>
-{% for fila in recibo.detalle.mensualidades %}<section class="receipt-line"><h3>{{ fila.nombre }}</h3><p>Tarifa Q{{ fila.tarifa }} · Descuento Q{{ fila.descuento }} · Principal Q{{ fila.principal }} · Mora Q{{ fila.mora }} · Recibido Q{{ fila.recibido }}</p><p>Referencia individual: {% if fila.identificador %}<a href="{% url 'pagos:mensualidad_comprobante' fila.identificador %}">{{ fila.referencia }}</a>{% else %}{{ fila.referencia }}{% endif %}</p></section>{% empty %}<p>Sin mensualidades incluidas.</p>{% endfor %}
-<p class="receipt-amount-main"><strong>Total efectivo recibido: Q{{ recibo.detalle.total }}</strong></p>
-{% if pago.observaciones %}<p>{{ pago.observaciones|linebreaksbr }}</p>{% endif %}
-<p>Esta recepción histórica conserva sus importes originales. Las reversiones posteriores se consultan en cada comprobante individual y en el estado de cuenta; no representan devoluciones físicas.</p>
-<p class="receipt-disclaimer">Comprobante interno — No constituye factura fiscal.</p>
+<div class="enrollment-actions receipt-actions">
+  {% if puede_consultar_inscripciones %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>{% endif %}
+  <button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir comprobante</button>
+</div>
+<article class="enrollment-panel internal-receipt integrated-receipt" aria-labelledby="receipt-title">
+  {% include "pagos/anulaciones/includes/estado.html" %}
+  {% include "includes/encabezado_institucional.html" with subtitulo="Comprobante interno" referencia=pago.referencia %}
+  <dl class="record-data-grid receipt-identity">
+    <div><dt>Fecha y hora</dt><dd>{{ pago.fecha_confirmacion|date:"d/m/Y H:i" }}</dd></div>
+    <div><dt>Ciclo escolar</dt><dd>{{ inscripcion.ciclo_escolar.anio }}</dd></div>
+    <div class="record-data-wide"><dt>Estudiante</dt><dd>{{ inscripcion.estudiante.nombre_completo }}</dd></div>
+    <div><dt>Grado</dt><dd>{{ inscripcion.oferta.grado.nombre }}</dd></div>
+    <div><dt>Recibido por</dt><dd>{{ pago.recibido_por.get_full_name|default:pago.recibido_por.username }}</dd></div>
+  </dl>
+  <section class="receipt-concepts" aria-labelledby="receipt-concepts-title">
+    <h3 id="receipt-concepts-title">Conceptos recibidos</h3>
+    <div class="receipt-concept">
+      <div class="receipt-concept-description"><strong>Inscripción</strong><span class="receipt-concept-reference"><a href="{% url 'pagos:comprobante' pago.identificador %}">{{ pago.referencia }}</a></span></div>
+      <strong class="receipt-concept-amount">Q{{ pago.monto|floatformat:"2u" }}</strong>
+    </div>
+    {% for fila in recibo.detalle.mensualidades %}
+    <div class="receipt-concept">
+      <div class="receipt-concept-description"><strong>Mensualidad · {{ fila.nombre }}</strong><span class="receipt-concept-reference">{% if fila.identificador %}<a href="{% url 'pagos:mensualidad_comprobante' fila.identificador %}">{{ fila.referencia }}</a>{% else %}{{ fila.referencia }}{% endif %}</span></div>
+      <strong class="receipt-concept-amount">Q{{ fila.recibido|floatformat:"2u" }}</strong>
+      <div class="receipt-concept-detail">Tarifa Q{{ fila.tarifa|floatformat:"2u" }}{% if fila.descuento != '0.00' %} · Descuento Q{{ fila.descuento|floatformat:"2u" }}{% endif %}{% if fila.mora != '0.00' %} · Mora Q{{ fila.mora|floatformat:"2u" }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  </section>
+  <dl class="receipt-amounts"><div class="receipt-amount-main"><dt>Total efectivo recibido</dt><dd>Q{{ recibo.detalle.total|floatformat:"2u" }}</dd></div></dl>
+  {% if pago.observaciones %}<dl class="record-data-grid"><div class="record-data-wide"><dt>Observaciones</dt><dd>{{ pago.observaciones|linebreaksbr }}</dd></div></dl>{% endif %}
+  <p class="receipt-disclaimer">Comprobante interno de recepción de efectivo. No constituye factura fiscal.</p>
+  <p class="receipt-history-note">Las reversiones posteriores se consultan en los comprobantes individuales y el estado de cuenta; no representan devoluciones físicas.</p>
 </article>
 {% endblock %}

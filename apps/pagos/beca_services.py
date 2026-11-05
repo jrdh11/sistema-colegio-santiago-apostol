@@ -1,4 +1,5 @@
-"""Becas autorizadas: ajustes separados de efectivo y tarifas oficiales."""
+"""Becas autorizadas: clasificación externa y descuentos internos separados del efectivo."""
+import uuid
 from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -37,12 +38,29 @@ def futuro(inscripcion, mes):
     return (inscripcion.ciclo_escolar.anio, mes) >= (hoy().year, hoy().month)
 
 def _solapamiento(beca):
-    if BecaEstudiante.objects.filter(inscripcion=beca.inscripcion, estado__in=("SOLICITADA", "APROBADA", "REGISTRADA"),
-        mes_inicial__lte=beca.mes_final, mes_final__gte=beca.mes_inicial).exclude(pk=beca.pk).exists():
-        raise ValidationError("Ya existe una beca solicitada o aprobada para estos meses. No se combinan coberturas.")
-    if Mensualidad.objects.filter(inscripcion=beca.inscripcion, mes__gte=beca.mes_inicial,
-        mes__lte=beca.mes_final, beca__isnull=False).exclude(beca__tipo="EXTERNA" if beca.tipo == "EXTERNA" else "NINGUNA").exclude(beca_id=beca.pk).exists():
+    otras = BecaEstudiante.objects.filter(inscripcion=beca.inscripcion, tipo=beca.tipo,
+        estado__in=("SOLICITADA", "APROBADA", "REGISTRADA"),
+        mes_inicial__lte=beca.mes_final, mes_final__gte=beca.mes_inicial).exclude(pk=beca.pk)
+    if otras.exists():
+        raise ValidationError("Ya existe una beca del mismo tipo para estos meses.")
+    if beca.tipo == "INTERNA" and BecaEstudiante.objects.filter(inscripcion=beca.inscripcion,
+            tipo="EXTERNA", estado__in=("SOLICITADA", "APROBADA", "REGISTRADA"),
+            mes_inicial__lte=beca.mes_final, mes_final__gte=beca.mes_inicial
+            ).exclude(porcentaje__isnull=True, monto_fijo__isnull=True).exists():
+        raise ValidationError("Estos meses tienen un financiamiento externo histórico; requiere revisión antes de conceder otro beneficio.")
+    if beca.tipo == "INTERNA" and Mensualidad.objects.filter(inscripcion=beca.inscripcion, mes__gte=beca.mes_inicial,
+        mes__lte=beca.mes_final, beca__isnull=False).exclude(beca_id=beca.pk).exists():
         raise ValidationError("Estos meses conservan una beca histórica; requieren revisión financiera.")
+
+def _entero_solicitado(valor, nombre):
+    if valor is None:
+        return
+    try:
+        numero = Decimal(str(valor))
+    except (ArithmeticError, ValueError) as error:
+        raise ValidationError(f"{nombre} debe ser un número entero.") from error
+    if not numero.is_finite() or numero != numero.to_integral_value():
+        raise ValidationError(f"{nombre} debe ser un número entero.")
 
 def solicitar_beca(*, actor, inscripcion, datos, token_operacion):
     token = _token_validado(token_operacion)
@@ -55,6 +73,15 @@ def solicitar_beca(*, actor, inscripcion, datos, token_operacion):
         valores = {campo: datos.get(campo) for campo in CAMPOS}
         for campo in ("tercero_financiador", "motivo"):
             valores[campo] = (valores[campo] or "").strip()
+        if valores["tipo"] == "INTERNA":
+            _entero_solicitado(valores["porcentaje"], "El porcentaje")
+            _entero_solicitado(valores["monto_fijo"], "El monto fijo mensual")
+        elif valores["tipo"] == "EXTERNA":
+            if (valores["porcentaje"] is not None or valores["monto_fijo"] is not None
+                    or valores["tercero_financiador"]):
+                raise ValidationError("La beca externa nueva es solo una clasificación; no admite cobertura ni financiador.")
+            valores.update(mes_inicial=1, mes_final=10, tercero_financiador="",
+                motivo="Clasificación de beca externa")
         beca = BecaEstudiante(inscripcion=actual, registrado_por=actor, token_operacion=token, **valores)
         if beca.tipo == "EXTERNA":
             beca.estado = "REGISTRADA"
@@ -106,8 +133,10 @@ def resolver_beca(*, actor, beca, accion, motivo):
         return actual
 
 def valores_beca(beca, importe):
-    cobertura = (beca.monto_fijo if beca.monto_fijo is not None else importe * beca.porcentaje / 100).quantize(CENTAVO, rounding=ROUND_HALF_UP)
-    if not CERO < cobertura <= importe:
+    clasificacion = beca.tipo == "EXTERNA" and beca.porcentaje is None and beca.monto_fijo is None
+    cobertura = (CERO if clasificacion else
+        (beca.monto_fijo if beca.monto_fijo is not None else importe * beca.porcentaje / 100).quantize(CENTAVO, rounding=ROUND_HALF_UP))
+    if not clasificacion and not CERO < cobertura <= importe:
         raise ValidationError("La cobertura redondeada debe ser positiva y no superar la mensualidad.")
     return {
         "beca_id": beca.pk, "descuento_beca": cobertura if beca.tipo == "INTERNA" else CERO,
@@ -121,7 +150,8 @@ def valores_beca(beca, importe):
 def beca_para_cuota(inscripcion, mes, importe):
     if not futuro(inscripcion, mes):
         return {}
-    becas = list(BecaEstudiante.objects.filter(inscripcion=inscripcion, estado__in=("APROBADA", "REGISTRADA"), mes_inicial__lte=mes, mes_final__gte=mes))
+    becas = list(BecaEstudiante.objects.filter(inscripcion=inscripcion, estado__in=("APROBADA", "REGISTRADA"),
+        mes_inicial__lte=mes, mes_final__gte=mes).exclude(tipo="EXTERNA", porcentaje__isnull=True, monto_fijo__isnull=True))
     if len(becas) > 1:
         raise ValidationError("Existen coberturas incompatibles para esta cuota.")
     return valores_beca(becas[0], importe) if becas else {}
@@ -193,6 +223,8 @@ def modificar_externa(*, actor, beca, datos, revision, confirmado, finalizar=Fal
         actual = BecaEstudiante.objects.select_for_update().get(pk=beca.pk)
         if actual.tipo != "EXTERNA" or actual.estado not in ("REGISTRADA", "APROBADA", "SOLICITADA"):
             raise ValidationError("Selecciona un financiamiento externo vigente.")
+        if actual.porcentaje is None and actual.monto_fijo is None:
+            raise ValidationError("La clasificación externa se activa o desactiva desde la ficha.")
         if actual.inscripcion.estado == "ANULADO":
             raise ValidationError("La inscripción está anulada.")
         _comprobar_correccion_academica(actual.inscripcion)
@@ -222,7 +254,8 @@ def financiamiento_cuota(cuenta):
     if cuenta.descuento_beca:
         return None
     return BecaEstudiante.objects.filter(inscripcion_id=cuenta.inscripcion_id, tipo="EXTERNA",
-        estado__in=("REGISTRADA", "APROBADA"), mes_inicial__lte=cuenta.mes, mes_final__gte=cuenta.mes).first()
+        estado__in=("REGISTRADA", "APROBADA"), mes_inicial__lte=cuenta.mes, mes_final__gte=cuenta.mes
+        ).exclude(porcentaje__isnull=True, monto_fijo__isnull=True).first()
 
 def fuente_cobro(cuenta, origen, monto, identificacion=""):
     if origen not in ("FAMILIA", "TERCERO", "MIXTO"):
@@ -232,11 +265,65 @@ def fuente_cobro(cuenta, origen, monto, identificacion=""):
             raise ValidationError("El origen familiar no requiere tercero financiador.")
         return ""
     beca = financiamiento_cuota(cuenta)
-    if beca:
+    if beca and beca.tercero_financiador:
         if identificacion and identificacion != beca.tercero_financiador:
             raise ValidationError("El tercero no coincide con el financiamiento registrado. Revisa sus datos informativos.")
         return beca.tercero_financiador
     return _texto(identificacion,180,"Identifica al tercero que entrega el efectivo.",obligatorio=True)
+
+def externa_activa(inscripcion):
+    return BecaEstudiante.objects.filter(inscripcion=inscripcion, tipo="EXTERNA",
+        estado__in=("REGISTRADA", "APROBADA", "SOLICITADA"),
+        porcentaje__isnull=True, monto_fijo__isnull=True).order_by("pk").first()
+
+def revision_clasificacion_externa(*, actor, inscripcion):
+    actual = externa_activa(inscripcion)
+    return signing.dumps({"actor": actor.pk, "inscripcion": inscripcion.pk,
+        "beca": actual.pk if actual else None,
+        "evento": actual.historial.order_by("-pk").values_list("pk", flat=True).first() if actual else None},
+        salt="beca-externa-clasificacion")
+
+def clasificar_externa(*, actor, inscripcion, activa, revision):
+    if type(activa) is not bool:
+        raise ValidationError("Selecciona la acción sobre la beca externa.")
+    try:
+        firmada = signing.loads(revision, salt="beca-externa-clasificacion", max_age=1800)
+    except signing.BadSignature as error:
+        raise ValidationError("La ficha cambió; vuelve a consultarla.") from error
+    with _transaccion(inscripcion.pk):
+        actor = _actor_actual(actor, puede_solicitar_beca)
+        actual_inscripcion = Inscripcion.objects.select_for_update().get(pk=inscripcion.pk)
+        if actual_inscripcion.estado == "ANULADO":
+            raise ValidationError("La inscripción está anulada.")
+        _comprobar_correccion_academica(actual_inscripcion)
+        actual = externa_activa(actual_inscripcion)
+        if bool(actual) == activa:
+            return actual
+        if activa and BecaEstudiante.objects.filter(inscripcion=actual_inscripcion, tipo="EXTERNA",
+                estado__in=("REGISTRADA", "APROBADA", "SOLICITADA")
+                ).exclude(porcentaje__isnull=True, monto_fijo__isnull=True).exists():
+            raise ValidationError("Existe un financiamiento externo histórico activo; revísalo en el historial.")
+        esperada = signing.loads(revision_clasificacion_externa(actor=actor, inscripcion=actual_inscripcion),
+            salt="beca-externa-clasificacion")
+        if firmada != esperada:
+            raise ValidationError("La beca externa cambió; vuelve a consultar la ficha.")
+        if activa:
+            nueva = BecaEstudiante(inscripcion=actual_inscripcion, tipo="EXTERNA", porcentaje=None,
+                monto_fijo=None, mes_inicial=1, mes_final=10, tercero_financiador="",
+                motivo="Clasificación de beca externa", estado="REGISTRADA", registrado_por=actor,
+                token_operacion=uuid.uuid4())
+            _solapamiento(nueva)
+            nueva.save()
+            HistorialBeca.objects.create(beca=nueva, actor=actor, accion="REGISTRADA",
+                motivo="Clasificación de beca externa", evidencia={"tipo": "EXTERNA", "activa": True})
+            return nueva
+        models.QuerySet(model=BecaEstudiante).filter(pk=actual.pk, estado=actual.estado).update(
+            estado="FINALIZADA", fecha_finalizacion=timezone.now())
+        HistorialBeca.objects.create(beca=actual, actor=actor, accion="FIN_EXTERNA",
+            motivo="Beca externa desactivada", evidencia={"tipo": "EXTERNA", "activa": False,
+                "estado_anterior": actual.estado})
+        actual.refresh_from_db()
+        return actual
 
 def aportes_pago(origen, total, familia=None, tercero=None):
     from .services import importe_validado

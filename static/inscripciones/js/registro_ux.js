@@ -195,7 +195,7 @@
       });
       const notice = html.querySelector("#registration-cash-notice");
       if (notice) document.querySelector("#registration-cash-notice")?.replaceWith(notice);
-      status.textContent = errors ? "Revisa los errores. La fotografía seleccionada se conserva en este formulario." : "Revisa el resumen antes de confirmar el efectivo total.";
+      status.textContent = errors ? "Revisa los errores. La fotografía seleccionada se conserva en este formulario." : "Comprueba el total y confirma el efectivo completo.";
       if(errors) errors.focus();
     } catch { status.textContent = "No se pudo confirmar el resultado. Conservamos tus datos y fotografía; reintenta la misma solicitud para evitar duplicados."; }
     finally { reset(); form.dispatchEvent(new Event('csa:review')); }

@@ -11,6 +11,47 @@ from .mensual_services import _mes_habilitado
 from .policy import puede_registrar_cobro, puede_registrar_mensualidad
 
 SALT = 'csa-recepcion-inscripcion-v1'
+SALT_CATALOGO = 'csa-tarifas-mostradas-v1'
+
+
+def firmar_tarifas_mostradas(*, actor, token):
+    """Firma las tarifas visibles al abrir el formulario, sin crear registros."""
+    if not puede_registrar_cobro(actor):
+        raise PermissionDenied
+    ofertas = OfertaAcademica.objects.disponibles().select_related('ciclo_escolar').prefetch_related('tarifas')
+    tarifas = {}
+    for oferta in ofertas:
+        tarifa = next((item for item in oferta.tarifas.all() if item.activo), None)
+        if tarifa and tarifa.moneda == 'GTQ':
+            tarifas[str(oferta.pk)] = {
+                'tarifa': tarifa.pk, 'ciclo': oferta.ciclo_escolar_id,
+                'inscripcion': str(tarifa.inscripcion), 'mensualidad': str(tarifa.mensualidad),
+                'meses': list(oferta.ciclo_escolar.meses_mensualidad),
+            }
+    return signing.dumps({'version': 2, 'actor': actor.pk, 'token': str(token),
+        'fecha': timezone.localdate().isoformat(), 'tarifas': tarifas}, salt=SALT_CATALOGO, compress=True)
+
+
+def leer_tarifas_mostradas(firma, *, actor, token, revision, caducidad=1800):
+    """Comprueba la tarifa vista para la oferta elegida; devuelve False para una firma antigua."""
+    try:
+        vista = signing.loads(firma, salt=SALT_CATALOGO, max_age=caducidad)
+    except signing.BadSignature:
+        return False
+    try:
+        tarifa = TarifaAcademica.objects.select_related('oferta__ciclo_escolar').get(pk=revision['tarifa'])
+        prevista = vista['tarifas'][str(revision['oferta'])]
+        actual = {'tarifa': tarifa.pk, 'ciclo': revision['ciclo'],
+            'inscripcion': revision['inscripcion'], 'mensualidad': str(tarifa.mensualidad),
+            'meses': list(tarifa.oferta.ciclo_escolar.meses_mensualidad)}
+        campos = actual if caducidad is not None else {key: value for key, value in actual.items() if key != 'meses'}
+        if vista['version'] != 2 or vista['actor'] != actor.pk or vista['token'] != str(token) or any(prevista.get(key) != value for key, value in campos.items()):
+            raise ValueError
+        if caducidad is not None and vista['fecha'] != timezone.localdate().isoformat():
+            raise ValueError
+    except (KeyError, ValueError, TypeError, TarifaAcademica.DoesNotExist) as error:
+        raise ValidationError('La tarifa o el calendario cambiaron. Revisa el total actualizado y confirma nuevamente.') from error
+    return True
 
 
 def meses_validos(meses):

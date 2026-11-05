@@ -18,7 +18,7 @@ from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import resumen_mensualidad, confirmar_pago_mensualidad, solicitar_parcialidad, aprobar_parcialidad, resumenes_inscripcion
 from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import asegurar_jornada_pruebas
-from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
+from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico, beca_externa_historica
 from .caja_models import MovimientoCaja
 from .reportes_financieros import estado_cuenta, construir_reporte, FiltrosFinancierosForm
 from .indicadores import resumen_financiero_ciclo
@@ -55,7 +55,8 @@ class BecasTests(RegistroHTTPBase):
         return aplicar_beca_existente(actor=self.direccion, beca=beca, cuenta=cuota, token=token, motivo="Revisión sintética", confirmado=True)
     def externo(self):
         r=self.registrar()
-        b=self.aprobar(self.solicitud(r,tipo="EXTERNA",porcentaje="60",tercero_financiador="Patrocinador sintético"))
+        b=beca_externa_historica(actor=self.caja, inscripcion=r, porcentaje="60",
+            tercero_financiador="Patrocinador sintético", motivo="Financiamiento histórico sintético")
         return r,b,self.formalizar(r)
     def abono(self, cuota, monto, origen="TERCERO"):
         s,_=solicitud_historica(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,motivo="Abono sintético",token_operacion=uuid.uuid4())
@@ -63,7 +64,7 @@ class BecasTests(RegistroHTTPBase):
         return abono_historico(actor=self.caja,mensualidad=cuota,monto=monto,origen_pago=origen,autorizacion=s,confirmado=True,token_operacion=uuid.uuid4())[0]
 
     def test_interna_porcentual_y_cien_por_ciento_sin_efectivo(self):
-        for porcentaje in ("40", "100", "33.33"):
+        for porcentaje in ("40", "100"):
             with self.subTest(porcentaje=porcentaje):
                 r=self.registrar(nombres="Caso sintético "+porcentaje)
                 b=self.aprobar(self.solicitud(r,porcentaje=porcentaje))
@@ -75,7 +76,7 @@ class BecasTests(RegistroHTTPBase):
                 self.assertEqual(resumen_mensualidad(cuota)["saldo"],r.costo_mensualidad-descuento)
                 self.assertEqual(cuota.beca_snapshot["autoridad_id"],self.direccion.pk)
                 self.assertFalse(cuota.pagos.exists())
-        self.assertEqual(MovimientoCaja.objects.count(),3) # Solo matrícula real.
+        self.assertEqual(MovimientoCaja.objects.count(),2) # Solo matrícula real.
         self.assertEqual(resumen_mensualidad(Mensualidad.objects.filter(beca__porcentaje=100).first())["estado_financiero"],"CUBIERTA POR BECA")
 
     def test_externa_compromiso_no_reduce_saldo_y_validaciones(self):
@@ -87,10 +88,11 @@ class BecasTests(RegistroHTTPBase):
         with self.assertRaises(ValidationError):
             self.solicitud(r)
         r2=self.registrar(nombres="Otra solicitud sintética")
-        for cambios in ({"porcentaje":0},{"porcentaje":101},{"mes_inicial":8,"mes_final":2},{"tipo":"EXTERNA","tercero_financiador":""},{"tipo":"EXTERNA","porcentaje":None,"monto_fijo":"99999","tercero_financiador":"Entidad sintética"},{"porcentaje":None}):
+        for cambios in ({"porcentaje":0},{"porcentaje":101},{"porcentaje":"33.33"},{"mes_inicial":8,"mes_final":2},{"tipo":"EXTERNA","tercero_financiador":""},{"tipo":"EXTERNA","porcentaje":None,"monto_fijo":"99999","tercero_financiador":"Entidad sintética"},{"porcentaje":None}):
             with self.subTest(cambios=cambios),self.assertRaises(ValidationError):
                 self.solicitud(r2,**cambios)
-        fija=self.aprobar(self.solicitud(r2,tipo="EXTERNA",porcentaje=None,monto_fijo="50",tercero_financiador="Entidad sintética"))
+        fija=beca_externa_historica(actor=self.caja, inscripcion=r2, monto_fijo="50",
+            tercero_financiador="Entidad sintética", motivo="Financiamiento histórico sintético")
         c2=self.formalizar(r2)
         self.assertEqual(c2.cobertura_externa,Decimal("50"))
         # No auto-concesión ni resolución del propio solicitante.
@@ -208,3 +210,118 @@ class BecasTests(RegistroHTTPBase):
         self.client.force_login(self.caja)
         self.assertContains(self.client.get(reverse("pagos:mensualidad_comprobante",args=[pago.identificador])),"Patrocinador sintético")
         self.assertEqual((Mensualidad.objects.count(),PagoMensualidad.objects.count(),MovimientoCaja.objects.count()),antes)
+
+    def test_clasificacion_externa_simple_y_cambio_auditado_en_ficha(self):
+        self.client.force_login(self.caja)
+        registro = self.registrar(beca_externa="on")
+        beca = registro.becas.get()
+        self.assertEqual((beca.tipo, beca.estado), ("EXTERNA", "REGISTRADA"))
+        self.assertIsNone(beca.porcentaje)
+        self.assertIsNone(beca.monto_fijo)
+        self.assertFalse(beca.tercero_financiador)
+        self.assertIsNone(beca.aprobado_por_id)
+        self.assertFalse(MovimientoCaja.objects.exists())
+        cuota = self.formalizar(registro)
+        self.assertIsNone(cuota.beca_id)
+        self.assertEqual(cuota.importe_neto, cuota.importe_historico)
+        self.assertEqual(MovimientoCaja.objects.count(), 1)
+        ficha = reverse("inscripciones:ficha", args=[registro.pk])
+        accion = reverse("pagos:beca_externa_clasificar", args=[registro.pk])
+        vista = self.client.get(ficha)
+        self.assertContains(vista, "Beca externa")
+        revision = vista.context["revision_beca_externa"]
+        protegido = Client(enforce_csrf_checks=True)
+        protegido.force_login(self.caja)
+        self.assertEqual(protegido.post(accion, {"revision": revision, "activar": "0"}).status_code, 403)
+        envio = {"revision": revision, "activar": "0", "csrfmiddlewaretoken": "aislado"}
+        self.assertEqual(self.client.post(accion, envio).status_code, 302)
+        beca.refresh_from_db()
+        self.assertEqual(beca.estado, "FINALIZADA")
+        self.assertEqual(beca.historial.count(), 2)
+        self.assertEqual(self.client.post(accion, envio).status_code, 302)
+        self.assertEqual(beca.historial.count(), 2)
+        revision_nueva = self.client.get(ficha).context["revision_beca_externa"]
+        self.assertEqual(self.client.post(accion, {"revision": revision_nueva, "activar": "1",
+            "csrfmiddlewaretoken": "aislado"}).status_code, 302)
+        self.assertEqual(registro.becas.filter(tipo="EXTERNA", estado="REGISTRADA").count(), 1)
+        self.assertEqual(MovimientoCaja.objects.count(), 1)
+        self.client.force_login(self.tecnico)
+        self.assertEqual(self.client.post(accion, envio).status_code, 403)
+
+    def test_beca_interna_porcentaje_o_fijo_entero_sin_acumular(self):
+        primero = self.registrar(nombres="Porcentaje sintético")
+        porcentual = self.solicitud(primero, porcentaje="33")
+        self.assertEqual(porcentual.estado, "SOLICITADA")
+        self.assertFalse(primero.mensualidades.exists())
+        self.aprobar(porcentual)
+        cuota = self.formalizar(primero)
+        esperado = (primero.costo_mensualidad * Decimal("33") / 100).quantize(Decimal("0.01"))
+        self.assertEqual(cuota.descuento_beca, esperado)
+        self.assertEqual(cuota.cobertura_externa, 0)
+        segundo = self.registrar(nombres="Monto fijo sintético")
+        fijo = self.aprobar(self.solicitud(segundo, porcentaje=None, monto_fijo="50"))
+        cuota_fija = self.formalizar(segundo)
+        self.assertEqual(cuota_fija.descuento_beca, Decimal("50.00"))
+        self.assertIsNone(fijo.porcentaje)
+        self.assertEqual(cuota_fija.importe_neto, segundo.costo_mensualidad - Decimal("50.00"))
+        for cambios in ({"porcentaje": "33.5"}, {"porcentaje": None, "monto_fijo": "50.5"},
+                {"porcentaje": "10", "monto_fijo": "10"},
+                {"porcentaje": None, "monto_fijo": str(segundo.costo_mensualidad + 1)}):
+            otro = self.registrar(nombres="Inválido sintético " + str(uuid.uuid4())[:8])
+            with self.subTest(cambios=cambios), self.assertRaises(ValidationError):
+                self.solicitud(otro, **cambios)
+
+    def test_cobertura_historica_decimal_y_clasificacion_independiente(self):
+        historico = self.registrar(nombres="Historia decimal sintética")
+        antiguo = BecaEstudiante(inscripcion=historico, tipo="INTERNA", porcentaje=Decimal("33.33"),
+            monto_fijo=None, mes_inicial=1, mes_final=10, tercero_financiador="",
+            motivo="Solicitud histórica de prueba", registrado_por=self.caja)
+        antiguo.save()
+        HistorialBeca.objects.create(beca=antiguo, actor=self.caja, accion="SOLICITADA",
+            motivo=antiguo.motivo, evidencia={"porcentaje": "33.33"})
+        self.aprobar(antiguo)
+        cuota_historica = self.formalizar(historico)
+        descuento = (historico.costo_mensualidad * Decimal("33.33") / 100).quantize(Decimal("0.01"))
+        self.assertEqual(cuota_historica.descuento_beca, descuento)
+        self.assertEqual(cuota_historica.beca_snapshot["porcentaje"], "33.33")
+        externo = self.solicitud(historico, tipo="EXTERNA", porcentaje=None, monto_fijo=None,
+            tercero_financiador="", motivo="")
+        self.assertEqual(externo.estado, "REGISTRADA")
+        with self.assertRaises(ValidationError):
+            self.solicitud(historico, tipo="EXTERNA", porcentaje="40", tercero_financiador="Entidad ficticia")
+        compatible = self.registrar(nombres="Clasificación compatible sintética")
+        self.solicitud(compatible, tipo="EXTERNA", porcentaje=None, monto_fijo=None,
+            tercero_financiador="", motivo="")
+        self.aprobar(self.solicitud(compatible))
+        cuota_compatible = self.formalizar(compatible)
+        self.assertGreater(cuota_compatible.descuento_beca, 0)
+        self.assertEqual(cuota_compatible.cobertura_externa, 0)
+        cuota_historica.refresh_from_db()
+        self.assertEqual(cuota_historica.descuento_beca, descuento)
+        self.assertEqual(cuota_historica.cobertura_externa, 0)
+        from .beca_services import fuente_cobro
+        with self.assertRaises(ValidationError):
+            fuente_cobro(cuota_historica, "TERCERO", cuota_historica.importe_neto)
+        self.assertEqual(fuente_cobro(cuota_historica, "TERCERO", cuota_historica.importe_neto,
+            identificacion="Persona ficticia"), "Persona ficticia")
+        otra = self.registrar(nombres="Financiamiento anterior sintético")
+        legado = beca_externa_historica(actor=self.caja, inscripcion=otra, porcentaje="60",
+            tercero_financiador="Entidad original", motivo="Evidencia anterior")
+        with self.assertRaises(ValidationError):
+            self.solicitud(otra, porcentaje="40")
+        with self.assertRaises(ValidationError):
+            self.solicitud(otra, tipo="EXTERNA", porcentaje=None, monto_fijo=None,
+                tercero_financiador="", motivo="")
+        self.client.force_login(self.caja)
+        ficha_historica = self.client.get(reverse("inscripciones:ficha", args=[otra.pk]))
+        self.assertNotContains(ficha_historica, "Activar beca externa")
+        self.assertContains(ficha_historica, "Registro histórico de financiamiento")
+        from .beca_services import clasificar_externa, revision_clasificacion_externa
+        revision = revision_clasificacion_externa(actor=self.caja, inscripcion=otra)
+        self.assertEqual(clasificar_externa(actor=self.caja, inscripcion=otra,
+            activa=False, revision=revision), None)
+        with self.assertRaises(ValidationError):
+            clasificar_externa(actor=self.caja, inscripcion=otra, activa=True, revision=revision)
+        legado.refresh_from_db()
+        self.assertEqual((legado.estado, legado.tercero_financiador, legado.historial.count()),
+            ("REGISTRADA", "Entidad original", 1))

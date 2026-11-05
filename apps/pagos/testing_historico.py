@@ -12,6 +12,24 @@ def _aislada():
     assert connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre), "Fixture solo en SQLite aislada"
 
 
+def beca_externa_historica(*, actor, inscripcion, porcentaje=None, monto_fijo=None,
+        mes_inicial=1, mes_final=10, tercero_financiador, motivo):
+    """Evidencia anterior a la clasificación simple; solo para bases de prueba en memoria."""
+    _aislada()
+    from .beca_models import BecaEstudiante, HistorialBeca
+    with transaction.atomic():
+        beca = BecaEstudiante(inscripcion=inscripcion, tipo="EXTERNA", porcentaje=porcentaje,
+            monto_fijo=monto_fijo, mes_inicial=mes_inicial, mes_final=mes_final,
+            tercero_financiador=tercero_financiador, motivo=motivo,
+            estado="REGISTRADA", registrado_por=actor, token_operacion=uuid.uuid4())
+        beca.save()
+        HistorialBeca.objects.create(beca=beca, actor=actor, accion="REGISTRADA", motivo=motivo,
+            evidencia={"porcentaje": str(porcentaje) if porcentaje is not None else None,
+                "monto_fijo": str(monto_fijo) if monto_fijo is not None else None,
+                "tercero": tercero_financiador})
+        return beca
+
+
 def preinscripcion_historica(*, actor, datos, token_registro):
     """Preparación explícita de expedientes anteriores a CSA-INS-03B."""
     _aislada()

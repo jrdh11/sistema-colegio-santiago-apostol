@@ -10,9 +10,9 @@ from .mensual_models import EvidenciaMensual, MESES
 class BecaEstudiante(EvidenciaMensual):
     class Tipo(models.TextChoices):
         INTERNA = "INTERNA", "Interna: descuento institucional"
-        EXTERNA = "EXTERNA", "Externa: compromiso de un tercero"
+        EXTERNA = "EXTERNA", "Beca externa"
     class Estado(models.TextChoices):
-        REGISTRADA = "REGISTRADA", "Financiamiento externo registrado"
+        REGISTRADA = "REGISTRADA", "Beca externa registrada"
         SOLICITADA = "SOLICITADA", "Solicitada"
         APROBADA = "APROBADA", "Aprobada"
         RECHAZADA = "RECHAZADA", "Rechazada"
@@ -39,7 +39,11 @@ class BecaEstudiante(EvidenciaMensual):
         constraints = [
             models.CheckConstraint(condition=~Q(estado="REGISTRADA") | Q(tipo="EXTERNA"), name="beca_registro_solo_externo"),
             models.CheckConstraint(condition=Q(mes_inicial__gte=1, mes_final__lte=10, mes_final__gte=F("mes_inicial")), name="beca_meses_validos"),
-            models.CheckConstraint(condition=(Q(porcentaje__isnull=False, porcentaje__gt=0, porcentaje__lte=100, monto_fijo__isnull=True) | Q(tipo="EXTERNA", porcentaje__isnull=True, monto_fijo__isnull=False, monto_fijo__gt=0)), name="beca_cobertura_valida"),
+            models.CheckConstraint(condition=(
+                Q(porcentaje__isnull=False, porcentaje__gt=0, porcentaje__lte=100, monto_fijo__isnull=True)
+                | Q(porcentaje__isnull=True, monto_fijo__isnull=False, monto_fijo__gt=0)
+                | Q(tipo="EXTERNA", porcentaje__isnull=True, monto_fijo__isnull=True)
+            ), name="beca_cobertura_valida"),
             models.CheckConstraint(condition=~Q(aprobado_por=F("registrado_por")), name="beca_autoridad_separada"),
             models.CheckConstraint(condition=~Q(estado="APROBADA") | Q(aprobado_por__isnull=False, fecha_aprobacion__isnull=False), name="beca_aprobacion_evidencia"),
         ]
@@ -52,17 +56,18 @@ class BecaEstudiante(EvidenciaMensual):
     def clean(self):
         super().clean()
         self._proteger_evidencia()
-        if (self.porcentaje is None) == (self.monto_fijo is None):
+        sin_cobertura = self.porcentaje is None and self.monto_fijo is None
+        if (self.porcentaje is not None and self.monto_fijo is not None) or (sin_cobertura and self.tipo != self.Tipo.EXTERNA):
             raise ValidationError("Indica exclusivamente porcentaje o monto fijo.")
         if self.porcentaje is not None and not Decimal("0") < self.porcentaje <= Decimal("100"):
             raise ValidationError("El porcentaje debe ser mayor que cero y hasta 100.")
         if self.monto_fijo is not None and self.monto_fijo <= 0:
             raise ValidationError("La cobertura fija debe ser positiva.")
-        if self.tipo == self.Tipo.EXTERNA and not self.tercero_financiador.strip():
-            raise ValidationError("Identifica al tercero financiador.")
-        if self.tipo == self.Tipo.INTERNA and (self.monto_fijo is not None or self.tercero_financiador):
-            raise ValidationError("La beca interna utiliza exclusivamente un porcentaje.")
-        if not self.motivo.strip():
+        if self.tipo == self.Tipo.EXTERNA and not sin_cobertura and not self.tercero_financiador.strip():
+            raise ValidationError("Identifica al tercero financiador de una cobertura histórica.")
+        if self.tipo == self.Tipo.INTERNA and self.tercero_financiador:
+            raise ValidationError("Una beca interna no registra un tercero financiador.")
+        if self.tipo == self.Tipo.INTERNA and not self.motivo.strip():
             raise ValidationError("Indica el motivo de la solicitud.")
         if self.inscripcion_id and self.porcentaje is not None:
             from decimal import ROUND_HALF_UP

@@ -304,7 +304,7 @@ class InscripcionPagoForm(PreinscripcionForm):
         self.fields['meses_pago'].widget.attrs['class'] = 'monthly-selection'
         oferta = self.cleaned_data.get('oferta') if self.is_bound else None
         if oferta:
-            self.fields['meses_pago'].choices = [(mes, f'{nombre} · Q{oferta.tarifa_vigente.mensualidad:.2f}') for mes,nombre in self.MESES]
+            self.fields['meses_pago'].choices = [(mes, f'{nombre} Q{oferta.tarifa_vigente.mensualidad:.2f}') for mes,nombre in self.MESES]
         self.fields['referencia_verificacion_traslado'].help_text = 'Un traslado requiere verificación administrativa autorizada antes del cobro.'
         for nombre in ('telefono_propio', 'encargado_nombre_completo'):
             self.fields[nombre].help_text = ''
