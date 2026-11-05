@@ -94,10 +94,14 @@ def _registrar_expediente(*, actor, datos, token_registro):
                 raise ValidationError({"tipo_ingreso": "Selecciona la modalidad de ingreso."})
             verificador = None
             from .traslados import resolver_verificacion
-            verificacion = resolver_verificacion(datos,actor)
+            verificacion = resolver_verificacion(datos,actor) if (
+                datos.get('verificacion_traslado') or datos.get('es_traslado')
+            ) else None
             if verificacion:
                 verificador=verificacion.verificado_por
                 ingreso['referencia_verificacion_traslado']=verificacion.referencia
+                ingreso['fecha_traslado']=datos['fecha_traslado']
+                ingreso['inicio_ciclo_en_origen']=datos['inicio_ciclo_en_origen']
             elif ingreso.get("referencia_verificacion_traslado"):
                 from django.contrib.auth import get_user_model
                 autoridad = get_user_model().objects.get(pk=actor.pk)

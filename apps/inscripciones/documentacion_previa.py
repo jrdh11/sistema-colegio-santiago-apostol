@@ -12,12 +12,16 @@ from .models import Inscripcion
 def requisitos_previos(oferta, datos):
     from apps.documentacion.services import _requisitos_aplicables
     from apps.documentacion.matriz_2027 import resolver_aplicabilidad
+    from .ingreso import es_prekinder, permite_primer_ingreso
+
     reingreso = bool(datos.get('estudia_en_colegio'))
-    tipo = ('REINGRESO' if reingreso else 'TRASLADO' if datos.get('traslado')
-            else 'NUEVO_ESTUDIOS' if datos.get('establecimiento_origen') else 'PRIMER_INGRESO')
+    primer_ingreso = es_prekinder(oferta) or (permite_primer_ingreso(oferta) and datos.get('primer_ingreso_escolar'))
+    tipo = ('PRIMER_INGRESO' if primer_ingreso else 'TRASLADO' if datos.get('traslado')
+            else 'REINGRESO' if reingreso else 'NUEVO_ESTUDIOS')
     candidato = Inscripcion(oferta=oferta, ciclo_escolar=oferta.ciclo_escolar,
         tipo_ingreso=tipo, estudia_en_colegio=reingreso,
-        curso_grado_anterior=None, curso_preparatoria=None,
+        curso_grado_anterior=False if primer_ingreso else None,
+        curso_preparatoria=False if primer_ingreso else None,
         dispone_codigo_personal=True if datos.get('codigo_disponible') else None)
     resultado = []
     for requisito in _requisitos_aplicables(candidato):
@@ -27,7 +31,7 @@ def requisitos_previos(oferta, datos):
             'aplicabilidad': aplicabilidad,
             'estado': 'Pendiente de definir requisito' if aplicabilidad == 'POR_DEFINIR'
                 else 'No corresponde' if aplicabilidad == 'NO_APLICA'
-                else 'Por verificar en archivo' if reingreso else 'Por entregar'})
+                else 'Por verificar en archivo' if tipo == 'REINGRESO' else 'Por entregar'})
     return resultado
 
 
@@ -37,6 +41,7 @@ class ConsultaDocumental(forms.Form):
     establecimiento_origen = forms.CharField(required=False, max_length=255)
     codigo_disponible = forms.BooleanField(required=False)
     traslado = forms.BooleanField(required=False)
+    primer_ingreso_escolar = forms.BooleanField(required=False)
 
 
 @institutional_permission_required('usuarios.registrar_preinscripciones')

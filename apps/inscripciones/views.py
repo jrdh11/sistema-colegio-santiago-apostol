@@ -99,7 +99,7 @@ def _ofertas_json():
         resultado.append({
             "id": oferta.pk, "ciclo": {"id": oferta.ciclo_escolar_id, "anio": oferta.ciclo_escolar.anio},
             "jornada": {"id": oferta.jornada_id, "nombre": oferta.jornada.nombre},
-            "nivel": {"id": oferta.nivel_id, "nombre": oferta.nivel.nombre, "requiere_carrera": oferta.nivel.requiere_carrera},
+            "nivel": {"id": oferta.nivel_id, "nombre": oferta.nivel.nombre, "codigo": oferta.nivel.codigo, "requiere_carrera": oferta.nivel.requiere_carrera},
             "carrera": {"id": oferta.carrera_id, "nombre": oferta.carrera.nombre} if oferta.carrera_id else None,
             "grado": {"id": oferta.grado_id, "nombre": oferta.grado.nombre, "codigo": oferta.grado.codigo},
             "tarifa": {"inscripcion": format(tarifa.inscripcion, ".2f"), "mensualidad": format(tarifa.mensualidad, ".2f"), "moneda": tarifa.moneda},
@@ -236,12 +236,13 @@ def nueva(request):
         form.marcar_errores()
     nacimiento = form.cleaned_data.get("fecha_nacimiento") if form.is_bound else None
     oferta_seleccionada = form.cleaned_data.get("oferta") if form.is_bound else None
+    from .ingreso import es_prekinder, permite_primer_ingreso
     saldo_pago_resultante = None
     documentacion_previa = []
     if oferta_seleccionada:
         from .documentacion_previa import requisitos_previos
         documentacion_previa = requisitos_previos(oferta_seleccionada, {
-            **form.cleaned_data, 'traslado': form.cleaned_data.get('verificacion_traslado'),
+            **form.cleaned_data, 'traslado': form.cleaned_data.get('es_traslado') or form.cleaned_data.get('verificacion_traslado'),
             'codigo_disponible': bool(estudiante.codigo_personal if estudiante else form.cleaned_data.get('codigo_personal'))})
         costo = oferta_seleccionada.tarifa_vigente.inscripcion
         saldo_pago_resultante = costo - (form.cleaned_data.get("monto_pago") or 0) if form.cleaned_data.get("modalidad_pago") == "PARCIAL" else costo - costo
@@ -261,6 +262,8 @@ def nueva(request):
         posibles_duplicados=form.posibles_duplicados, ofertas_data=_ofertas_json(), local_today=timezone.localdate().isoformat(),
         edad_calculada=estudiante.edad if estudiante else edad_en_fecha(nacimiento),
         oferta_seleccionada=oferta_seleccionada, saldo_pago_resultante=saldo_pago_resultante,
+        mostrar_primer_ingreso=permite_primer_ingreso(oferta_seleccionada),
+        ocultar_origen=es_prekinder(oferta_seleccionada),
     ))
 
 

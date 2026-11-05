@@ -87,7 +87,7 @@ class PagoIntegradoTests(RegistroHTTPBase):
             autoridad=Client(enforce_csrf_checks=True);autoridad.force_login(self.direccion)
             pagina=autoridad.get(url)
             propuesta=dict(nombres='Traslado verificado',apellidos='Prueba HTTP',fecha_nacimiento='2022-04-10',
-                oferta=self.oferta.pk,establecimiento_origen='Escuela de origen ficticia',tipo_establecimiento='PUBLICO',
+                oferta=self.primaria.pk,establecimiento_origen='Escuela de origen ficticia',tipo_establecimiento='PUBLICO',
                 fecha_traslado='2027-05-10',inicio_ciclo_en_origen='on',referencia='Acta de verificación ficticia',
                 confirmar='on',token=pagina.context['form']['token'].value())
             self.assertEqual(autoridad.post(url,propuesta).status_code,403)
@@ -96,12 +96,12 @@ class PagoIntegradoTests(RegistroHTTPBase):
             self.assertFalse(resultado.context['form'].errors)
             verificacion=VerificacionTraslado.objects.get()
             self.assertFalse(Inscripcion.objects.exists())
-            raw=self.obtener_datos(nombres=propuesta['nombres'],tipo_ingreso='TRASLADO',estudia_en_colegio='',
+            raw=self.obtener_datos(oferta=self.primaria,nombres=propuesta['nombres'],tipo_ingreso='TRASLADO',estudia_en_colegio='',
                 establecimiento_origen=propuesta['establecimiento_origen'],tipo_establecimiento='PUBLICO',
                 fecha_traslado=propuesta['fecha_traslado'],inicio_ciclo_en_origen='on',
                 verificacion_traslado=str(verificacion.identificador))
             respuesta=self.post_integrado(raw)
-            self.assertEqual(respuesta.status_code,302,getattr(respuesta,'context',None))
+            self.assertEqual(respuesta.status_code,302,dict(respuesta.context['form'].errors) if respuesta.context else None)
             verificacion.refresh_from_db()
             self.assertEqual(verificacion.inscripcion.estado,'INSCRITO')
             self.assertEqual(verificacion.inscripcion.traslado_verificado_por_id,self.direccion.pk)

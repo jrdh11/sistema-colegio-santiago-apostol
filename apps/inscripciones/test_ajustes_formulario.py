@@ -118,7 +118,7 @@ class AjustesFormularioTests(RegistroHTTPBase):
         self.assertEqual(respuesta.status_code,302)
         registro=Inscripcion.objects.get()
         self.assertEqual(registro.estado,'INSCRITO')
-        self.assertEqual(registro.lista_documental.get(vigente=True).finalidad,'ARCHIVO')
+        self.assertEqual(registro.lista_documental.get(vigente=True).finalidad,'ENTREGA')
         self.assertFalse(registro.lista_documental.get(vigente=True).documentos.exclude(estado='PENDIENTE').exists())
         self.assertEqual(MovimientoCaja.objects.count(),1)
         self.assertEqual(self.client.post(reverse('inscripciones:nueva'),raw).status_code,302)

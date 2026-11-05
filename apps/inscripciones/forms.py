@@ -167,7 +167,7 @@ class PreinscripcionForm(CapturaBecaForm):
         if oferta:
             # La jornada definitiva procede de la oferta validada, incluso sin JS.
             datos["jornada"] = oferta.jornada
-            if datos.get("estudia_en_colegio"):
+            if datos.get("tipo_ingreso") == Inscripcion.TipoIngreso.REINGRESO and datos.get("estudia_en_colegio"):
                 datos["establecimiento_origen"] = COLEGIO
                 datos["tipo_establecimiento"] = Inscripcion.TipoEstablecimiento.PRIVADO
             elif datos.get("tipo_ingreso") != Inscripcion.TipoIngreso.PRIMER_INGRESO and requiere_procedencia(oferta):
@@ -189,12 +189,16 @@ class PreinscripcionForm(CapturaBecaForm):
             if self.estudiante:
                 candidato.estudiante = self.estudiante
             verificacion = None
-            if datos.get('verificacion_traslado'):
+            if datos.get('tipo_ingreso') == Inscripcion.TipoIngreso.TRASLADO and (
+                datos.get('verificacion_traslado') or datos.get('es_traslado')
+            ):
                 from .traslados import resolver_verificacion
                 try:
                     verificacion=resolver_verificacion(datos,self.actor)
                     candidato.referencia_verificacion_traslado=datos['referencia_verificacion_traslado']
                     candidato.traslado_verificado_por=verificacion.verificado_por
+                    candidato.fecha_traslado=datos['fecha_traslado']
+                    candidato.inicio_ciclo_en_origen=datos['inicio_ciclo_en_origen']
                 except ValidationError as error:
                     _model_errors(self,error)
             if datos.get("referencia_verificacion_traslado") and not verificacion:
@@ -286,6 +290,8 @@ class FiltrosInscripcionForm(forms.Form):
 
 class InscripcionPagoForm(PreinscripcionForm):
     from apps.pagos.mensual_models import MESES
+    primer_ingreso_escolar = forms.BooleanField(label='Es su primer ingreso a un establecimiento educativo', required=False)
+    es_traslado = forms.BooleanField(label='Es traslado', required=False)
     meses_pago = forms.TypedMultipleChoiceField(label='Mensualidades que desea pagar', choices=MESES,
         coerce=int, required=False, widget=forms.CheckboxSelectMultiple)
     documentos_confirmados = forms.Field(label='Documentación necesaria', required=False,
@@ -308,13 +314,25 @@ class InscripcionPagoForm(PreinscripcionForm):
         oferta = self.cleaned_data.get('oferta') if self.is_bound else None
         if oferta:
             self.fields['meses_pago'].choices = [(mes, f'{nombre} Q{oferta.tarifa_vigente.mensualidad:.2f}') for mes,nombre in self.MESES]
-        self.fields['referencia_verificacion_traslado'].help_text = 'Un traslado requiere verificación administrativa autorizada antes del cobro.'
+        self.fields['verificacion_traslado'].widget = forms.HiddenInput()
         for nombre in ('telefono_propio', 'encargado_nombre_completo'):
             self.fields[nombre].help_text = ''
             self.fields[nombre].widget.attrs.pop('aria-describedby', None)
 
     def clean(self):
         datos = super().clean()
+        from .ingreso import es_prekinder, permite_primer_ingreso
+        oferta = datos.get('oferta')
+        if oferta and es_prekinder(oferta):
+            if datos.get('estudia_en_colegio') or datos.get('es_traslado') or datos.get('verificacion_traslado'):
+                self.add_error(None, 'Prekínder no requiere antecedentes escolares ni traslado.')
+        if datos.get('primer_ingreso_escolar'):
+            if not permite_primer_ingreso(oferta):
+                self.add_error('primer_ingreso_escolar', 'Esta opción corresponde solo a Kínder, Preparatoria y Primero Primaria.')
+            if datos.get('estudia_en_colegio') or datos.get('es_traslado') or datos.get('verificacion_traslado'):
+                self.add_error('primer_ingreso_escolar', 'El primer ingreso sin estudios no puede combinarse con reingreso o traslado.')
+            if datos.get('establecimiento_origen') or datos.get('tipo_establecimiento'):
+                self.add_error('primer_ingreso_escolar', 'Un primer ingreso sin estudios no tiene establecimiento anterior.')
         if not self.puede_cobrar:
             self.add_error(None, 'Tu cuenta no está habilitada para registrar inscripciones con pago.')
         if datos.get('meses_pago') and not self.puede_cobrar_meses:

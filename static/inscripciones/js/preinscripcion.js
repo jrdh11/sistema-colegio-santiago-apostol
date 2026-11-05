@@ -43,22 +43,35 @@
     relationship.addEventListener("change", updateRelationship); updateRelationship();
   }
 
-  const sameSchool = field("estudia_en_colegio"), origin = field("establecimiento_origen"), originType = field("tipo_establecimiento");
+  const sameSchool = field("estudia_en_colegio"), transfer = field("es_traslado"), firstIngress = field("primer_ingreso_escolar"), origin = field("establecimiento_origen"), originType = field("tipo_establecimiento");
   let selectedOffer = null;
   const updateOrigin = () => {
     if (!sameSchool || !origin || !originType) return;
-    origin.required = false;
-    originType.required = Boolean(!sameSchool.checked && origin.value.trim());
-    origin.readOnly = sameSchool.checked;
-    if (sameSchool.checked) { origin.value = "Colegio Santiago Apóstol"; originType.value = "PRIVADO"; }
+    const selected = Array.isArray(offers) ? offers.find(item => String(item.id) === offer?.value) : null;
+    const prekindergarten = selected?.nivel.codigo === "preprimaria" && selected.grado.codigo === "prekinder";
+    const firstEligible = selected && (
+      selected.nivel.codigo === "preprimaria" && ["kinder", "preparatoria"].includes(selected.grado.codigo) ||
+      selected.nivel.codigo === "primaria" && selected.grado.codigo === "primero"
+    );
+    if (firstIngress && (prekindergarten || !firstEligible)) firstIngress.checked = false;
+    if (prekindergarten) { sameSchool.checked = false; if (transfer) transfer.checked = false; }
+    const noPreviousSchool = prekindergarten || Boolean(firstIngress?.checked);
+    const ownSchool = sameSchool.checked && !transfer?.checked;
+    if (noPreviousSchool) { origin.value = ""; originType.value = ""; }
+    else if (ownSchool) { origin.value = "Colegio Santiago Apóstol"; originType.value = "PRIVADO"; }
     else if (origin.value === "Colegio Santiago Apóstol") { origin.value = ""; originType.value = ""; }
-    show(form.querySelector(".enrollment-origin-fields"), !sameSchool.checked);
-    show(form.querySelector("[data-transfer-fields]"), !sameSchool.checked);
-    const verification=field('verificacion_traslado');
-    if(verification){verification.disabled=sameSchool.checked;if(sameSchool.checked)verification.value='';}
-    originType.setAttribute("aria-readonly", String(sameSchool.checked));
+    origin.required = Boolean(transfer?.checked || !noPreviousSchool && !ownSchool && selected?.requiere_procedencia);
+    originType.required = origin.required || Boolean(origin.value.trim() && !ownSchool);
+    origin.readOnly = ownSchool;
+    show(form.querySelector("[data-origin-section]"), !prekindergarten);
+    show(form.querySelector("[data-first-ingress]"), Boolean(firstEligible));
+    show(form.querySelector("[data-origin-checks]"), !noPreviousSchool);
+    show(form.querySelector(".enrollment-origin-fields"), !noPreviousSchool && !ownSchool);
+    originType.setAttribute("aria-readonly", String(ownSchool));
   };
-  if (sameSchool) sameSchool.addEventListener("change", updateOrigin);
+  if (sameSchool) sameSchool.addEventListener("change", () => { if (sameSchool.checked && firstIngress) firstIngress.checked = false; updateOrigin(); });
+  if (transfer) transfer.addEventListener("change", () => { if (transfer.checked && firstIngress) firstIngress.checked = false; updateOrigin(); });
+  if (firstIngress) firstIngress.addEventListener("change", () => { if (firstIngress.checked) { sameSchool.checked = false; if (transfer) transfer.checked = false; } updateOrigin(); });
   origin?.addEventListener("input", updateOrigin);
 
   const source = document.getElementById("academic-offers-data");

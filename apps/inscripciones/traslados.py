@@ -1,4 +1,5 @@
 """Dirección/Coordinación verifican; Secretaría consume una autorización exacta."""
+from datetime import date
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -25,10 +26,22 @@ def identidad(datos):
 
 def resolver_verificacion(datos,actor):
     codigo=datos.get('verificacion_traslado')
-    if not codigo: return None
+    if not codigo and datos.get('tipo_ingreso')!='TRASLADO': return None
     if not has_institutional_permission(actor,'usuarios.registrar_preinscripciones'):
         raise PermissionDenied
-    verificacion=VerificacionTraslado.objects.select_related('verificado_por').filter(identificador=codigo).first()
+    if codigo:
+        verificacion=VerificacionTraslado.objects.select_related('verificado_por').filter(identificador=codigo).first()
+    else:
+        contexto=identidad(datos)
+        filtros={'datos__'+campo:contexto[campo] for campo in (
+            'nombres','apellidos','fecha_nacimiento','establecimiento_origen','tipo_establecimiento','oferta')}
+        coincidencias=list(VerificacionTraslado.objects.select_related('verificado_por').filter(
+            inscripcion__isnull=True,**filtros).order_by('-fecha','-pk')[:2])
+        if len(coincidencias)!=1:
+            raise ValidationError('El traslado necesita una verificación previa única de Dirección o Coordinación que coincida con el estudiante, oferta y establecimiento.')
+        verificacion=coincidencias[0]
+        datos['fecha_traslado']=date.fromisoformat(verificacion.datos['fecha_traslado'])
+        datos['inicio_ciclo_en_origen']=True
     if not verificacion or verificacion.inscripcion_id or datos.get('tipo_ingreso')!='TRASLADO' or identidad(datos)!=verificacion.datos:
         raise ValidationError('La verificación previa no coincide con este estudiante, oferta y procedencia, o ya fue utilizada.')
     datos['referencia_verificacion_traslado']=verificacion.referencia

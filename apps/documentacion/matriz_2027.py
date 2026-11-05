@@ -82,7 +82,9 @@ def resolver_aplicabilidad(inscripcion, requisito):
     tipo = inscripcion.tipo_ingreso
     if tipo == "PENDIENTE":
         return "POR_DEFINIR", "Procedencia pendiente de revisión"
-    if (tipo == "REINGRESO") != inscripcion.estudia_en_colegio:
+    if (tipo == "REINGRESO" and not inscripcion.estudia_en_colegio) or (
+        inscripcion.estudia_en_colegio and tipo not in ("REINGRESO", "TRASLADO")
+    ):
         return "POR_DEFINIR", "Conflicto de procedencia; requiere corrección autorizada"
     codigo = requisito.tipo_documento.codigo
     if codigo == "certificado-nacimiento-estudiante":

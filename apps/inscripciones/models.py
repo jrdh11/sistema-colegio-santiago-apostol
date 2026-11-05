@@ -128,7 +128,7 @@ class Inscripcion(models.Model):
                 errores["oferta"] = "La oferta no pertenece al ciclo escolar seleccionado."
             if validar_oferta and not OfertaAcademica.objects.disponibles().filter(pk=oferta.pk).exists():
                 errores["oferta"] = "La oferta académica ya no está disponible."
-            if self.estudia_en_colegio:
+            if self.estudia_en_colegio and self.tipo_ingreso != self.TipoIngreso.TRASLADO:
                 self.establecimiento_origen = COLEGIO
                 self.tipo_establecimiento = self.TipoEstablecimiento.PRIVADO
             elif self.tipo_ingreso != self.TipoIngreso.PRIMER_INGRESO and requiere_procedencia(oferta):

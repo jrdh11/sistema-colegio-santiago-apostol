@@ -87,6 +87,8 @@ def revisar_recepcion(*, actor, datos, token, meses=()):
     if verificacion:
         candidato.referencia_verificacion_traslado=verificacion.referencia
         candidato.traslado_verificado_por=verificacion.verificado_por
+        candidato.fecha_traslado=datos['fecha_traslado']
+        candidato.inicio_ciclo_en_origen=datos['inicio_ciclo_en_origen']
     elif datos.get('referencia_verificacion_traslado'):
         from apps.core.permissions import has_institutional_permission
         if not has_institutional_permission(actor, 'usuarios.autorizar_correcciones_inscripcion'):

@@ -12,7 +12,8 @@
     if(fields.estudia_en_colegio.checked)params.set('estudia_en_colegio','on');
     if(fields.establecimiento_origen.value)params.set('establecimiento_origen',fields.establecimiento_origen.value);
     if(fields.codigo_personal?.value||form.dataset.codeKnown==='true')params.set('codigo_disponible','on');
-    if(fields.verificacion_traslado?.value)params.set('traslado','on');
+    if(fields.es_traslado?.checked||fields.verificacion_traslado?.value)params.set('traslado','on');
+    if(fields.primer_ingreso_escolar?.checked)params.set('primer_ingreso_escolar','on');
     try{
       const response=await fetch(form.dataset.documentationUrl+'?'+params,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
       if(generation!==request)return;
@@ -25,7 +26,7 @@
     }catch(error){if(error.name!=='AbortError'&&generation===request)target.textContent='No se pudo consultar la documentación. Revisa la conexión.';}
   };
   const schedule=event=>{
-    if(['oferta','nivel','grado','carrera','jornada','estudia_en_colegio','establecimiento_origen','codigo_personal','verificacion_traslado'].includes(event.target.name)){
+    if(['oferta','nivel','grado','carrera','jornada','estudia_en_colegio','es_traslado','primer_ingreso_escolar','establecimiento_origen','codigo_personal','verificacion_traslado'].includes(event.target.name)){
       ++request;controller?.abort();clearTimeout(timer);timer=setTimeout(update,250);
     }
   };

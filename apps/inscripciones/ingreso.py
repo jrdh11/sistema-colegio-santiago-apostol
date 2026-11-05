@@ -11,6 +11,18 @@ CAMPOS_INGRESO = (
 def fecha_local():
     return timezone.localdate(timezone=ZoneInfo("America/Guatemala"))
 
+
+def es_prekinder(oferta):
+    return bool(oferta and oferta.nivel.codigo == "preprimaria" and oferta.grado.codigo == "prekinder")
+
+
+def permite_primer_ingreso(oferta):
+    if not oferta:
+        return False
+    return (oferta.nivel.codigo == "preprimaria" and oferta.grado.codigo in ("kinder", "preparatoria")) or (
+        oferta.nivel.codigo == "primaria" and oferta.grado.codigo == "primero"
+    )
+
 def validar_procedencia(registro):
     tipo = registro.tipo_ingreso
     tipos = registro.TipoIngreso
@@ -19,10 +31,12 @@ def validar_procedencia(registro):
         return  # Históricos sin inferir; no habilita formalizaciones nuevas.
     if tipo not in tipos.values:
         errores["tipo_ingreso"] = "Selecciona una modalidad de ingreso válida."
-    if (tipo == tipos.REINGRESO) != bool(registro.estudia_en_colegio):
-        errores["tipo_ingreso"] = "La modalidad debe coincidir con haber estudiado el año anterior en este colegio."
+    if (tipo == tipos.REINGRESO and not registro.estudia_en_colegio) or (
+        registro.estudia_en_colegio and tipo not in (tipos.REINGRESO, tipos.TRASLADO)
+    ):
+        errores["tipo_ingreso"] = "La procedencia no coincide con haber estudiado el año anterior en este colegio."
     if tipo == tipos.PRIMER_INGRESO:
-        if registro.curso_grado_anterior is True or registro.curso_preparatoria is True or registro.establecimiento_origen:
+        if registro.estudia_en_colegio or registro.curso_grado_anterior is True or registro.curso_preparatoria is True or registro.establecimiento_origen:
             errores["tipo_ingreso"] = "Primer ingreso sin estudios anteriores no admite estudios ni establecimiento anteriores."
     if tipo in (tipos.NUEVO_ESTUDIOS, tipos.TRASLADO) and (not registro.establecimiento_origen or not registro.tipo_establecimiento):
         errores["establecimiento_origen"] = "Registra el establecimiento de procedencia y su tipo."
