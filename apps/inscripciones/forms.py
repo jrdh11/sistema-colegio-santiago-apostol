@@ -141,7 +141,7 @@ class PreinscripcionForm(CapturaBecaForm):
             datos["encargado_nombres"] = datos["encargado_apellidos"] = ""
         accion = datos.get("accion_registro") or "PREINSCRIPCION"
         datos["accion_registro"] = accion
-        if hasattr(self.data, "getlist") and any(len(self.data.getlist(name)) > 1 for name in self.fields if name != 'meses_pago'):
+        if hasattr(self.data, "getlist") and any(len(self.data.getlist(name)) > 1 for name in self.fields if name not in ('meses_pago', 'documentos_confirmados')):
             self.add_error(None, "El formulario contiene campos repetidos. Abre un formulario nuevo.")
         if accion == "PAGO" and any(name not in {*self.fields, "csrfmiddlewaretoken"} for name in self.data):
             self.add_error(None, "El formulario contiene campos no permitidos.")
@@ -288,8 +288,11 @@ class InscripcionPagoForm(PreinscripcionForm):
     from apps.pagos.mensual_models import MESES
     meses_pago = forms.TypedMultipleChoiceField(label='Mensualidades que desea pagar', choices=MESES,
         coerce=int, required=False, widget=forms.CheckboxSelectMultiple)
+    documentos_confirmados = forms.Field(label='Documentación necesaria', required=False,
+        widget=forms.CheckboxSelectMultiple)
     revision_cobro = forms.CharField(required=False, widget=forms.HiddenInput, max_length=8000)
-    accion_registro = forms.ChoiceField(choices=(('REVISION','Revisar total'),('PAGO','Confirmar inscripción y efectivo')), widget=forms.HiddenInput)
+    accion_registro = forms.ChoiceField(choices=(('REVISION','Revisar total'),('PAGO','Confirmar inscripción y efectivo'),
+        ('DOCUMENTOS','Mostrar documentación')), widget=forms.HiddenInput)
     foto_revisada = forms.BooleanField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):
@@ -325,6 +328,11 @@ class InscripcionPagoForm(PreinscripcionForm):
         if oferta and fecha_local() > date(oferta.ciclo_escolar.anio, 3, 31) and datos.get('tipo_ingreso') != 'TRASLADO':
             self.add_error(None, 'Después del 31 de marzo se requiere un traslado válido con verificación administrativa previa.')
         return datos
+
+    def clean_documentos_confirmados(self):
+        from apps.documentacion.services import normalizar_seleccion_inicial
+
+        return normalizar_seleccion_inicial(self.cleaned_data['documentos_confirmados'] or [])
 
 
 def edad_en_fecha(nacimiento, hoy=None):

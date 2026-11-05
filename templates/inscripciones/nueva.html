@@ -14,7 +14,7 @@
   <h3>Revisa los datos del formulario</h3>
   {% if fotografia_recibida %}<noscript><p>Selecciona nuevamente la fotografía antes de enviar: el navegador no conserva archivos después de mostrar errores sin JavaScript.</p></noscript>{% endif %}
   {% if form.non_field_errors %}{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% endif %}
-  <ul>{% for field in form %}{% if field.errors and not field.is_hidden %}<li><a href="{% if field.name in 'oferta,jornada,nivel,carrera,grado' %}#academic-section{% else %}#{{ field.id_for_label }}{% endif %}">{{ field.label }}: {{ field.errors|striptags }}</a></li>{% endif %}{% endfor %}</ul>
+  <ul>{% for field in form %}{% if field.errors and not field.is_hidden %}<li><a href="{% if field.name in 'oferta,jornada,nivel,carrera,grado' %}#academic-section{% elif field.name == 'documentos_confirmados' %}#documentation-title{% else %}#{{ field.id_for_label }}{% endif %}">{{ field.label }}: {{ field.errors|striptags }}</a></li>{% endif %}{% endfor %}</ul>
   {% for field in form.hidden_fields %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
 </div>
 {% endif %}
@@ -85,7 +85,7 @@
     </div>
     {% endif %}
   </fieldset>
-  <section class="enrollment-panel" aria-labelledby="documentation-title"><h3 id="documentation-title" class="section-title">Documentación necesaria</h3>{% include "inscripciones/includes/documentacion_previa.html" %}</section>
+  <section class="enrollment-panel" aria-labelledby="documentation-title"><h3 id="documentation-title" class="section-title">Documentación necesaria</h3>{% include "inscripciones/includes/documentacion_previa.html" %}<noscript><button type="submit" name="accion_registro" value="DOCUMENTOS" class="enrollment-button enrollment-button-secondary">Mostrar documentos</button></noscript></section>
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">5</span><span class="section-label">Información de inscripción</span></legend>
     <div class="enrollment-fees" aria-live="polite"><div><span id="enrollment-fee-label" class="form-label">Costo de inscripción</span><output id="enrollment-fee" class="fee-value" aria-labelledby="enrollment-fee-label">{% if oferta_seleccionada %}Q{{ oferta_seleccionada.tarifa_vigente.inscripcion|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div><div><span id="monthly-fee-label" class="form-label">Valor de mensualidad</span><output id="monthly-fee" class="fee-value" aria-labelledby="monthly-fee-label">{% if oferta_seleccionada %}Q{{ oferta_seleccionada.tarifa_vigente.mensualidad|floatformat:"2u" }}{% else %}Selecciona la oferta{% endif %}</output></div><div><span class="form-label">Estado inicial</span><span class="enrollment-status">Inscrito tras confirmar el pago</span></div></div>
     {% if puede_cobrar %}
@@ -123,4 +123,4 @@
 {{ ofertas_data|json_script:"academic-offers-data" }}
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj01" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj04" defer></script>{% endblock %}

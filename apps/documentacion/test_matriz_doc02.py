@@ -140,11 +140,31 @@ class MatrizDoc02Tests(RegistroHTTPBase):
         models.QuerySet(model=Inscripcion).filter(pk=i.pk).update(curso_preparatoria=None)
 
         self.client.force_login(self.secretaria)
-        self.assertContains(self.client.get(reverse("documentacion:panel",args=[i.pk])),"Verificar documentación existente")
+        self.assertContains(self.client.get(reverse("documentacion:panel",args=[i.pk])),"Confirma los documentos que están físicamente en poder del colegio")
         self.assertContains(self.client.get(reverse("inscripciones:ficha",args=[i.pk])),"Verificado en archivo")
         self.assertEqual(self.client.get(reverse("documentacion:revisar_lista",args=[i.pk])).status_code,403)
         csrf=Client(enforce_csrf_checks=True);csrf.force_login(self.direccion)
         self.assertEqual(csrf.post(reverse("documentacion:revisar_lista",args=[i.pk]),{}).status_code,403)
+
+    def test_tenencia_neutral_cumple_reingreso_sin_reescribir_estados_historicos(self):
+        self.instalar()
+        inscripcion = self.registrar()
+        documento = ListaDocumental.objects.get(inscripcion=inscripcion).documentos.get()
+        historial, _ = registrar_estado_documento(
+            actor=self.secretaria, documento=documento, estado="EN_PODER_COLEGIO",
+            token_operacion=uuid.uuid4(), version_revisada=documento.version,
+        )
+        documento.refresh_from_db()
+        self.assertEqual((documento.estado, historial.estado_posterior, historial.actor_id),
+            ("EN_PODER_COLEGIO", "EN_PODER_COLEGIO", self.secretaria.pk))
+        self.assertIsNotNone(historial.fecha)
+        self.assertTrue(resumen_documentacion(actor=self.secretaria, inscripcion=inscripcion)["completa"])
+        from apps.inscripciones.reportes import FiltrosReporteForm, consulta_reporte
+        reporte = consulta_reporte(actor=self.secretaria, filtros=FiltrosReporteForm({})).get(pk=inscripcion.pk)
+        self.assertEqual(reporte.estado_documental, "COMPLETA")
+        self.client.force_login(self.secretaria)
+        self.assertContains(self.client.get(reverse("inscripciones:ficha", args=[inscripcion.pk])),
+            "En poder del colegio")
 
     def test_versionado_evidencia_no_inferencia_y_cero_efectos_financieros(self):
         sembrar_matriz_inicial(self.direccion)

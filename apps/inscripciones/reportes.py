@@ -104,7 +104,8 @@ def consulta_reporte(*, actor, filtros):
     faltantes = DocumentoInscripcion.objects.filter(lista__inscripcion_id=OuterRef("pk"), lista__vigente=True).filter(
         Q(aplicabilidad="POR_DEFINIR") |
         (Q(obligatorio=True) & ~Q(aplicabilidad="NO_APLICA") & ~Q(estado="NO_APLICA") &
-         ((Q(lista__finalidad="ARCHIVO") & ~Q(estado="VERIFICADO")) | (Q(lista__finalidad="ENTREGA") & ~Q(estado="RECIBIDO"))))
+         ((Q(lista__finalidad="ARCHIVO") & ~Q(estado__in=("VERIFICADO", "EN_PODER_COLEGIO")))
+          | (Q(lista__finalidad="ENTREGA") & ~Q(estado__in=("RECIBIDO", "EN_PODER_COLEGIO")))))
     )
     registros = Inscripcion.objects.select_related(*RELACIONES).only(
         "estado", "estudia_en_colegio", "estudiante__numero_expediente",

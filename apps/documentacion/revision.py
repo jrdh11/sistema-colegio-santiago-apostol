@@ -36,7 +36,7 @@ def _plan(inscripcion):
         previo=anteriores.get(r.tipo_documento_id)
         if previo is None and finalidad == "ARCHIVO":
             previo=DocumentoInscripcion.objects.filter(lista__inscripcion__estudiante_id=inscripcion.estudiante_id,
-                tipo_documento_id=r.tipo_documento_id, estado__in=("RECIBIDO","VERIFICADO")).order_by("-fecha_recepcion","-pk").first()
+                tipo_documento_id=r.tipo_documento_id, estado__in=("RECIBIDO","VERIFICADO","EN_PODER_COLEGIO")).order_by("-fecha_recepcion","-pk").first()
         conserva=bool(previo and previo.lista_id==lista.pk and lista.finalidad==finalidad and aplicabilidad not in ("POR_DEFINIR","NO_APLICA")
                       and previo.aplicabilidad not in ("POR_DEFINIR","NO_APLICA"))
         filas.append({"requisito":r,"aplicabilidad":aplicabilidad,"razon":razon,"anterior":previo,

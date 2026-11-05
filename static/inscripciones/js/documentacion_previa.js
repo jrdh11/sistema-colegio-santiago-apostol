@@ -7,6 +7,7 @@
     const fields=form.elements, offer=fields.oferta.value;
     const target=document.getElementById('documentation-preview');
     if(!offer){target.textContent='Selecciona el grado para consultar los requisitos.';return;}
+    const selected=new Set([...target.querySelectorAll('input[name="documentos_confirmados"]:checked')].map(input=>input.value));
     const params=new URLSearchParams({oferta:offer});
     if(fields.estudia_en_colegio.checked)params.set('estudia_en_colegio','on');
     if(fields.establecimiento_origen.value)params.set('establecimiento_origen',fields.establecimiento_origen.value);
@@ -19,6 +20,7 @@
       if(generation!==request)return;
       const replacement=html.getElementById('documentation-preview');
       if(!replacement)throw new Error();
+      replacement.querySelectorAll('input[name="documentos_confirmados"]').forEach(input=>{if(!input.disabled&&selected.has(input.value))input.checked=true;});
       target.replaceWith(replacement);
     }catch(error){if(error.name!=='AbortError'&&generation===request)target.textContent='No se pudo consultar la documentación. Revisa la conexión.';}
   };

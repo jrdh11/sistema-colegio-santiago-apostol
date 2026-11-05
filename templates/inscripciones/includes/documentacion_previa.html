@@ -1,5 +1,6 @@
 <div id="documentation-preview" aria-live="polite">
 {% if error_documental %}<p role="alert">{{ error_documental }}</p>{% elif documentacion_previa %}
-<ul class="document-preview-list">{% for documento in documentacion_previa %}<li><span aria-hidden="true">□</span> <strong>{{ documento.nombre }}</strong><span>{{ documento.estado }}</span></li>{% endfor %}</ul>
+<ul class="document-preview-list">{% for documento in documentacion_previa %}<li><label class="document-preview-choice"><input type="checkbox" name="documentos_confirmados" value="{{ documento.id }}"{% if documento.id in documentos_seleccionados and documento.seleccionable and puede_confirmar_documentos %} checked{% endif %}{% if not documento.seleccionable or not puede_confirmar_documentos %} disabled{% endif %}><span class="document-preview-copy"><strong>{{ documento.nombre }}</strong>{% if documento.seleccionable %}<span class="document-preview-pending">Pendiente · {{ documento.estado }}</span><span class="document-preview-selected">En poder del colegio</span>{% else %}<span>{{ documento.estado }}</span>{% endif %}</span></label></li>{% endfor %}</ul>
+{% if errores_documentos %}<p id="documentos_confirmados-errors" role="alert">{{ errores_documentos|striptags }}</p>{% endif %}
 {% else %}<p class="field-help">{% if oferta_seleccionada %}Sin requisitos configurados para esta oferta.{% else %}Selecciona el grado para consultar los requisitos.{% endif %}</p>{% endif %}
 </div>

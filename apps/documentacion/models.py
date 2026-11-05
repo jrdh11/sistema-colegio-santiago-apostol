@@ -210,6 +210,7 @@ class DocumentoInscripcion(RegistroDocumental):
         PENDIENTE = "PENDIENTE", "Pendiente"
         RECIBIDO = "RECIBIDO", "Recibido"
         VERIFICADO = "VERIFICADO", "Verificado en archivo"
+        EN_PODER_COLEGIO = "EN_PODER_COLEGIO", "En poder del colegio"
         NO_LOCALIZADO = "NO_LOCALIZADO", "No localizado"
         OBSERVADO = "OBSERVADO", "Observado"
         NO_APLICA = "NO_APLICA", "No aplica"
@@ -248,9 +249,9 @@ class DocumentoInscripcion(RegistroDocumental):
             models.UniqueConstraint(fields=("lista", "tipo_documento"), name="doc_lista_tipo_sin_duplicar"),
             models.CheckConstraint(condition=Q(aplicabilidad__in=("EXIGIDO", "CONDICIONAL", "NO_APLICA", "POR_DEFINIR")), name="doc_item_aplicabilidad_valida"),
             models.CheckConstraint(condition=Q(version__gte=1, orden_snapshot__gte=1), name="doc_item_version_orden_validos"),
-            models.CheckConstraint(condition=Q(estado__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO")), name="doc_item_estado_valido"),
+            models.CheckConstraint(condition=Q(estado__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO", "EN_PODER_COLEGIO")), name="doc_item_estado_valido"),
             models.CheckConstraint(
-                condition=Q(estado__in=("RECIBIDO", "VERIFICADO"), fecha_recepcion__isnull=False, verificado_por__isnull=False)
+                condition=Q(estado__in=("RECIBIDO", "VERIFICADO", "EN_PODER_COLEGIO"), fecha_recepcion__isnull=False, verificado_por__isnull=False)
                 | Q(estado="PENDIENTE", fecha_recepcion__isnull=True, verificado_por__isnull=True)
                 | Q(estado__in=("OBSERVADO", "NO_APLICA", "NO_LOCALIZADO"), fecha_recepcion__isnull=True, verificado_por__isnull=False),
                 name="doc_item_recepcion_coherente",
@@ -295,7 +296,7 @@ class HistorialDocumento(RegistroDocumental):
         constraints = [
             models.UniqueConstraint(fields=("documento", "version"), name="doc_historial_version_unica"),
             models.CheckConstraint(condition=Q(version__gte=2), name="doc_historial_version_valida"),
-            models.CheckConstraint(condition=Q(estado_anterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO"), estado_posterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO")), name="doc_historial_estados_validos"),
+            models.CheckConstraint(condition=Q(estado_anterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO", "EN_PODER_COLEGIO"), estado_posterior__in=("PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA", "VERIFICADO", "NO_LOCALIZADO", "EN_PODER_COLEGIO")), name="doc_historial_estados_validos"),
         ]
 
     def clean(self):

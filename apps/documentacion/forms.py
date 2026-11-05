@@ -127,9 +127,9 @@ class EstadoDocumentoForm(FormularioDocumental):
         self.documento = documento
         self.puede_corregir = puede_corregir_documentacion(actor)
         super().__init__(*args, **kwargs)
-        permitidos = {"PENDIENTE", "RECIBIDO", "OBSERVADO", "NO_APLICA"} if self.puede_corregir else {"RECIBIDO", "OBSERVADO"}
+        permitidos = {"PENDIENTE", "RECIBIDO", "EN_PODER_COLEGIO", "OBSERVADO", "NO_APLICA"} if self.puede_corregir else {"RECIBIDO", "EN_PODER_COLEGIO", "OBSERVADO"}
         if documento.lista.finalidad == "ARCHIVO":
-            permitidos = {"PENDIENTE", "VERIFICADO", "NO_LOCALIZADO", "NO_APLICA"} if self.puede_corregir else {"VERIFICADO", "NO_LOCALIZADO"}
+            permitidos = {"PENDIENTE", "VERIFICADO", "EN_PODER_COLEGIO", "NO_LOCALIZADO", "NO_APLICA"} if self.puede_corregir else {"VERIFICADO", "EN_PODER_COLEGIO", "NO_LOCALIZADO"}
         self.fields["estado"].choices = [
             (valor, etiqueta) for valor, etiqueta in DocumentoInscripcion._meta.get_field("estado").choices
             if valor in permitidos
@@ -137,7 +137,7 @@ class EstadoDocumentoForm(FormularioDocumental):
         if not self.puede_corregir:
             self.fields.pop("motivo")
             self.fields.pop("confirmado")
-            if documento.estado in {"RECIBIDO", "VERIFICADO", "NO_APLICA"}:
+            if documento.estado in {"RECIBIDO", "VERIFICADO", "EN_PODER_COLEGIO", "NO_APLICA"}:
                 self.fields["estado"].choices = [(documento.estado, documento.get_estado_display())]
                 self.fields["estado"].disabled = True
 
@@ -147,7 +147,7 @@ class EstadoDocumentoForm(FormularioDocumental):
         if destino in ("OBSERVADO", "NO_LOCALIZADO") and not datos.get("observaciones"):
             self.add_error("observaciones", "Indica la observación del documento.")
         correccion = destino != self.documento.estado and (
-            self.documento.estado in {"RECIBIDO", "VERIFICADO", "NO_APLICA"} or destino in {"PENDIENTE", "NO_APLICA"}
+            self.documento.estado in {"RECIBIDO", "VERIFICADO", "EN_PODER_COLEGIO", "NO_APLICA"} or destino in {"PENDIENTE", "NO_APLICA"}
         )
         if correccion and self.puede_corregir:
             if not datos.get("motivo"):

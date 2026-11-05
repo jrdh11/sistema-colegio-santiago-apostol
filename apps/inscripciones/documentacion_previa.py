@@ -22,7 +22,9 @@ def requisitos_previos(oferta, datos):
     resultado = []
     for requisito in _requisitos_aplicables(candidato):
         aplicabilidad, motivo = resolver_aplicabilidad(candidato, requisito)
-        resultado.append({'nombre': requisito.tipo_documento.nombre, 'aplicabilidad': aplicabilidad,
+        resultado.append({'id': requisito.pk, 'nombre': requisito.tipo_documento.nombre,
+            'seleccionable': aplicabilidad in ('EXIGIDO', 'CONDICIONAL'),
+            'aplicabilidad': aplicabilidad,
             'estado': 'Pendiente de definir requisito' if aplicabilidad == 'POR_DEFINIR'
                 else 'No corresponde' if aplicabilidad == 'NO_APLICA'
                 else 'Por verificar en archivo' if reingreso else 'Por entregar'})
@@ -41,6 +43,8 @@ class ConsultaDocumental(forms.Form):
 @never_cache
 @require_GET
 def previa(request):
+    from apps.documentacion.policy import puede_registrar_documentacion
+
     form = ConsultaDocumental(request.GET)
     if any(k not in form.fields or len(request.GET.getlist(k)) != 1 for k in request.GET) or not form.is_valid():
         return render(request, 'inscripciones/includes/documentacion_previa.html', {'error_documental': 'Selecciona una oferta válida.'}, status=400)
@@ -48,4 +52,7 @@ def previa(request):
         filas = requisitos_previos(form.cleaned_data['oferta'], form.cleaned_data)
     except ValidationError:
         return render(request, 'inscripciones/includes/documentacion_previa.html', {'error_documental': 'La configuración documental requiere revisión.'}, status=400)
-    return render(request, 'inscripciones/includes/documentacion_previa.html', {'documentacion_previa': filas})
+    return render(request, 'inscripciones/includes/documentacion_previa.html', {
+        'documentacion_previa': filas,
+        'puede_confirmar_documentos': puede_registrar_documentacion(request.user),
+    })

@@ -117,7 +117,7 @@ class EntregaPosteriorDocumental2027Tests(RegistroHTTPBase):
         self.assertFalse(DocumentoInscripcion.objects.exclude(estado="PENDIENTE").exists())
         self.client.force_login(self.secretaria)
         panel=self.client.get(reverse("documentacion:panel",args=[registro.pk]))
-        self.assertContains(panel,"Verificar documentación existente")
+        self.assertContains(panel,"Confirma los documentos que están físicamente en poder del colegio")
         self.assertNotContains(panel,"Diploma del Nivel Anterior")
 
     def test_preinscripcion_formalizacion_y_recepcion_posterior_conservan_obligaciones_y_caja(self):

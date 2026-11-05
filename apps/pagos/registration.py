@@ -18,7 +18,7 @@ from .recepcion import revisar_recepcion, leer_revision, leer_tarifas_mostradas,
 from .recepcion_models import RecepcionInscripcion
 
 
-def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, confirmado, observaciones="", meses=(), revision=""):
+def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, confirmado, observaciones="", meses=(), revision="", documentos_confirmados=()):
     """Devuelve (inscripción, pago, creada); monto=None solicita el pago total.
 
     Un token que ya guardó una preinscripción sin dinero conserva esa acción;
@@ -31,6 +31,8 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
         raise ValidationError("Confirma que recibiste el efectivo antes de registrar el cobro.")
     token = _token_validado(token_registro)
     meses = meses_validos(meses)
+    from apps.documentacion.services import normalizar_seleccion_inicial
+    seleccion_documental = normalizar_seleccion_inicial(documentos_confirmados)
     fotografia_nueva = None
     try:
         with transaction.atomic(durable=True):
@@ -51,6 +53,8 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
                 if previo.registrado_por_id != actual.pk:
                     raise PermissionDenied
                 recibo = RecepcionInscripcion.objects.select_related('pago_inscripcion').filter(pago_inscripcion__token_operacion=token).first()
+                if recibo and recibo.detalle.get('documentos_confirmados', []) != seleccion_documental:
+                    raise ValidationError('La selección documental no coincide con esta operación. Consulta el expediente.')
                 if recibo and leer_tarifas_mostradas(revision, actor=actual, token=token, revision=recibo.revision, caducidad=None):
                     revisada = recibo.revision
                     if [fila['mes'] for fila in revisada['mensualidades']] != meses:
@@ -69,6 +73,10 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
                 from django.utils import timezone
                 jornada_para_cobro(actor=actual, fecha=timezone.now())
                 registro, creada = _registrar_expediente(actor=actual, datos=datos, token_registro=token)
+                if creada and seleccion_documental:
+                    from apps.documentacion.services import confirmar_documentos_inscripcion
+                    confirmar_documentos_inscripcion(actor=actual, inscripcion=registro,
+                        requisitos=seleccion_documental, token_operacion=token)
                 if creada and not datos.get("estudiante_existente"):
                     # Se conserva el objeto de archivo antes de refresh_from_db
                     # y antes de que una reversión retire al estudiante de SQL.
@@ -107,7 +115,8 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
             if fisico != total:
                 raise ValidationError('Los movimientos físicos no coinciden con la recepción.')
             RecepcionInscripcion.objects.create(pago_inscripcion=pago, revision=revisada,
-                detalle={'mensualidades':detalle, 'total':str(total), 'referencia':pago.referencia})
+                detalle={'mensualidades':detalle, 'total':str(total), 'referencia':pago.referencia,
+                    'documentos_confirmados':seleccion_documental})
             registro.refresh_from_db()
             return registro, pago, creada
     except Exception as error:

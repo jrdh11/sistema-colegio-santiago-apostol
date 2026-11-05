@@ -1,4 +1,4 @@
-{% if resumen.archivo %}<p class="document-notice">Verificar documentación existente en el archivo físico del colegio.</p>{% else %}<p class="field-help">Registrar documentos físicos entregados por el encargado.</p>{% endif %}
+{% if resumen.archivo %}<p class="document-notice">Confirma los documentos que están físicamente en poder del colegio.</p>{% else %}<p class="field-help">Registrar documentos físicos entregados por el encargado.</p>{% endif %}
 {% for titulo, documentos in resumen.grupos %}
 <section class="enrollment-panel enrollment-records">
 <h3 class="section-title">{{ titulo }}</h3>

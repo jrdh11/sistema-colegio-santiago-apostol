@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.context import dashboard_context
 from apps.core.permissions import has_institutional_permission, institutional_permission_required
 from apps.estudiantes.models import Estudiante
+from apps.documentacion.policy import puede_registrar_documentacion
 from apps.correcciones.policy import puede_solicitar
 from apps.pagos.forms import PagoInicialForm
 from apps.pagos.context import contexto_operativo_cobros
@@ -190,14 +191,15 @@ def nueva(request):
         anterior = RecepcionInscripcion.objects.filter(pago_inscripcion__token_operacion=token,
             pago_inscripcion__recibido_por=request.user).first() if valido else None
         campos_validos = all(k in {*InscripcionPagoForm.base_fields, *PagoInicialForm.base_fields, 'csrfmiddlewaretoken'} for k in request.POST)
-        campos_validos = campos_validos and all(k == 'meses_pago' or len(request.POST.getlist(k)) == 1 for k in request.POST)
+        campos_validos = campos_validos and all(k in ('meses_pago', 'documentos_confirmados') or len(request.POST.getlist(k)) == 1 for k in request.POST)
         if anterior and campos_validos and request.POST.get('accion_registro') == 'PAGO' and not request.POST.get('monto_pago') and request.POST.get('modalidad_pago', 'TOTAL') == 'TOTAL':
             try:
                 if request.POST.get('confirmar_cobro') != 'on':
                     raise ValidationError('Confirma la recepción del efectivo.')
                 registro, pago, creada = registrar_inscripcion_con_pago(actor=request.user, datos={},
                     token_registro=token, confirmado=True, revision=request.POST.get('revision_cobro',''),
-                    meses=request.POST.getlist('meses_pago'), observaciones=request.POST.get('observaciones_pago',''))
+                    meses=request.POST.getlist('meses_pago'), observaciones=request.POST.get('observaciones_pago',''),
+                    documentos_confirmados=request.POST.getlist('documentos_confirmados'))
                 return _registro_pago_redirect(request, registro, pago, creada)
             except ValidationError:
                 pass
@@ -207,7 +209,7 @@ def nueva(request):
             form.add_error(None, 'La solicitud expiró. Abre un formulario nuevo.')
         if getattr(request, 'csa_upload_error', None):
             form.add_error(None, request.csa_upload_error)
-        if form.is_valid():
+        if form.is_valid() and form.cleaned_data['accion_registro'] != 'DOCUMENTOS':
             try:
                 resumen_recepcion, firma_individual = revisar_recepcion(actor=request.user,
                     datos=form.cleaned_data, token=token, meses=form.cleaned_data['meses_pago'])
@@ -215,7 +217,8 @@ def nueva(request):
                     registro, pago, creada = registrar_inscripcion_con_pago(actor=request.user,
                         datos=form.cleaned_data, token_registro=token, confirmado=form.cleaned_data['confirmar_cobro'],
                         revision=form.cleaned_data['revision_cobro'], meses=form.cleaned_data['meses_pago'],
-                        observaciones=form.cleaned_data['observaciones_pago'])
+                        observaciones=form.cleaned_data['observaciones_pago'],
+                        documentos_confirmados=form.cleaned_data['documentos_confirmados'])
                     return _registro_pago_redirect(request, registro, pago, creada)
                 firma_revision = firma_individual
             except ValidationError as error:
@@ -246,6 +249,9 @@ def nueva(request):
         request, **contexto_operativo_cobros(request.user), **_aviso_caja_registro(request.user),
         resumen_recepcion=resumen_recepcion, firma_revision=firma_revision, puede_cobrar_meses=form.puede_cobrar_meses,
         documentacion_previa=documentacion_previa,
+        documentos_seleccionados=form.cleaned_data.get('documentos_confirmados', []) if form.is_bound else [],
+        errores_documentos=form.errors.get('documentos_confirmados'),
+        puede_confirmar_documentos=puede_registrar_documentacion(request.user),
         puede_configurar_calendario=puede_configurar(request.user),
         puede_solicitar_beca=puede_solicitar_beca(request.user),
         calendarios=CicloEscolar.objects.filter(activo=True),
