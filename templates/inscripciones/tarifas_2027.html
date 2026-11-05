@@ -1,0 +1,8 @@
+{% extends 'inscripciones/base.html' %}
+{% block enrollment_content %}
+<h2>Tarifas 2027</h2><p>Las nuevas revisiones se aplican a inscripciones nuevas. Los expedientes, obligaciones y comprobantes existentes conservan sus importes.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% else %}
+<div class="enrollment-panel enrollment-records"><div class="table-responsive"><table class="table"><thead><tr><th>Oferta</th><th>Inscripción actual</th><th>Nueva</th><th>Mensualidad actual</th><th>Nueva</th></tr></thead><tbody>{% for fila in filas %}<tr><td>{{ fila.nombre }}</td><td>Q{{ fila.inscripcion_anterior }}</td><td>Q{{ fila.inscripcion }}</td><td>Q{{ fila.mensualidad_anterior }}</td><td>Q{{ fila.mensualidad }}</td></tr>{% endfor %}</tbody></table></div></div>
+<form method="post" class="enrollment-panel">{% csrf_token %}{{ form.as_p }}<button type="submit" class="enrollment-button enrollment-button-primary">Confirmar actualización de tarifas</button></form>{% endif %}
+<section class="enrollment-panel"><h3>Historial</h3>{% for registro in historial %}<details><summary>{{ registro.fecha|date:'d/m/Y H:i' }} · {{ registro.actor.get_full_name|default:registro.actor.username }}</summary><p>{{ registro.motivo }}</p><ul>{% for cambio in registro.detalle %}<li>{{ cambio.nombre }} · Inscripción Q{{ cambio.inscripcion_anterior }} → Q{{ cambio.inscripcion }} · Mensualidad Q{{ cambio.mensualidad_anterior }} → Q{{ cambio.mensualidad }} · Revisión {{ cambio.revision_nueva }}</li>{% empty %}<li>Matriz ya vigente; sin revisiones adicionales.</li>{% endfor %}</ul></details>{% empty %}<p>Sin actualizaciones registradas.</p>{% endfor %}</section>
+{% endblock %}

@@ -104,9 +104,12 @@ def estimar_mora(cuenta, saldo_principal=None):
     def no(motivo):
         resultado["motivo"]=motivo
         return resultado
+    if cuenta.suspension_retiro_id:
+        resultado.update(elegible=False, mora_estimada=CERO, total_pendiente=CERO, mora_pendiente_historica=pendiente, mora_pendiente=CERO, incidencia="Cargo previo conservado para revisión" if cargo else "")
+        return no("Suspendida por retiro; no se genera mora nueva.")
     if cargo:
         return no("Cargo registrado; no se genera nuevamente.")
-    if not cuenta.habilitada or cuenta.inscripcion.estado != "INSCRITO" or not cuenta.inscripcion.pagos_inscripcion.filter(reversion__isnull=True).exists():
+    if not cuenta.habilitada or cuenta.inscripcion.estado not in ("INSCRITO", "RETIRADO") or not cuenta.inscripcion.pagos_inscripcion.filter(reversion__isnull=True).exists():
         return no("Inscripción o cuota no habilitada.")
     if cuenta.mes==1:
         return no("Enero exento.")
@@ -162,6 +165,8 @@ def excepcionar(*, actor, cuenta, motivo, confirmado):
         return ExcepcionMora.objects.create(mensualidad=cuenta,actor=actor,motivo=motivo)
 
 def estado_vencimiento(cuenta,saldo,detalle):
+    if cuenta.suspension_retiro_id:
+        return "Suspendida por retiro; conservar pagos y mora previos para revisión"
     if cuenta.importe_neto==0:
         return "Cubierta por beca interna"
     if saldo==0 and detalle["mora_pendiente"]==0:

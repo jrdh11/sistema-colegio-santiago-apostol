@@ -115,8 +115,8 @@ def contexto_mensualidades(actor, inscripcion):
     return {
         "mensualidades_filas": filas,
         "tiene_mensualidades_registradas": any(fila["mensualidad"] is not None for fila in filas),
-        "puede_cobrar_mensualidades": inscripcion.estado == Inscripcion.Estado.INSCRITO and puede_registrar_mensualidad(actor),
-        "puede_solicitar_parcialidad": inscripcion.estado == Inscripcion.Estado.INSCRITO and puede_solicitar_parcialidad(actor),
+        "puede_cobrar_mensualidades": inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and puede_registrar_mensualidad(actor),
+        "puede_solicitar_parcialidad": inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and puede_solicitar_parcialidad(actor),
         "puede_preparar_mensualidades": (
             inscripcion.estado == Inscripcion.Estado.INSCRITO
             and any(fila["mensualidad"] is None for fila in filas)
@@ -180,7 +180,7 @@ def pagar(request, pk):
             else:
                 messages.success(request, "Pago de mensualidad confirmado." if creado else "Este pago ya fue registrado.")
                 return redirect("pagos:mensualidad_comprobante", identificador=pago.identificador)
-    elif resumen["total_pendiente"] + resumen["mora_estimada"] > 0 and resumen["habilitada"] and mensualidad.inscripcion.estado == Inscripcion.Estado.INSCRITO:
+    elif resumen["total_pendiente"] + resumen["mora_estimada"] > 0 and resumen["habilitada"] and mensualidad.inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and not mensualidad.suspension_retiro_id:
         form = CobroMensualForm(initial={
             "token_operacion": _emitir_token(request, mensualidad, "COMPLETO", resumen["saldo"], resumen["mora_pendiente"]+resumen["mora_estimada"]),
         })
@@ -295,8 +295,8 @@ def historial(request, pk):
         request, **contexto_operativo_cobros(request.user), mensualidad=mensualidad, inscripcion=mensualidad.inscripcion,
         resumen=resumen_mensualidad(mensualidad),
         page_obj=pagina,
-        puede_cobrar=mensualidad.inscripcion.estado == Inscripcion.Estado.INSCRITO and puede_registrar_mensualidad(request.user),
-        puede_solicitar=mensualidad.inscripcion.estado == Inscripcion.Estado.INSCRITO and puede_solicitar_parcialidad(request.user),
+        puede_cobrar=mensualidad.inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and not mensualidad.suspension_retiro_id and puede_registrar_mensualidad(request.user),
+        puede_solicitar=mensualidad.inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and not mensualidad.suspension_retiro_id and puede_solicitar_parcialidad(request.user),
     ))
 
 

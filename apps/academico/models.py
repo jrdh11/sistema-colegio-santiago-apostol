@@ -1,6 +1,8 @@
 """Catálogos académicos y tarifas históricas; no representan alumnos ni cobros."""
 
 from decimal import Decimal
+import uuid
+from django.conf import settings
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -289,3 +291,33 @@ class TarifaAcademica(ModeloValidado):
 
     def __str__(self):
         return f"{self.oferta} · revisión {self.revision}"
+
+
+class HistorialTarifaQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError('El historial tarifario es inmutable.')
+    def delete(self):
+        raise ValidationError('No se elimina el historial tarifario.')
+    def bulk_create(self, *args, **kwargs):
+        raise ValidationError('Utiliza la actualización tarifaria autorizada.')
+
+
+class ActualizacionTarifaria(models.Model):
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    fecha = models.DateTimeField(auto_now_add=True)
+    motivo = models.TextField(max_length=2000)
+    detalle = models.JSONField(default=list, blank=True)
+    objects = HistorialTarifaQuerySet.as_manager()
+
+    class Meta:
+        default_permissions = ()
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError('El historial tarifario es inmutable.')
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('No se elimina el historial tarifario.')

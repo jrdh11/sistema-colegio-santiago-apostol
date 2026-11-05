@@ -34,7 +34,7 @@ def reporte(request, formato="pantalla"):
         if filtros.is_valid():
             resumen = resumen_reporte(registros)
         else:
-            resumen = dict(registros=0, estudiantes=0, preinscritos=0, inscritos=0, anulados=0, revision=0, distribuciones=[])
+            resumen = dict(registros=0, estudiantes=0, preinscritos=0, inscritos=0, retirados=0, anulados=0, revision=0, distribuciones=[])
         aplicados = filtros_utilizados(filtros)
         if formato == "excel":
             try:

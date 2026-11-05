@@ -5,10 +5,14 @@ from . import views
 from . import reportes_views
 from . import traslados
 from .documentacion_previa import previa
+from . import retiros
+from apps.academico.tarifas import configurar as configurar_tarifas
 
 app_name = "inscripciones"
 
 urlpatterns = [
+    path("tarifas/2027/", configurar_tarifas, name="tarifas_2027"),
+    path("<int:pk>/retirar/", retiros.registrar, name="retirar"),
     path('documentacion/previa/', previa, name='documentacion_previa'),
     path('traslados/verificar/', traslados.verificar, name='verificar_traslado'),
     path("calendario/<int:pk>/", configurar_calendario, name="calendario"),

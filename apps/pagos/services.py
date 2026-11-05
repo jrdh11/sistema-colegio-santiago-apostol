@@ -125,8 +125,8 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
             anterior = PagoInscripcion.objects.filter(token_operacion=token).first()
             if anterior is not None:
                 return _operacion_coherente(anterior, actor=actor, inscripcion_id=inscripcion_id, monto=importe, observaciones=observaciones)
-            if actual.estado == Inscripcion.Estado.ANULADO:
-                raise ValidationError("No se permiten cobros sobre una inscripción anulada.")
+            if actual.estado in (Inscripcion.Estado.ANULADO, Inscripcion.Estado.RETIRADO):
+                raise ValidationError("No se permiten nuevos cobros de inscripción sobre una matrícula anulada o retirada.")
             _comprobar_correccion_academica(actual)
             resumen = resumen_inscripcion(actual)
             if resumen["saldo"] <= CERO:

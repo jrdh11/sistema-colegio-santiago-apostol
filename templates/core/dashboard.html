@@ -13,6 +13,7 @@
   <section class="dash-section" aria-labelledby="dash-enrollment-title"><h3 id="dash-enrollment-title">Matrícula</h3><dl class="dash-grid dash-grid-four">
     <div class="dash-card"><dt>Estudiantes registrados</dt><dd>{{ indicadores.academico.estudiantes }}</dd></div>
     <div class="dash-card"><dt>Inscritos formalmente</dt><dd>{{ indicadores.academico.inscritos }}</dd></div>
+    {% if indicadores.academico.retirados %}<div class="dash-card"><dt>Retirados (histórico)</dt><dd>{{ indicadores.academico.retirados }}</dd></div>{% endif %}
     <div class="dash-card"><dt>Preinscritos</dt><dd>{{ indicadores.academico.preinscritos }}</dd></div>
     <div class="dash-card{% if indicadores.academico.revision %} dash-card-attention{% endif %}"><dt>Matrículas por revisar</dt><dd>{{ indicadores.academico.revision }}</dd></div>
   </dl></section>

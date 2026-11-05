@@ -66,7 +66,7 @@ def liquidacion(request,pk):
     cuenta=get_object_or_404(Mensualidad.objects.select_related("inscripcion","ciclo_escolar"),pk=pk)
     autoridad=direccion_mora(request.user)
     cajero=puede_registrar_mensualidad(request.user)
-    puede_operar=autoridad or cajero
+    puede_operar=(autoridad or cajero) and not cuenta.suspension_retiro_id
     form=LiquidacionMoraForm(request.POST if request.method=="POST" else None,initial={"token_operacion":uuid.uuid4()})
     form.fields["accion"].choices=[(c,t) for c,t in form.fields["accion"].choices if (c!="EXCEPTUAR" or autoridad) and (c!="COBRAR" or cajero)]
     if request.method=="POST":

@@ -321,7 +321,7 @@ def construir_reporte(*, actor, apartado, filtros):
         for clave in ("Preparadas", "No habilitadas (sin exigir)", "Habilitadas", "Saldo habilitado pendiente", "Pagadas", "Con abonos", "Sin pagos", "Con pago anticipado vigente"):
             resumen[clave] = CERO
         estudiantes_anticipados = set()
-        formalizadas = set(inscripciones.filter(estado="INSCRITO", pagos_inscripcion__estado="CONFIRMADO", pagos_inscripcion__reversion__isnull=True).values_list("pk", flat=True).distinct())
+        formalizadas = set(inscripciones.filter(estado__in=("INSCRITO", "RETIRADO"), pagos_inscripcion__estado="CONFIRMADO", pagos_inscripcion__reversion__isnull=True).values_list("pk", flat=True).distinct())
         cuentas = Mensualidad.objects.filter(inscripcion__in=inscripciones).select_related("inscripcion__estudiante", "inscripcion__ciclo_escolar", "ciclo_escolar")
         if cuentas.count() > LIMITE:
             raise ValidationError("Acota los filtros: máximo 50 000 mensualidades.")
@@ -333,10 +333,19 @@ def construir_reporte(*, actor, apartado, filtros):
             if not _coincide_estado(datos.get("estado"), balance["total_pagado"] + balance["mora_pagada"], balance["total_pendiente"]):
                 continue
             anticipado = any(timezone.localtime(p.fecha_confirmacion).date() < date(cuenta.ciclo_escolar.anio, cuenta.mes, 1) for p in vigentes)
-            habilitada = cuenta.habilitada and cuenta.inscripcion_id in formalizadas
-            filas.append([*_comunes(cuenta.inscripcion), cuenta.get_mes_display(), "Sí" if habilitada else "Suspendida por matrícula" if cuenta.habilitada else "No", balance["importe"], balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), "Sí" if anticipado else "No", cuenta.importe_historico, cuenta.descuento_beca, balance["cobertura_externa"], balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
+            habilitada = balance["habilitada"] and cuenta.inscripcion_id in formalizadas
+            filas.append([*_comunes(cuenta.inscripcion), cuenta.get_mes_display(), "Sí" if habilitada else "Suspendida por retiro" if cuenta.suspension_retiro_id else "Suspendida por matrícula" if cuenta.habilitada else "No", (CERO if cuenta.suspension_retiro_id else balance["importe"]), balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), "Sí" if anticipado else "No", cuenta.importe_historico, cuenta.descuento_beca, balance["cobertura_externa"], balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
             resumen["Preparadas"] += 1
             resumen["No habilitadas (sin exigir)"] += int(not habilitada)
+            if cuenta.suspension_retiro_id:
+                resumen["Suspendidas por retiro"] += 1
+                resumen["Cuotas con pagos previos al retiro (revisión)"] += int(balance["total_pagado"] > CERO)
+                resumen["Cuotas con mora previa al retiro (revisión)"] += int(bool(balance["cargo"]))
+                resumen["Pagadas"] += int(balance["total_pagado"] > CERO and balance["saldo_historico"] == CERO)
+                resumen["Con abonos"] += int(CERO < balance["total_pagado"] < balance["importe"])
+                resumen["Con pago anticipado vigente"] += int(anticipado)
+                if anticipado:
+                    estudiantes_anticipados.add(cuenta.inscripcion.estudiante_id)
             if habilitada:
                 resumen["Habilitadas"] += 1
                 resumen["Saldo habilitado pendiente"] += balance["saldo"]
@@ -352,7 +361,7 @@ def construir_reporte(*, actor, apartado, filtros):
                     estudiantes_anticipados.add(cuenta.inscripcion.estudiante_id)
         resumen["Estudiantes con anticipos vigentes"] = len(estudiantes_anticipados)
         columnas = ["Expediente", "Estudiante", "Ciclo", "Mes", "Habilitada", "Neto exigible", "Abonado vigente", "Saldo informativo", "Estado", "Anticipado", "Tarifa oficial", "Descuento institucional", "Cobertura externa acordada", "Tercero recibido", "Familia recibido", "Histórico sin clasificación", "Mora registrada", "Mora recibida", "Mora pendiente", "Total pendiente"]
-        resultado["nota"] += " Las cuentas no habilitadas o sin matrícula respaldada por pago vigente se muestran como evidencia y se excluyen del saldo habilitado; sin vencimiento no se declaran vencidas. Anticipado compara el cobro vigente con el primer día del mes académico."
+        resultado["nota"] += " Las cuentas suspendidas por retiro, no habilitadas o sin matrícula respaldada por pago vigente se muestran como evidencia y se excluyen del saldo exigible. Los pagos y mora anteriores a una suspensión se conservan para revisión, sin devolución. Anticipado compara el cobro vigente con el primer día del mes académico."
     resultado["resumen"] = [(k, int(v) if k not in {"Saldo pendiente", "Saldo habilitado pendiente", "Mora registrada", "Mora recibida", "Mora pendiente", "Total pendiente con mora"} else v) for k, v in resumen.items()]
     resultado["secciones"] = [_seccion(resultado["titulo"], columnas, filas)]
     return resultado
@@ -370,8 +379,8 @@ def estado_cuenta(*, actor, inscripcion):
         balance = resumen_inscripcion(inscripcion)
         resultado["resumen"] = [("Tarifa de inscripción", balance["costo"]), ("Abonado vigente", balance["total_pagado"]), ("Saldo de inscripción", balance["saldo"])]
     if "MENSUALIDAD" in permitidos:
-        formalizada = inscripcion.estado == "INSCRITO" and PagoInscripcion.objects.filter(inscripcion=inscripcion, estado="CONFIRMADO", reversion__isnull=True).exists()
-        cuentas = list(Mensualidad.objects.filter(inscripcion=inscripcion, habilitada=True).select_related("ciclo_escolar")) if formalizada else []
+        formalizada = inscripcion.estado in ("INSCRITO", "RETIRADO") and PagoInscripcion.objects.filter(inscripcion=inscripcion, estado="CONFIRMADO", reversion__isnull=True).exists()
+        cuentas = list(Mensualidad.objects.filter(inscripcion=inscripcion).filter(Q(habilitada=True) | Q(suspension_retiro__isnull=False)).select_related("ciclo_escolar")) if formalizada else []
         resultado["resumen"].append(("Tarifa mensual aplicada", inscripcion.costo_mensualidad))
         pagos = defaultdict(list)
         for p in PagoMensualidad.objects.filter(inscripcion=inscripcion, estado="CONFIRMADO", reversion__isnull=True):
@@ -379,8 +388,8 @@ def estado_cuenta(*, actor, inscripcion):
         filas = []
         for cuenta in cuentas:
             balance = _resumen(cuenta, pagos[cuenta.pk])
-            filas.append([cuenta.get_mes_display(), balance["importe"], balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), cuenta.importe_historico, cuenta.descuento_beca, balance["cobertura_externa"], balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
-        resultado["secciones"].append(_seccion("Mensualidades habilitadas", ["Mes", "Neto exigible", "Abonado vigente", "Saldo", "Estado", "Tarifa oficial", "Descuento institucional", "Cobertura externa acordada", "Tercero recibido", "Familia recibido", "Histórico sin clasificación", "Mora registrada", "Mora recibida", "Mora pendiente", "Total pendiente"], filas))
+            filas.append([cuenta.get_mes_display(), (CERO if cuenta.suspension_retiro_id else balance["importe"]), balance["total_pagado"], balance["saldo"], (balance["estado_vencimiento"] if balance["cargo"] else balance["estado_financiero"].capitalize()), cuenta.importe_historico, cuenta.descuento_beca, balance["cobertura_externa"], balance["pagos_tercero"], balance["pagos_familia"], balance["pagos_sin_clasificar"], balance["mora_registrada"], balance["mora_pagada"], balance["mora_pendiente"], balance["total_pendiente"]])
+        resultado["secciones"].append(_seccion("Mensualidades y suspensiones", ["Mes", "Neto exigible", "Abonado vigente", "Saldo", "Estado", "Tarifa oficial", "Descuento institucional", "Cobertura externa acordada", "Tercero recibido", "Familia recibido", "Histórico sin clasificación", "Mora registrada", "Mora recibida", "Mora pendiente", "Total pendiente"], filas))
         resultado["resumen"].append(("Saldo de mensualidades habilitadas", sum((f[3] for f in filas), CERO)))
         resultado["resumen"].extend([("Mora registrada pendiente",sum((f[-2] for f in filas),CERO)),("Total pendiente con mora registrada",sum((f[-1] for f in filas),CERO))])
     # Un estado de cuenta permite el historial del estudiante, limitado al tipo habilitado;

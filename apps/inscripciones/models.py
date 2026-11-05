@@ -36,6 +36,7 @@ class Inscripcion(models.Model):
         PREINSCRITO = "PREINSCRITO", "Preinscrito"
         INSCRITO = "INSCRITO", "Inscrito"
         ANULADO = "ANULADO", "Anulado"
+        RETIRADO = "RETIRADO", "Retirado"
 
     class TipoIngreso(models.TextChoices):
         PENDIENTE = "PENDIENTE", "Pendiente de revisión"
@@ -84,13 +85,13 @@ class Inscripcion(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("estudiante", "ciclo_escolar"), condition=~Q(estado="ANULADO"), name="inscripcion_estudiante_ciclo_vigente"),
             models.CheckConstraint(condition=Q(tipo_ingreso__in=("PENDIENTE", "REINGRESO", "NUEVO_ESTUDIOS", "PRIMER_INGRESO", "TRASLADO")), name="inscripcion_ingreso_valido"),
-            models.CheckConstraint(condition=Q(estado__in=("PREINSCRITO", "INSCRITO", "ANULADO")), name="inscripcion_estado_valido"),
+            models.CheckConstraint(condition=Q(estado__in=("PREINSCRITO", "INSCRITO", "ANULADO", "RETIRADO")), name="inscripcion_estado_valido"),
             models.CheckConstraint(condition=Q(costo_inscripcion__gte=0, costo_mensualidad__gte=0), name="inscripcion_costos_no_negativos"),
             models.CheckConstraint(condition=Q(moneda="GTQ"), name="inscripcion_moneda_gtq"),
             models.CheckConstraint(condition=Q(tipo_establecimiento__in=("", "PUBLICO", "PRIVADO")), name="inscripcion_tipo_origen_valido"),
             models.CheckConstraint(
                 condition=Q(estado="PREINSCRITO", fecha_formalizacion__isnull=True, formalizado_por__isnull=True)
-                | Q(estado="INSCRITO", fecha_formalizacion__isnull=False, formalizado_por__isnull=False)
+                | Q(estado__in=("INSCRITO", "RETIRADO"), fecha_formalizacion__isnull=False, formalizado_por__isnull=False)
                 | (Q(estado="ANULADO") & (Q(fecha_formalizacion__isnull=True, formalizado_por__isnull=True) | Q(fecha_formalizacion__isnull=False, formalizado_por__isnull=False))),
                 name="inscripcion_formalizacion_coherente",
             ),
@@ -211,3 +212,4 @@ class Inscripcion(models.Model):
 
 
 from .traslado_models import VerificacionTraslado
+from .retiro_models import RetiroInscripcion

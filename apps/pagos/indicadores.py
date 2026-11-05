@@ -38,8 +38,8 @@ def _saldo_total(obligaciones, campo, modelo_pago, relacion, *, validar=False):
 def mensualidades_operativas(inscripciones):
     """Obligaciones existentes habilitadas con matrícula respaldada por pago vigente."""
     respaldo = PagoInscripcion.objects.filter(inscripcion_id=OuterRef("pk"), estado="CONFIRMADO", reversion__isnull=True)
-    formales = inscripciones.filter(estado="INSCRITO").annotate(_respaldo=Exists(respaldo)).filter(_respaldo=True)
-    return Mensualidad.objects.filter(inscripcion__in=formales, habilitada=True)
+    formales = inscripciones.filter(estado__in=("INSCRITO", "RETIRADO")).annotate(_respaldo=Exists(respaldo)).filter(_respaldo=True)
+    return Mensualidad.objects.filter(inscripcion__in=formales, habilitada=True, suspension_retiro__isnull=True)
 
 
 def resumen_financiero_ciclo(*, actor, ciclo, propio=False):

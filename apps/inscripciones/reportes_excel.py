@@ -48,6 +48,8 @@ def exportar_excel(*, registros, resumen, filtros, generado, nombre_colegio):
         hoja.cell(5, columna).fill = PatternFill("solid", fgColor="FFF7D6")
         hoja.cell(5, columna).alignment = Alignment(wrap_text=True, vertical="center")
     hoja.row_dimensions[5].height = 30
+    _valor(hoja.cell(6, 1), "Retirados")
+    _valor(hoja.cell(6, 2), resumen["retirados"])
     anchos = (29, 32, 10, 16, 18, 34, 22, 20, 24)
     for columna, (titulo, ancho) in enumerate(zip(COLUMNAS, anchos), 1):
         letra = get_column_letter(columna)

@@ -19,6 +19,6 @@
   <label class="enrollment-check payment-confirmation" for="{{ form.confirmar_cobro.id_for_label }}">{{ form.confirmar_cobro }}<span>Confirmo que recibí el efectivo.</span></label>{% if form.confirmar_cobro.errors %}<div id="confirmar_cobro-errors" class="enrollment-field-error">{{ form.confirmar_cobro.errors }}</div>{% endif %}
   <div class="enrollment-actions"><button type="submit" class="enrollment-button enrollment-button-primary">Confirmar cobro</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Cancelar</a></div>
 </form>
-{% else %}<p class="enrollment-empty">{% if inscripcion.estado != 'INSCRITO' %}La inscripción requiere formalización antes de recibir mensualidades.{% elif solicitud %}La autorización no está disponible para cobrar.{% elif not resumen.habilitada %}Esta mensualidad aún no está habilitada.{% else %}Esta mensualidad no tiene saldo pendiente.{% endif %}</p>{% endif %}
+{% else %}<p class="enrollment-empty">{% if resumen.suspendida %}Suspendida por retiro. Los pagos anteriores se conservan.{% elif inscripcion.estado != 'INSCRITO' and inscripcion.estado != 'RETIRADO' %}La inscripción requiere formalización antes de recibir mensualidades.{% elif solicitud %}La autorización no está disponible para cobrar.{% elif not resumen.habilitada %}Esta mensualidad aún no está habilitada.{% else %}Esta mensualidad no tiene saldo pendiente.{% endif %}</p>{% endif %}
 <script src="{% static 'pagos/js/aportes.js' %}" defer></script>
 {% endblock %}

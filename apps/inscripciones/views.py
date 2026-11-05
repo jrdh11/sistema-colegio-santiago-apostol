@@ -43,8 +43,10 @@ TOKEN_LIFETIME = 2 * 60 * 60
 
 def _context(request, **extra):
     from .traslados import puede_verificar
+    from apps.academico.tarifas import autoridad
     return {
         'puede_verificar_traslado':puede_verificar(request.user),
+        'puede_configurar_tarifas':autoridad(request.user),
         **dashboard_context(request), "modulo_actual": "inscripciones", "school_year": "Según la oferta académica",
         "puede_consultar": has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
         "puede_registrar": has_institutional_permission(request.user, "usuarios.registrar_preinscripciones"),
@@ -131,7 +133,7 @@ def listado(request):
     page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
     return render(request, "inscripciones/listado.html", _context(
         request, page_obj=page_obj, filtros=filtros, total_registros=page_obj.paginator.count,
-        conteos={"preinscritos": cuentas.get(Inscripcion.Estado.PREINSCRITO, 0), "inscritos": cuentas.get(Inscripcion.Estado.INSCRITO, 0)},
+        conteos={"retirados": cuentas.get(Inscripcion.Estado.RETIRADO, 0), "preinscritos": cuentas.get(Inscripcion.Estado.PREINSCRITO, 0), "inscritos": cuentas.get(Inscripcion.Estado.INSCRITO, 0)},
         pagination_query=_pagination_query(request),
     ))
 
@@ -256,12 +258,14 @@ def ficha(request, pk):
     from apps.documentacion.policy import puede_consultar_documentacion
     from apps.documentacion.services import resumen_documentacion
     documentos = resumen_documentacion(actor=request.user, inscripcion=registro) if puede_consultar_documentacion(request.user) else None
+    from .retiros import puede_retirar
     puede_ver_pagos = puede_consultar_pagos(request.user)
     resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
     return render(request, "inscripciones/ficha.html", _context(
         request, **contexto_operativo_cobros(request.user), inscripcion=registro, estudiante=registro.estudiante,
         fotografia_disponible=registro.estudiante.fotografia_disponible,
         resumen_documentos=documentos,
+        puede_retirar=registro.estado == "INSCRITO" and puede_retirar(request.user),
         relacion_principal=_principal(registro.estudiante),
         puede_solicitar_correccion=puede_solicitar(request.user),
         puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),

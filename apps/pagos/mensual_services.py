@@ -53,7 +53,7 @@ def _inscripcion_formalizada(inscripcion_id, *, bloquear=True):
     if actual is None:
         raise ValidationError("La inscripción seleccionada no existe.")
     if (
-        actual.estado != Inscripcion.Estado.INSCRITO or not actual.fecha_formalizacion
+        actual.estado not in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) or not actual.fecha_formalizacion
         or not actual.formalizado_por_id
         or not PagoInscripcion.objects.filter(
             inscripcion=actual, estado=PagoInscripcion.Estado.CONFIRMADO, reversion__isnull=True,
@@ -80,6 +80,8 @@ def _generar_mensualidades_confirmadas(inscripcion):
     if not connection.in_atomic_block:
         raise ValidationError("La preparación de mensualidades requiere una transacción.")
     actual = _inscripcion_formalizada(_id_inscripcion(inscripcion))
+    if actual.estado == Inscripcion.Estado.RETIRADO:
+        raise ValidationError("No se preparan obligaciones después del retiro.")
     meses = tuple(actual.ciclo_escolar.meses_mensualidad)
     if meses != tuple(numero for numero, _ in MESES):
         raise ValidationError("El ciclo debe configurar mensualidades de enero a octubre.")
@@ -140,6 +142,11 @@ def _resumen(cuenta, montos):
     detalle = estimar_mora(cuenta,saldo)
     resultado.update(detalle)
     resultado["estado_vencimiento"] = estado_vencimiento(cuenta,saldo,detalle)
+    resultado["suspendida"] = bool(cuenta.suspension_retiro_id)
+    if cuenta.suspension_retiro_id:
+        resultado.update(saldo_historico=saldo, saldo=CERO, total_pendiente=CERO, habilitada=False,
+            mora_pendiente=CERO, estado_financiero="PAGADA ANTES DEL RETIRO — REVISIÓN" if pagado > CERO and saldo == CERO else "ABONOS ANTERIORES — REVISIÓN" if pagado > CERO else "SUSPENDIDA POR RETIRO",
+            estado_vencimiento="Suspendida por retiro; revisar pagos o mora anteriores" if pagado or detalle["cargo"] else "Suspendida por retiro")
     return resultado
 
 
@@ -193,7 +200,7 @@ def _cuenta_y_inscripcion(mensualidad):
 
 def _cuenta_actual(cuenta_id, inscripcion):
     cuenta = Mensualidad.objects.select_for_update().filter(pk=cuenta_id, inscripcion=inscripcion).first()
-    if cuenta is None or not cuenta.habilitada:
+    if cuenta is None or not cuenta.habilitada or cuenta.suspension_retiro_id:
         raise ValidationError("Esta mensualidad no está habilitada para recibir pagos.")
     if (cuenta.ciclo_escolar_id, cuenta.importe_historico, cuenta.moneda) != (
         inscripcion.ciclo_escolar_id, inscripcion.costo_mensualidad, inscripcion.moneda,
@@ -312,10 +319,10 @@ def confirmar_pago_mensualidad(*, actor, mensualidad, monto, token_operacion, co
     with _transaccion(inscripcion_id):
         actor = _actor_actual(actor, puede_registrar_mensualidad)
         inscripcion = _inscripcion_formalizada(inscripcion_id)
-        cuenta = _cuenta_actual(cuenta_id, inscripcion)
         anterior = PagoMensualidad.objects.filter(token_operacion=token).first()
         if anterior is not None:
             return _pago_repetido(anterior, actor=actor, cuenta_id=cuenta_id, importe=importe, autorizacion_id=autorizacion_id, observaciones=observaciones, origen_pago=origen_pago, mora=mora, aportes=aportes, identificacion=identificacion)
+        cuenta = _cuenta_actual(cuenta_id, inscripcion)
         _comprobar_correccion_academica(inscripcion)
         from .beca_services import fuente_cobro
         tercero = fuente_cobro(cuenta, origen_pago, importe, identificacion)

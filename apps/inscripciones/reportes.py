@@ -147,6 +147,7 @@ def resumen_reporte(registros, *, distribuir=("jornada", "nivel", "grado", "carr
         registros=Count("pk"), estudiantes=Count("estudiante_id", distinct=True),
         preinscritos=Count("estudiante_id", filter=Q(estado_reporte="PREINSCRITO"), distinct=True),
         inscritos=Count("estudiante_id", filter=Q(estado_reporte="INSCRITO"), distinct=True),
+        retirados=Count("estudiante_id", filter=Q(estado_reporte="RETIRADO"), distinct=True),
         anulados=Count("estudiante_id", filter=Q(estado_reporte="ANULADO"), distinct=True),
         revision=Count("estudiante_id", filter=Q(estado_reporte="REVISION"), distinct=True),
     )

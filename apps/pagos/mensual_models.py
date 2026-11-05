@@ -78,6 +78,7 @@ class Mensualidad(EvidenciaMensual):
     importe_historico = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
     moneda = models.CharField(max_length=3, default="GTQ", editable=False)
     habilitada = models.BooleanField(default=True)
+    suspension_retiro = models.ForeignKey("inscripciones.RetiroInscripcion", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="cuotas")
     fecha_vencimiento = models.DateField(null=True, blank=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
