@@ -19,18 +19,21 @@ from dotenv import load_dotenv
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Las variables del sistema tienen prioridad sobre el archivo local.
-load_dotenv(BASE_DIR / ".env", override=False)
+# Desarrollo conserva .env; producción usa exclusivamente el entorno del servicio.
+_production_settings = os.environ.get("DJANGO_SETTINGS_MODULE") == "config.settings_production"
+if not _production_settings:
+    load_dotenv(BASE_DIR / ".env", override=False)
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
-if not SECRET_KEY or SECRET_KEY == "REEMPLAZAR_CON_UNA_CLAVE_GENERADA_LOCALMENTE":
+_secret_name = "DJANGO_PROD_SECRET_KEY" if _production_settings else "DJANGO_SECRET_KEY"
+SECRET_KEY = os.environ.get(_secret_name, "").strip()
+if not SECRET_KEY or SECRET_KEY.startswith("REEMPLAZAR_"):
     raise ImproperlyConfigured(
-        "Configura DJANGO_SECRET_KEY en .env o en el entorno con una clave propia."
+        f"Configura {_secret_name} con una clave propia."
     )
 
 # SECURITY WARNING: don't run with debug turned on in production!
