@@ -1,0 +1,3 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Vincular docente y encargado{% endblock %}
+{% block content %}<section class="container py-3"><h2>Vincular cuenta docente</h2><p>Encargado: {{ encargado.nombre_completo }}</p><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit" class="btn btn-primary">Vincular identidad verificada</button></form></section>{% endblock %}

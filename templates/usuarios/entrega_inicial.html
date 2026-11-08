@@ -1,0 +1,13 @@
+{% extends "pagos/base.html" %}
+{% block title %}Entrega inicial de accesos{% endblock %}
+{% block enrollment_content %}
+<section class="enrollment-panel" aria-labelledby="entrega-titulo">
+  <h2 id="entrega-titulo">Inscripción confirmada</h2>
+  <p>{{ inscripcion.estudiante.nombre_completo }} · {{ pago.referencia }}</p>
+  <p>Entrega estas credenciales de forma privada. Esta página solo se muestra ahora; al salir no se podrán recuperar las contraseñas.</p>
+  {% if credenciales.estudiante %}<div class="enrollment-panel"><h3>Acceso del estudiante</h3><p>Usuario: <strong>{{ credenciales.estudiante.usuario }}</strong></p><p>Contraseña temporal: <strong>{{ credenciales.estudiante.clave }}</strong></p></div>{% endif %}
+  {% if credenciales.encargado %}<div class="enrollment-panel"><h3>Acceso del encargado</h3><p>Usuario: <strong>{{ credenciales.encargado.usuario }}</strong></p>{% if credenciales.encargado.clave %}<p>Contraseña temporal: <strong>{{ credenciales.encargado.clave }}</strong></p>{% else %}<p>Utiliza su cuenta existente. No se emitió otra contraseña.</p>{% endif %}</div>{% endif %}
+  <p>El primer ingreso obliga a cambiar la contraseña. La copia institucional del comprobante no contiene credenciales.</p>
+  <a class="enrollment-button" href="{% url 'pagos:recepcion_integrada' pago.identificador %}">Abrir comprobante institucional</a>
+</section>
+{% endblock %}

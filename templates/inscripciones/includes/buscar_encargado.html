@@ -1,5 +1,9 @@
 <section class="guardian-search" {% if puede_reutilizar_encargados %}data-guardian-search data-url="{% url 'inscripciones:buscar_encargados' %}"{% endif %} aria-label="Encargado principal">
-  {% include "inscripciones/includes/campo.html" with field=form.encargado_nombre_completo %}
+  {% include "inscripciones/includes/campo.html" with field=form.encargado_nombres %}
+  <div class="enrollment-form-grid" data-guardian-name-fields>
+    {% include "inscripciones/includes/campo.html" with field=form.encargado_primer_apellido %}
+    {% include "inscripciones/includes/campo.html" with field=form.encargado_segundo_apellido %}
+  </div>
   {% if puede_reutilizar_encargados %}
   <p class="field-help" data-guardian-status role="status"></p>
   <ul id="guardian-results" class="guardian-results" data-guardian-results></ul>

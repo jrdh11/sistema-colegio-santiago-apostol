@@ -59,7 +59,7 @@ class DocumentosAlInscribirTests(RegistroHTTPBase):
         primero = next(fila for fila in requisitos_previos(self.oferta, {}) if fila['seleccionable'])
         datos = self.entrada(estudia_en_colegio='', nombres='Documento nuevo')
         datos['documentos_confirmados'] = [str(primero['id'])]
-        self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 302)
+        self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 200)
         nuevo = Inscripcion.objects.get(estudiante__nombres='Documento nuevo')
         doc = DocumentoInscripcion.objects.get(lista__inscripcion=nuevo, requisito_id=primero['id'])
         self.assertEqual((doc.estado, doc.verificado_por_id), ('EN_PODER_COLEGIO', self.caja.pk))
@@ -74,7 +74,7 @@ class DocumentosAlInscribirTests(RegistroHTTPBase):
         for nombre in ('Documento archivado', 'Documento entregado hoy'):
             datos = self.entrada(self.primaria, nombres=nombre)
             datos['documentos_confirmados'] = [str(marcado['id'])]
-            self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 302)
+            self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 200)
             registro = Inscripcion.objects.get(estudiante__nombres=nombre)
             resumen = resumen_documentacion(actor=self.caja, inscripcion=registro)
             self.assertEqual(resumen['lista'].finalidad, 'ARCHIVO')
@@ -120,7 +120,7 @@ class DocumentosAlInscribirTests(RegistroHTTPBase):
         self.assertContains(rechazo, 'Cobro rechazado de prueba')
         self.assertEqual((Inscripcion.objects.count(), HistorialDocumento.objects.count(),
             PagoInscripcion.objects.count(), MovimientoCaja.objects.count()), (0, 0, 0, 0))
-        self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 302)
+        self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 200)
         self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 302)
         self.assertEqual((Inscripcion.objects.count(), HistorialDocumento.objects.count(),
             PagoInscripcion.objects.count(), MovimientoCaja.objects.count()), (1, 1, 1, 1))

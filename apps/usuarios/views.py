@@ -3,6 +3,7 @@
 from django.contrib.auth import get_user_model, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.db import OperationalError, transaction
 from django.shortcuts import redirect
@@ -25,6 +26,15 @@ class InicioSesionView(LoginView):
         if self.request.user.is_authenticated and self.request.user.debe_cambiar_password:
             return reverse("usuarios:cambiar_password")
         return super().get_success_url()
+
+
+@method_decorator(login_required, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(sensitive_post_parameters(), name="dispatch")
+class CambioPasswordPersonalView(PasswordChangeView):
+    template_name = "usuarios/cambiar_password_personal.html"
+    success_url = "/dashboard/"
 
 
 @method_decorator(login_required, name="dispatch")

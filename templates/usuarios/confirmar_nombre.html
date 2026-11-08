@@ -1,0 +1,3 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Confirmar identidad de encargado{% endblock %}
+{% block content %}<section class="container py-3"><h2>Confirmar componentes del nombre</h2><p>Nombre histórico: {{ encargado.nombre_completo }}</p><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit" class="btn btn-primary">Confirmar identidad</button></form></section>{% endblock %}

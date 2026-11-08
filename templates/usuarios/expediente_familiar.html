@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Mi expediente{% endblock %}
+{% block layout %}
+<main id="main-content" class="container py-4">
+  <a href="{% url 'core:dashboard' %}">Volver al panel</a>
+  <h1>{{ estudiante.nombre_completo }}</h1>
+  <p>Expediente {{ estudiante.codigo_expediente }}</p>
+  <p>Los módulos académicos familiares se habilitarán por separado.</p>
+</main>
+{% endblock %}

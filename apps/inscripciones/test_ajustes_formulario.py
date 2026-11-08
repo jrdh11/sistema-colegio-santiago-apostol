@@ -115,7 +115,7 @@ class AjustesFormularioTests(RegistroHTTPBase):
         self.assertContains(revision,'Subir foto')
         raw.update(accion_registro='PAGO',revision_cobro=revision.context['firma_revision'],confirmar_cobro='on')
         respuesta=self.client.post(reverse('inscripciones:nueva'),raw)
-        self.assertEqual(respuesta.status_code,302)
+        self.assertEqual(respuesta.status_code,200)
         registro=Inscripcion.objects.get()
         self.assertEqual(registro.estado,'INSCRITO')
         self.assertEqual(registro.lista_documental.get(vigente=True).finalidad,'ENTREGA')

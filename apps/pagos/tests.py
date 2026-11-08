@@ -60,7 +60,7 @@ class CobrosInscripcionTests(RegistroHTTPBase):
             registro.refresh_from_db()
             return registro,datos
         respuesta = self.post_integrado(datos)
-        self.assertEqual(respuesta.status_code, 302, getattr(respuesta, "context", None))
+        self.assertEqual(respuesta.status_code, 200)
         return Inscripcion.objects.order_by("pk").last(), datos
 
     def test_guardar_preinscripcion_no_crea_pago_ni_formalizacion(self):

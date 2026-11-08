@@ -102,7 +102,7 @@ class MejorasInscripcionTests(RegistroHTTPBase):
         datos["encargado_seleccion"] = seleccion["seleccion"]
         for name in ("nombres", "apellidos", "telefono", "telefono_alternativo"):
             datos["encargado_"+name] = seleccion[name]
-        self.assertEqual(self.post_integrado(datos).status_code, 302)
+        self.assertEqual(self.post_integrado(datos).status_code, 200)
         self.assertEqual(self.post_integrado(datos).status_code, 302)
         self.assertEqual(Encargado.objects.count(), 1)
         self.assertEqual(Encargado.objects.values().get(), contacto)
@@ -165,7 +165,7 @@ class MejorasInscripcionTests(RegistroHTTPBase):
         self.assertEqual(self.archivos_media(), [])
         datos["fotografia"] = imagen_ficticia("captura.jpg")
         respuesta = self.post_integrado(datos)
-        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.status_code, 200)
         registro = Inscripcion.objects.get()
         self.assertEqual(registro.estado, "INSCRITO")
         self.assertEqual(PagoInscripcion.objects.count(), 1)

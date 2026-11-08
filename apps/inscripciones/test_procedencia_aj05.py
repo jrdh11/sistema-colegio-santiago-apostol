@@ -61,7 +61,7 @@ class ProcedenciaAJ05Tests(RegistroHTTPBase):
         self.assertEqual(form.cleaned_data['establecimiento_origen'], '')
         self.assertFalse(form.cleaned_data['estudia_en_colegio'])
         respuesta = self.client.post(reverse('inscripciones:nueva'), datos)
-        self.assertEqual(respuesta.status_code, 302, dict(respuesta.context['form'].errors) if respuesta.context else None)
+        self.assertEqual(respuesta.status_code, 200)
         registro = Inscripcion.objects.get()
         self.assertEqual((registro.estado, registro.tipo_ingreso, registro.establecimiento_origen),
             ('INSCRITO', 'PRIMER_INGRESO', ''))
@@ -101,7 +101,7 @@ class ProcedenciaAJ05Tests(RegistroHTTPBase):
             self.assertEqual(form.cleaned_data['tipo_ingreso'], 'TRASLADO')
             self.assertEqual(form.cleaned_data['fecha_traslado'], date(2027, 5, 9))
             respuesta = self.client.post(reverse('inscripciones:nueva'), datos)
-            self.assertEqual(respuesta.status_code, 302, dict(respuesta.context['form'].errors) if respuesta.context else None)
+            self.assertEqual(respuesta.status_code, 200)
             verificacion.refresh_from_db()
             self.assertEqual(verificacion.inscripcion.tipo_ingreso, 'TRASLADO')
             self.assertTrue(verificacion.inscripcion.estudia_en_colegio)
@@ -120,7 +120,7 @@ class ProcedenciaAJ05Tests(RegistroHTTPBase):
         self.assertFalse(DocumentoInscripcion.objects.exists())
         datos['telefono_propio'] = ''
         respuesta = self.client.post(reverse('inscripciones:nueva'), datos)
-        self.assertEqual(respuesta.status_code, 302, dict(respuesta.context['form'].errors) if respuesta.context else None)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(Inscripcion.objects.get().estado, 'INSCRITO')
         self.assertEqual(DocumentoInscripcion.objects.get(requisito_id=requisito['id']).estado,
             'EN_PODER_COLEGIO')

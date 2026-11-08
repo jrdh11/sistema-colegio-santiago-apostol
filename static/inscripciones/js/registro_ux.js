@@ -52,7 +52,7 @@
   }
   const search = form.querySelector("[data-guardian-search]");
   if (search) {
-    const input = field("encargado_nombre_completo");
+    const input = field("encargado_nombres");
     const status = search.querySelector("[data-guardian-status]");
     const list = search.querySelector("[data-guardian-results]");
     const next = search.querySelector("[data-guardian-next]");
@@ -60,6 +60,8 @@
     const shared = search.querySelector("[data-guardian-shared]");
     const selection = field("encargado_seleccion");
     const family = field("familia");
+    const fullName = field("encargado_nombre_completo");
+    const surnameFields = [field("encargado_primer_apellido"), field("encargado_segundo_apellido")];
     const resetFamilies = () => { if (family) family.replaceChildren(new Option("Crear familia independiente", "")); };
     const phones = ["telefono", "telefono_alternativo"];
     let page = 1, query = "", generation = 0, timer;
@@ -68,6 +70,7 @@
     const resetResults = () => { list.replaceChildren(); next.hidden = true; input.setAttribute("aria-expanded", "false"); };
     const lock = selected => {
       phones.forEach(name => { field(`encargado_${name}`).readOnly = selected; });
+      surnameFields.forEach(item => { item.readOnly = selected; });
       clear.hidden = shared.hidden = !selected;
     };
     const invalidate = () => {
@@ -76,6 +79,8 @@
       if (selection.value) {
         selection.value = ""; lock(false);
         phones.forEach(name => { field(`encargado_${name}`).value = ""; });
+        surnameFields.forEach(item => { item.value = ""; });
+        fullName.value = "";
         status.textContent = "Selección anterior descartada. Selecciona otra persona o completa los datos de un encargado nuevo.";
       }
     };
@@ -99,7 +104,10 @@
           button.textContent = `${contact.nombre_completo} · ${contact.telefono} · Contacto ${contact.referencia}`;
           button.addEventListener("click", () => {
             ++generation; clearTimeout(timer);
-            input.value = contact.nombre_completo;
+            input.value = contact.nombres || contact.nombre_completo;
+            fullName.value = contact.nombre_completo;
+            field("encargado_primer_apellido").value = contact.primer_apellido;
+            field("encargado_segundo_apellido").value = contact.segundo_apellido;
             phones.forEach(name => { field(`encargado_${name}`).value = contact[name]; field(`encargado_${name}`).dispatchEvent(new Event("input")); });
             selection.value = contact.seleccion; lock(true);
             resetFamilies();

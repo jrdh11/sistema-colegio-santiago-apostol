@@ -88,6 +88,7 @@ def _registrar_expediente(*, actor, datos, token_registro):
                     encargado = Encargado.objects.create(
                         nombre_completo=datos.get("encargado_nombre_completo", ""),
                         nombres=datos.get("encargado_nombres", ""), apellidos=datos.get("encargado_apellidos", ""),
+                        primer_apellido=datos.get("encargado_primer_apellido", ""), segundo_apellido=datos.get("encargado_segundo_apellido", ""),
                         telefono=datos.get("encargado_telefono", ""), telefono_alternativo=datos.get("encargado_telefono_alternativo", ""),
                     )
                 EstudianteEncargado.objects.create(

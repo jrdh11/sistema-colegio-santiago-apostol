@@ -3,6 +3,7 @@
 {% block title %}Panel principal{% endblock %}
 {% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}">{% endblock %}
 {% block content %}
+{% if puede_abrir_familia %}<form method="post" action="{% url 'usuarios:cambiar_contexto' %}">{% csrf_token %}<input type="hidden" name="contexto" value="FAMILIA"><button type="submit" class="btn dash-button">Cambiar a Padre/Encargado</button></form>{% endif %}
 {% if indicadores %}
 <div class="institution-dashboard">
   <header class="dash-heading"><div><h2>Resumen institucional</h2>{% if indicadores.ciclo %}<p>Ciclo escolar {{ indicadores.ciclo.anio }}</p>{% endif %}</div>

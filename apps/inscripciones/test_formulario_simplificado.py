@@ -32,14 +32,15 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
 
     def nuevo(self, **cambios):
         datos = self.obtener_datos(**cambios)
-        datos.pop("encargado_nombres", None)
-        datos.pop("encargado_apellidos", None)
-        datos.setdefault("encargado_nombre_completo", self.nombre)
+        datos.update(encargado_nombres="María del Carmen", encargado_primer_apellido="de la Cruz",
+                     encargado_segundo_apellido="García de León")
+        datos.update(cambios)
         return datos
 
     def guardar(self, datos):
         respuesta = self.post_integrado(datos)
-        self.assertEqual(respuesta.status_code, 302, getattr(respuesta, "context", None))
+        self.assertIn(respuesta.status_code, (200, 302))
+        self.assertTrue(Inscripcion.objects.exists(), respuesta.content[:200])
         return Inscripcion.objects.latest("pk")
 
     def buscar(self, datos, nombre=None):
@@ -50,6 +51,9 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
     def seleccionar(self, datos, contacto):
         datos.update(encargado_seleccion=contacto["seleccion"],
                      encargado_nombre_completo=contacto["nombre_completo"],
+                     encargado_nombres=contacto["nombres"] or contacto["nombre_completo"],
+                     encargado_primer_apellido=contacto["primer_apellido"],
+                     encargado_segundo_apellido=contacto["segundo_apellido"],
                      encargado_telefono=contacto["telefono"],
                      encargado_telefono_alternativo=contacto["telefono_alternativo"])
 
@@ -79,7 +83,7 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         registro = self.guardar(datos)  # POST manual; no requiere JavaScript.
         encargado = registro.estudiante.encargado_principal.encargado
         self.assertEqual(encargado.nombre_completo, self.nombre)
-        self.assertEqual((encargado.nombres, encargado.apellidos), ("", ""))
+        self.assertEqual((encargado.nombres, encargado.primer_apellido), ("María del Carmen", "de la Cruz"))
         self.assertEqual(registro.estado, "INSCRITO")
         self.assertFalse(registro.estudiante.fotografia)
         self.assertContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), self.nombre)
@@ -94,9 +98,9 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         self.assertEqual(solicitud.valores_anteriores["encargado.nombre_completo"], self.nombre)
         with self.assertRaises(ValidationError):
             encargado.nombre_completo = "Cambio directo"; encargado.save()
-        datos = self.nuevo(nombres="Nombre ausente", encargado_nombre_completo="")
+        datos = self.nuevo(nombres="Nombre ausente", encargado_nombres="")
         respuesta = self.client.post(reverse("inscripciones:nueva"), datos)
-        self.assertIn("encargado_nombre_completo", respuesta.context["form"].errors)
+        self.assertIn("encargado_nombres", respuesta.context["form"].errors)
 
     def test_busqueda_integrada_homonimos_y_encargado_compartido(self):
         primero = self.guardar(self.nuevo())
@@ -120,9 +124,9 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
             crear_solicitud(actor=self.registrador, inscripcion=primero,
                            propuestas={"encargado.nombre_completo": "No sobrescribir compartido"}, motivo="Prueba de contacto compartido")
         html = self.client.get(reverse("inscripciones:nueva"))
-        self.assertContains(html, "Nombre completo del encargado")
+        self.assertContains(html, "Nombres del encargado")
         self.assertNotContains(html, 'id="guardian-query"')
-        self.assertNotContains(html, 'name="encargado_nombres"')
+        self.assertContains(html, 'name="encargado_nombres"')
         self.assertContains(html, 'aria-label="Ir arriba"')
 
     def test_identidad_seleccion_invalida_y_relaciones_conservadas(self):
@@ -133,7 +137,7 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         relaciones = list(EstudianteEncargado.objects.values())
         datos = self.nuevo(nombres="Intento de asociación")
         self.seleccionar(datos, self.buscar(datos, "Persona").json()["resultados"][0])
-        datos["encargado_nombre_completo"] = "Identidad distinta"
+        datos["encargado_nombres"] = "Identidad distinta"
         respuesta = self.client.post(reverse("inscripciones:nueva"), datos)
         self.assertIn("encargado_seleccion", respuesta.context["form"].errors)
         self.assertEqual(originales, list(Encargado.objects.values()))

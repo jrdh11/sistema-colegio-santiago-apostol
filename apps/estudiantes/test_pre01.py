@@ -132,7 +132,7 @@ class FamiliasEventosTests(TransactionTestCase):
         self.assertFalse(Estudiante.objects.filter(codigo_personal="OTRO-CODIGO").exists())
         datos["codigo_personal"] = "PRE-001"
         respuesta = self.post_integrado(datos)
-        self.assertEqual(respuesta.status_code, 302, getattr(respuesta.context.get("form"), "errors", None) if respuesta.context else "")
+        self.assertEqual(respuesta.status_code, 200)
         antecedente.refresh_from_db()
         self.assertIsNotNone(antecedente.estudiante_id)
         self.assertEqual(antecedente.estudiante.primer_apellido, "De León")
@@ -153,7 +153,7 @@ class FamiliasEventosTests(TransactionTestCase):
             parentesco="TIO", familia=str(familia.pk))
         datos["encargado_seleccion"] = seleccion_encargado(self.caja, responsable, datos["token_registro"])
         respuesta = self.post_integrado(datos)
-        self.assertEqual(respuesta.status_code, 302, getattr(respuesta.context.get("form"), "errors", None) if respuesta.context else "")
+        self.assertEqual(respuesta.status_code, 200)
         segundo = Inscripcion.objects.get(estudiante__nombres="Otro hijo ficticio")
         self.assertEqual(FamiliaEstudiante.objects.get(estudiante=segundo.estudiante).familia_id, familia.pk)
         self.assertEqual(segundo.estudiante.encargado_principal.encargado_id, responsable.pk)

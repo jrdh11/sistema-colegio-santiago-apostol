@@ -52,7 +52,7 @@ class InscripcionDirectaTests(RegistroHTTPBase):
         self.assertNotContains(pagina, 'Revisar total')
         self.assertContains(pagina, 'Inscribir')
         respuesta = self.client.post(reverse('inscripciones:nueva'), datos)
-        self.assertEqual(respuesta.status_code, 302, getattr(respuesta, 'context', None))
+        self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(Inscripcion.objects.filter(estado='INSCRITO').count(), 1)
         self.assertEqual(PagoInscripcion.objects.count(), 1)
         self.assertEqual(PagoMensualidad.objects.count(), 2)
@@ -72,5 +72,5 @@ class InscripcionDirectaTests(RegistroHTTPBase):
         self.assertContains(respuesta, f'{tarifa.inscripcion + Decimal("1.00"):.2f}')
         self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count(), MovimientoCaja.objects.count()), (0, 0, 0))
         datos['revision_cobro'] = respuesta.context['firma_revision']
-        self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 302)
+        self.assertEqual(self.client.post(reverse('inscripciones:nueva'), datos).status_code, 200)
         self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count(), MovimientoCaja.objects.count()), (1, 1, 1))

@@ -18,7 +18,7 @@ from .recepcion import revisar_recepcion, leer_revision, leer_tarifas_mostradas,
 from .recepcion_models import RecepcionInscripcion
 
 
-def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, confirmado, observaciones="", meses=(), revision="", documentos_confirmados=()):
+def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, confirmado, observaciones="", meses=(), revision="", documentos_confirmados=(), credenciales_salida=None):
     """Devuelve (inscripción, pago, creada); monto=None solicita el pago total.
 
     Un token que ya guardó una preinscripción sin dinero conserva esa acción;
@@ -117,7 +117,11 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
             RecepcionInscripcion.objects.create(pago_inscripcion=pago, revision=revisada,
                 detalle={'mensualidades':detalle, 'total':str(total), 'referencia':pago.referencia,
                     'documentos_confirmados':seleccion_documental})
+            from apps.usuarios.familia_services import cuentas_de_inscripcion
+            entrega = cuentas_de_inscripcion(inscripcion=registro, actor=actual)
             registro.refresh_from_db()
+            if credenciales_salida is not None:
+                credenciales_salida.update(entrega)
             return registro, pago, creada
     except Exception as error:
         if fotografia_nueva and fotografia_nueva._committed:

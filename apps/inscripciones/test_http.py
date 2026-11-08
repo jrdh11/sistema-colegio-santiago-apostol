@@ -79,6 +79,7 @@ class RegistroHTTPBase(TestCase):
         result = {
             "nombres": "Elena ficticia",
             "apellidos": "Prueba HTTP",
+            "primer_apellido": "Prueba HTTP",
             "fecha_nacimiento": "2022-04-10",
             "sexo": "MUJER",
             "codigo_personal": "",
@@ -90,6 +91,7 @@ class RegistroHTTPBase(TestCase):
             "grado": str(oferta.grado_id),
             "encargado_nombres": "Persona ficticia",
             "encargado_apellidos": "Encargada HTTP",
+            "encargado_primer_apellido": "Encargada HTTP",
             "encargado_telefono": "55551234",
             "encargado_telefono_alternativo": "",
             "parentesco": "MADRE",
@@ -167,7 +169,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_formulario_registra_expediente_encargado_relacion_y_preinscripcion_con_prg(self):
         datos = self.obtener_datos(nombres="  Elena   ficticia ", apellidos="  Prueba   HTTP  ")
         response = self.post_integrado(datos)
-        self.assertEqual(response.status_code,302)
+        self.assertEqual(response.status_code,200)
         registro = Inscripcion.objects.select_related("estudiante", "tarifa").get()
         alumno = registro.estudiante
         self.assertEqual(alumno.nombres, "Elena ficticia")
@@ -199,9 +201,9 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         datos = self.obtener_datos()
         first = self.post_integrado(datos)
         second = self.post_integrado(datos)
-        self.assertEqual(first.status_code, 302)
+        self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 302)
-        self.assertEqual(first.url, second.url)
+        self.assertContains(first, "Contraseña temporal")
         for modelo in (Estudiante, Encargado, EstudianteEncargado, Inscripcion):
             self.assertEqual(modelo.objects.count(), 1)
 
@@ -235,7 +237,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         self.assertTrue(response.context["form"].errors)
         self.assertEqual(Estudiante.objects.count(), 1)
         confirmed = self.post_integrado({**datos, "confirmar_nuevo": "on"})
-        self.assertEqual(confirmed.status_code, 302)
+        self.assertEqual(confirmed.status_code, 200)
         self.assertEqual(Estudiante.objects.count(), 2)
         self.assertEqual(Encargado.objects.count(), 2)
         self.assertEqual(Inscripcion.objects.count(), 2)
@@ -253,11 +255,13 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_expediente_existente_se_reutiliza_sin_editar_personales_o_encargado(self):
         alumno = Estudiante.objects.create(
             nombres="Estudiante previo ficticio", apellidos="Expediente reutilizable",
+            primer_apellido="Expediente reutilizable", apellidos_pendientes_revision=False,
             fecha_nacimiento=date(2021, 2, 3), sexo="HOMBRE", codigo_personal="REUSE-HTTP-001",
             direccion="Dirección previa ficticia", posee_telefono_propio=True, telefono_propio="55554444",
         )
         encargado = Encargado.objects.create(
             nombres="Contacto previo ficticio", apellidos="Reutilizable", telefono="55556666",
+            primer_apellido="Reutilizable",
         )
         relacion = EstudianteEncargado.objects.create(
             estudiante=alumno, encargado=encargado, parentesco="PADRE", principal=True,
@@ -271,7 +275,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
             encargado_telefono="55559999", fotografia=imagen_ficticia(),
         )
         response = self.post_integrado(datos)
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(Inscripcion.objects.get().estudiante_id, alumno.pk)
         self.assertEqual(Estudiante.objects.count(), 1)
         self.assertEqual(Encargado.objects.count(), 1)
@@ -284,9 +288,10 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
     def test_reutilizacion_en_2027_conserva_preinscripcion_historica_del_otro_ciclo(self):
         alumno = Estudiante.objects.create(
             nombres="Expediente histórico ficticio", apellidos="Reutilizable",
+            primer_apellido="Reutilizable", apellidos_pendientes_revision=False,
             fecha_nacimiento=date(2021, 2, 3), sexo="HOMBRE", direccion="Dirección histórica ficticia",
         )
-        encargado = Encargado.objects.create(nombres="Contacto histórico ficticio", apellidos="Prueba", telefono="55556666")
+        encargado = Encargado.objects.create(nombres="Contacto histórico ficticio", apellidos="Prueba", primer_apellido="Prueba", telefono="55556666")
         EstudianteEncargado.objects.create(estudiante=alumno, encargado=encargado, parentesco="PADRE", principal=True)
         ciclo_anterior = CicloEscolar.objects.create(anio=2026, activo=True)
         oferta_anterior = OfertaAcademica.objects.create(
@@ -304,7 +309,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         )
         before = Inscripcion.objects.values().get(pk=anterior.pk)
         datos = self.obtener_datos(parametros={"estudiante": str(alumno.numero_expediente)})
-        self.assertEqual(self.post_integrado(datos).status_code, 302)
+        self.assertEqual(self.post_integrado(datos).status_code, 200)
         self.assertEqual(Inscripcion.objects.count(), 2)
         self.assertEqual(Estudiante.objects.count(), 1)
         self.assertEqual(Encargado.objects.count(), 1)

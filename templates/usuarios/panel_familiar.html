@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Mi panel{% endblock %}
+{% block layout %}
+<main id="main-content" class="container py-4">
+  <h1>{% if contexto == "ESTUDIANTE" %}Panel del estudiante{% else %}Panel de Padre/Encargado{% endif %}</h1>
+  <p>{{ request.user.get_full_name|default:request.user.username }}</p>
+  {% if puede_volver_docente %}<form method="post" action="{% url 'usuarios:cambiar_contexto' %}">{% csrf_token %}<input type="hidden" name="contexto" value="DOCENTE"><button type="submit" class="btn btn-primary">Volver a Docente</button></form>{% endif %}
+  <h2>Expedientes vinculados</h2>
+  <ul>{% for estudiante in estudiantes %}<li><a href="{% url 'usuarios:detalle_familiar' estudiante.numero_expediente %}">{{ estudiante.nombre_completo }}</a></li>{% empty %}<li>Sin expedientes vinculados.</li>{% endfor %}</ul>
+  <p><a href="{% url 'usuarios:mi_password' %}">Cambiar contraseña</a></p>
+  <form method="post" action="{% url 'usuarios:logout' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-secondary">Cerrar sesión</button></form>
+</main>
+{% endblock %}

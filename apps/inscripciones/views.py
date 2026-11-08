@@ -158,7 +158,15 @@ def _registro_redirect(request, registro, creada):
     return redirect("inscripciones:nueva")
 
 
-def _registro_pago_redirect(request, registro, pago, creada):
+def _registro_pago_redirect(request, registro, pago, creada, credenciales=None):
+    if creada and credenciales and any(fila and fila.get("clave") for fila in credenciales.values()):
+        # Este POST es la única entrega de los secretos. El comprobante GET y las
+        # copias institucionales nunca contienen contraseñas recuperables.
+        response = render(request, "usuarios/entrega_inicial.html", _context(request,
+            inscripcion=registro, pago=pago, credenciales=credenciales))
+        response["Cache-Control"] = "private, no-store, max-age=0"
+        response["Pragma"] = "no-cache"
+        return response
     messages.success(request, "Inscripción y pago registrados correctamente." if creada else "Esta operación ya fue registrada; no se creó un duplicado.")
     if puede_consultar_pagos(request.user):
         return redirect("pagos:recepcion_integrada", identificador=pago.identificador)
@@ -215,12 +223,14 @@ def nueva(request):
                 resumen_recepcion, firma_individual = revisar_recepcion(actor=request.user,
                     datos=form.cleaned_data, token=token, meses=form.cleaned_data['meses_pago'])
                 if form.cleaned_data['accion_registro'] == 'PAGO':
+                    credenciales = {}
                     registro, pago, creada = registrar_inscripcion_con_pago(actor=request.user,
                         datos=form.cleaned_data, token_registro=token, confirmado=form.cleaned_data['confirmar_cobro'],
                         revision=form.cleaned_data['revision_cobro'], meses=form.cleaned_data['meses_pago'],
                         observaciones=form.cleaned_data['observaciones_pago'],
-                        documentos_confirmados=form.cleaned_data['documentos_confirmados'])
-                    return _registro_pago_redirect(request, registro, pago, creada)
+                        documentos_confirmados=form.cleaned_data['documentos_confirmados'],
+                        credenciales_salida=credenciales)
+                    return _registro_pago_redirect(request, registro, pago, creada, credenciales)
                 firma_revision = firma_individual
             except ValidationError as error:
                 form.add_error(None, error.messages)
@@ -278,6 +288,7 @@ def ficha(request, pk):
     documentos = resumen_documentacion(actor=request.user, inscripcion=registro) if puede_consultar_documentacion(request.user) else None
     from .retiros import puede_retirar
     from apps.estudiantes.models import FamiliaEstudiante
+    from apps.usuarios.models import CuentaEstudiante, CuentaEncargado
     puede_ver_pagos = puede_consultar_pagos(request.user)
     resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
     return render(request, "inscripciones/ficha.html", _context(
@@ -286,6 +297,8 @@ def ficha(request, pk):
         resumen_documentos=documentos,
         puede_retirar=registro.estado == "INSCRITO" and puede_retirar(request.user),
         relacion_principal=_principal(registro.estudiante),
+        cuenta_estudiante=CuentaEstudiante.objects.select_related("usuario").filter(estudiante=registro.estudiante).first(),
+        cuenta_encargado=CuentaEncargado.objects.select_related("usuario").filter(encargado=registro.estudiante.encargado_principal.encargado).first() if registro.estudiante.encargado_principal else None,
         familia_ciclo=FamiliaEstudiante.objects.filter(estudiante=registro.estudiante,
             ciclo=registro.ciclo_escolar).select_related("familia").first(),
         puede_vincular_familia=has_institutional_permission(request.user,

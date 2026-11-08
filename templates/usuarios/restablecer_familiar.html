@@ -1,0 +1,3 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Restablecer acceso familiar{% endblock %}
+{% block content %}<section class="container py-3"><h2>Restablecer acceso</h2><p>Usuario: {{ usuario.username }}</p>{% if clave %}<p>Contraseña temporal nueva: <strong>{{ clave }}</strong></p><p>Entrégala de forma privada ahora. Esta página no permite recuperar la contraseña después.</p>{% else %}<form method="post">{% csrf_token %}<label><input type="checkbox" name="confirmar" required> Confirmo el restablecimiento de esta cuenta</label><button type="submit" class="btn btn-primary">Generar nueva contraseña</button></form>{% endif %}</section>{% endblock %}
