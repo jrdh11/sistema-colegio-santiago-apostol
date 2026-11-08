@@ -18,6 +18,17 @@
 .report-distribution > div { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--csa-border); padding: .5rem 0; }
 .report-distribution dt { font-weight: 400; overflow-wrap: anywhere; }
 .report-distribution dd { font-variant-numeric: tabular-nums; margin: 0; }
+.pre03-report-tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem}
+.pre03-report-tabs a{padding:.45rem .7rem;color:#101E3B;text-decoration:none;border-bottom:3px solid transparent;font-size:.875rem}
+.pre03-report-tabs a[aria-current]{border-color:#F8D447;font-weight:700}
+.pre03-graficos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.pre03-graficos>.enrollment-panel{min-width:0;margin:0}
+.pre03-barras{margin:.5rem 0 0}
+.pre03-barras>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,1.2fr);gap:.5rem;align-items:center;margin:.45rem 0}
+.pre03-barras dt{min-width:0;overflow-wrap:anywhere;font-size:.8rem}
+.pre03-barras dd{margin:0;display:flex;gap:.4rem;align-items:center;min-width:0}
+.pre03-barra{display:block;min-width:2px;max-width:100%;height:.7rem;background:#101E3B;border-left:2px solid #F8D447;border-radius:2px}
+.pre03-barras strong{font-size:.8rem;font-variant-numeric:tabular-nums}
 .report-notice { padding: .75rem; border-left: 3px solid #F8D447; color: #101E3B; background: #fff9e3; font-size: .875rem; }
 .report-table { width: 100%; table-layout: fixed; }
 .report-table th, .report-table td { width: auto !important; overflow-wrap: anywhere; font-size: .8125rem; }
@@ -40,6 +51,7 @@
 @media (max-width: 575.98px) {
   .report-filter-row > div:nth-child(n) { grid-column: 1 / -1; }
   .report-distributions { grid-template-columns: minmax(0, 1fr); }
+  .pre03-graficos{grid-template-columns:minmax(0,1fr)}
   .report-print-page { padding: .75rem; }
 }
 @page {

@@ -2,7 +2,7 @@
 {% load static finanzas %}
 {% block title %}{{ datos.titulo }}{% endblock %}
 {% block topbar_title %}Reportes financieros{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/reportes-financieros.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/reportes-financieros.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/estado-cuenta-pre03.css' %}">{% endblock %}
 {% block enrollment_content %}
 <div class="finance-report">
   {% if estado_cuenta %}{% include "includes/modulos_tabs.html" with grupo_modulos="cuenta" %}{% else %}{% include "includes/modulos_tabs.html" with grupo_modulos="reportes" %}{% endif %}
@@ -31,12 +31,28 @@
   {% endif %}
   <p class="finance-note">{{ datos.nota }}</p>
   {% if datos.resumen %}<dl class="finance-summary">{% for nombre, valor in datos.resumen %}<div><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>{% endif %}
+  {% if estado_cuenta and pestana_seccion == 'resumen' %}
+  <section class="enrollment-panel finance-section pre03-account" aria-label="Obligaciones del estudiante">
+    <h3>Obligaciones y saldos</h3>
+    <div class="finance-table-wrap"><table class="finance-table pre03-account-table">
+      <thead><tr><th scope="col">Concepto</th><th scope="col">Período</th><th scope="col">Estado</th><th scope="col">Monto</th><th scope="col">Saldo pendiente</th></tr></thead>
+      <tbody>{% for fila in filas_cuenta %}<tr>
+        <td data-label="Concepto">{{ fila.concepto }}{% if fila.detalle %}<small>{{ fila.detalle }}</small>{% endif %}</td>
+        <td data-label="Período">{{ fila.periodo }}</td>
+        <td data-label="Estado"><span class="pre03-estado pre03-estado-{{ fila.clase }}">{{ fila.estado }}</span></td>
+        <td data-label="Monto">{{ fila.monto|valor_financiero }}</td>
+        <td data-label="Saldo pendiente">{{ fila.saldo|valor_financiero }}</td>
+      </tr>{% empty %}<tr><td colspan="5">Sin obligaciones disponibles para esta cuenta.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% else %}
   {% for seccion in secciones %}
   <section class="enrollment-panel finance-section"><h3>{{ seccion.titulo }} <span class="finance-count">{{ seccion.pagina.paginator.count }}</span></h3>
     {% include "pagos/reportes/includes/tabla.html" %}
     {% if seccion.pagina.has_other_pages %}<nav class="finance-pagination" aria-label="Paginación de {{ seccion.titulo }}">{% if seccion.pagina.has_previous %}<a href="?{{ seccion.query }}&amp;{{ seccion.parametro }}={{ seccion.pagina.previous_page_number }}">Anterior</a>{% endif %}<span>Página {{ seccion.pagina.number }} de {{ seccion.pagina.paginator.num_pages }}</span>{% if seccion.pagina.has_next %}<a href="?{{ seccion.query }}&amp;{{ seccion.parametro }}={{ seccion.pagina.next_page_number }}">Siguiente</a>{% endif %}</nav>{% endif %}
   </section>
   {% empty %}{% if not estado_cuenta or not datos.resumen %}<p>No hay resultados para los filtros seleccionados.</p>{% endif %}{% endfor %}
+  {% endif %}
   <p class="finance-disclaimer">Reporte interno — No constituye factura fiscal</p>
 </div>
 {% endblock %}

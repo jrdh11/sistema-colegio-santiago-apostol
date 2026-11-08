@@ -21,6 +21,7 @@ from .busqueda import filtrar_estudiantes as _search
 
 ESTADOS_DOCUMENTALES = (("SIN_CONFIGURAR", "Sin configurar"), ("PENDIENTE", "Pendiente"), ("COMPLETA", "Completa"))
 ESTADOS_MATRICULA = (*Inscripcion.Estado.choices, ("REVISION", "Revisar matrícula"))
+ESTADOS_VISIBLES = tuple(opcion for opcion in ESTADOS_MATRICULA if opcion[0] != "PREINSCRITO")
 ETIQUETAS_DOCUMENTALES = dict(ESTADOS_DOCUMENTALES)
 ETIQUETAS_MATRICULA = dict(ESTADOS_MATRICULA)
 RELACIONES = ("estudiante", "ciclo_escolar", "oferta__nivel", "oferta__jornada", "oferta__carrera", "oferta__grado")
@@ -49,6 +50,8 @@ class FiltrosReporteForm(FiltrosInscripcionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["estado"].choices = (("", "Todos los estados"), *ESTADOS_MATRICULA)
+        # La URL histórica sigue siendo consultable; no se ofrece crear nuevas preinscripciones.
+        self.fields["estado"].widget.choices = (("", "Todos los estados"), *ESTADOS_VISIBLES)
 
     def clean(self):
         datos = super().clean()
@@ -165,6 +168,27 @@ def resumen_reporte(registros, *, distribuir=("jornada", "nivel", "grado", "carr
         if campo != "carrera" or any(fila["nombre"] != "Sin carrera" for fila in filas):
             distribuciones.append({"titulo": titulo, "filas": filas})
     return {**resumen, "distribuciones": distribuciones}
+
+
+def graficos_inscritos(registros):
+    """Distribución de matrículas activas y respaldadas dentro de los filtros."""
+    activos = registros.filter(estado_reporte="INSCRITO")
+    graficos = []
+    for campo, titulo in (("nivel", "Nivel"), ("jornada", "Jornada"),
+                          ("grado", "Grado"), ("carrera", "Carrera")):
+        claves = [f"oferta__{campo}_id", f"oferta__{campo}__nombre"]
+        if campo == "grado":
+            claves.append("oferta__nivel__nombre")
+        grupos = activos.order_by().values(*claves).annotate(total=Count("pk")).order_by(*claves[1:])
+        filas = [{"nombre": (f"{grupo['oferta__nivel__nombre']} · {grupo['oferta__grado__nombre']}"
+                            if campo == "grado" else grupo[f"oferta__{campo}__nombre"]),
+                  "total": grupo["total"]} for grupo in grupos
+                 if campo != "carrera" or grupo["oferta__carrera_id"] is not None]
+        mayor = max((fila["total"] for fila in filas), default=0)
+        graficos.append({"titulo": titulo,
+                         "filas": [{**fila, "porcentaje": round(fila["total"] * 100 / mayor) if mayor else 0}
+                                   for fila in filas]})
+    return {"total": activos.count(), "graficos": graficos}
 
 
 def filtros_utilizados(filtros):

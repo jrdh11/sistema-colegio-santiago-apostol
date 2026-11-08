@@ -50,6 +50,10 @@ class CuentasFamiliaresTests(RegistroHTTPBase):
         self.assertTrue(encargado.usuario.debe_cambiar_password)
         clave = respuesta.context["credenciales"]["estudiante"]["clave"]
         self.assertTrue(estudiante.usuario.check_password(clave))
+        html = respuesta.content.decode()
+        self.assertEqual(html.count(clave), 1)
+        self.assertIn(clave, html.split('aria-label="Copia Colegio"')[0])
+        self.assertNotIn(clave, html.split('aria-label="Copia Colegio"')[1])
         self.assertNotIn(clave.encode(), self.client.get(reverse("pagos:recepcion_integrada", args=[registro.pagos_inscripcion.first().identificador])).content)
         segundo = self.client.post(reverse("inscripciones:nueva"), datos)
         self.assertEqual(segundo.status_code, 302)

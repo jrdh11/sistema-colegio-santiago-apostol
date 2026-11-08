@@ -160,10 +160,15 @@ def _registro_redirect(request, registro, creada):
 
 def _registro_pago_redirect(request, registro, pago, creada, credenciales=None):
     if creada and credenciales and any(fila and fila.get("clave") for fila in credenciales.values()):
+        from apps.pagos.recepcion_models import RecepcionInscripcion
+        from apps.pagos.recepcion_presentacion import conceptos_mensuales
+
         # Este POST es la única entrega de los secretos. El comprobante GET y las
         # copias institucionales nunca contienen contraseñas recuperables.
+        recibo = RecepcionInscripcion.objects.get(pago_inscripcion=pago)
         response = render(request, "usuarios/entrega_inicial.html", _context(request,
-            inscripcion=registro, pago=pago, credenciales=credenciales))
+            inscripcion=registro, pago=pago, recibo=recibo,
+            conceptos_mensuales=conceptos_mensuales(recibo.detalle), credenciales=credenciales))
         response["Cache-Control"] = "private, no-store, max-age=0"
         response["Pragma"] = "no-cache"
         return response

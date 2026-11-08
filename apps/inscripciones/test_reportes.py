@@ -68,6 +68,15 @@ class ReportesInscripcionesTests(RegistroHTTPBase):
         models.QuerySet(model=Inscripcion).filter(pk=inconsistente.pk).update(estado="INSCRITO", fecha_formalizacion=timezone.now(), formalizado_por=self.direccion)
         respuesta = self.reporte()
         self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context["vista"], "resumen")
+        self.assertEqual(respuesta.context["graficos"]["total"], 1)
+        self.assertEqual(len(respuesta.context["graficos"]["graficos"]), 4)
+        self.assertEqual(respuesta.context["graficos"]["graficos"][3]["filas"], [])
+        self.assertFalse(any(fila["nombre"] == "Sin carrera" for grafico in respuesta.context["graficos"]["graficos"]
+                             if grafico["titulo"] == "Carrera" for fila in grafico["filas"]))
+        self.assertNotContains(respuesta, "Listado filtrado")
+        self.assertNotContains(respuesta, '<option value="PREINSCRITO"')
+        self.assertContains(self.reporte(vista="listado"), "Listado filtrado")
         resumen = respuesta.context["resumen"]
         self.assertEqual((resumen["estudiantes"], resumen["registros"], resumen["preinscritos"], resumen["inscritos"], resumen["revision"]), (4, 4, 2, 1, 1))
         for distribucion in resumen["distribuciones"]:

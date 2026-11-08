@@ -1,9 +1,12 @@
 {% extends "inscripciones/reportes/base.html" %}
 {% block enrollment_content %}
 {% include "includes/modulos_tabs.html" with grupo_modulos="reportes" pestana_seccion="inscripciones" %}
-<header class="enrollment-heading"><div><h2>Reportes de inscripciones</h2><span class="enrollment-cycle">Consulta administrativa</span></div><div class="enrollment-actions">{% if filtros.is_valid %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_excel' %}?{{ pagination_query }}">Exportar Excel</a><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_imprimir' %}?{{ pagination_query }}">Vista imprimible</a>{% endif %}</div></header>
+<header class="enrollment-heading"><div><h2>Reportes de inscripciones</h2><span class="enrollment-cycle">Consulta administrativa</span></div><div class="enrollment-actions">{% if filtros.is_valid %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_excel' %}?{{ export_query }}">Exportar Excel</a><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_imprimir' %}?{{ export_query }}">Vista imprimible</a>{% endif %}</div></header>
+<nav class="pre03-report-tabs" aria-label="Presentación de inscripciones"><a href="?{% if export_query %}{{ export_query }}&amp;{% endif %}vista=resumen"{% if vista == 'resumen' %} aria-current="page"{% endif %}>Resumen gráfico</a><a href="?{% if export_query %}{{ export_query }}&amp;{% endif %}vista=listado"{% if vista == 'listado' %} aria-current="page"{% endif %}>Listado de inscripciones</a></nav>
+{{ ofertas_filtro|json_script:"pre03-ofertas-filtro" }}
 <section class="enrollment-panel enrollment-filter-panel" aria-label="Filtros del reporte">
 <form method="get" action="{% url 'inscripciones:reportes' %}" class="enrollment-filter-form report-filter-form" data-enrollment-filters>
+<input type="hidden" name="vista" value="{{ vista }}">
 {% include "pagos/mensualidades/includes/errores.html" with form=filtros %}
 <div class="report-filter-row report-filter-first">
   <div class="report-search">{% include "inscripciones/includes/campo.html" with field=filtros.q %}</div>
@@ -18,6 +21,12 @@
 <div class="enrollment-summary" aria-label="Resumen filtrado"><span><strong>{{ resumen.estudiantes }}</strong> estudiantes únicos</span><span><strong>{{ resumen.preinscritos }}</strong> preinscritos</span><span><strong>{{ resumen.inscritos }}</strong> inscritos</span><span><strong>{{ resumen.registros }}</strong> matrículas</span>{% if resumen.retirados %}<span><strong>{{ resumen.retirados }}</strong> retirados</span>{% endif %}{% if resumen.anulados %}<span><strong>{{ resumen.anulados }}</strong> anulados</span>{% endif %}{% if resumen.revision %}<span><strong>{{ resumen.revision }}</strong> para revisión de matrícula</span>{% endif %}</div>
 {% if resumen.revision %}<p class="report-notice">Hay matrículas registradas como inscritas sin respaldo de formalización vigente. Se señalan para revisión y no se incluyen como inscritos. Este reporte no modifica sus estados.</p>{% endif %}
 {% if todos_ciclos or resumen.registros > resumen.estudiantes %}<p class="field-help">Cada fila corresponde a una matrícula y su ciclo. Los resúmenes cuentan estudiantes distintos; una persona puede tener varias matrículas históricas o pertenecer a varios grupos.</p>{% endif %}
+{% if vista == 'resumen' %}
+<p class="field-help">{{ graficos.total }} matrículas activas con pago vigente en esta selección.</p>
+<div class="pre03-graficos">{% for grafico in graficos.graficos %}<section class="enrollment-panel"><h3 class="section-title">Inscripciones por {{ grafico.titulo|lower }}</h3>
+  {% if grafico.filas %}<dl class="pre03-barras">{% for fila in grafico.filas %}<div><dt>{{ fila.nombre }}</dt><dd><span class="pre03-barra" style="width:{{ fila.porcentaje }}%" aria-hidden="true"></span><strong>{{ fila.total }}</strong></dd></div>{% endfor %}</dl>{% else %}<p class="field-help">Sin matrículas activas para esta categoría.</p>{% endif %}
+</section>{% endfor %}</div>
+{% else %}
 <section class="enrollment-panel enrollment-records"><div class="section-heading"><h3 class="section-title">Listado filtrado</h3><span class="field-help">{{ resumen.registros }} registros</span></div>{% include "inscripciones/reportes/tabla.html" %}{% include "inscripciones/includes/paginacion.html" %}</section>
-<div class="report-distributions">{% for distribucion in resumen.distribuciones %}<section class="enrollment-panel"><h3 class="section-title">Por {{ distribucion.titulo|lower }}</h3><dl class="report-distribution">{% for fila in distribucion.filas %}<div><dt>{{ fila.nombre }}</dt><dd>{{ fila.total }}</dd></div>{% empty %}<p class="field-help">Sin registros.</p>{% endfor %}</dl></section>{% endfor %}</div>
+{% endif %}
 {% endblock %}

@@ -12,8 +12,9 @@ from django.views.decorators.http import require_GET
 from apps.core.context import dashboard_context
 from apps.core.identidad_services import obtener_identidad
 from apps.core.permissions import active_login_required
+from apps.academico.models import OfertaAcademica
 
-from .reportes import COLUMNAS, FiltrosReporteForm, consulta_reporte, exigir_reportes, fila_reporte, filtros_utilizados, parametros_reporte, resumen_reporte
+from .reportes import COLUMNAS, FiltrosReporteForm, consulta_reporte, exigir_reportes, fila_reporte, filtros_utilizados, graficos_inscritos, parametros_reporte, resumen_reporte
 from .reportes_excel import exportar_excel
 
 
@@ -22,7 +23,12 @@ from .reportes_excel import exportar_excel
 @require_GET
 def reporte(request, formato="pantalla"):
     exigir_reportes(request.user)
-    filtros = FiltrosReporteForm(parametros_reporte(request.GET))
+    vista = request.GET.get("vista") or ("listado" if request.GET else "resumen")
+    if vista not in ("resumen", "listado") or (formato != "pantalla" and "vista" in request.GET):
+        return HttpResponse("Selecciona una vista válida.", status=400)
+    parametros = request.GET.copy()
+    parametros.pop("vista", None)
+    filtros = FiltrosReporteForm(parametros_reporte(parametros))
     consulta = filtros.data.copy()
     consulta.pop("page", None)
     query = consulta.urlencode()
@@ -48,7 +54,9 @@ def reporte(request, formato="pantalla"):
         contexto = {
             **dashboard_context(request), "modulo_actual": "reportes_inscripciones",
             "filtros": filtros, "resumen": resumen, "filtros_aplicados": aplicados,
-            "generado": generado, "pagination_query": query, "columnas": COLUMNAS,
+            "generado": generado, "pagination_query": query + ("&" if query else "") + "vista=listado",
+            "export_query": query, "vista": vista, "columnas": COLUMNAS,
+            "ofertas_filtro": list(OfertaAcademica.objects.values("ciclo_escolar_id", "jornada_id", "nivel_id", "carrera_id", "grado_id")),
             "todos_ciclos": not filtros.cleaned_data.get("ciclo_escolar"),
         }
         if formato == "imprimir":
@@ -57,4 +65,6 @@ def reporte(request, formato="pantalla"):
             return render(request, "inscripciones/reportes/imprimir.html", contexto)
         pagina = Paginator(registros, 25).get_page(request.GET.get("page"))
         contexto.update(page_obj=pagina, filas=[fila_reporte(registro) for registro in pagina])
+        if vista == "resumen":
+            contexto["graficos"] = graficos_inscritos(registros)
         return render(request, "inscripciones/reportes/listado.html", contexto)

@@ -98,6 +98,13 @@ class ReportesFinancierosTests(RegistroHTTPBase):
         self.assertEqual((fila[4], fila[5], fila[6]), (Decimal("250.00"), Decimal("75.00"), Decimal("175.00")))
         antes = (Mensualidad.objects.count(), MovimientoCaja.objects.count(), list(Inscripcion.objects.values()))
         cuenta = estado_cuenta(actor=self.direccion, inscripcion=registro)
+        self.client.force_login(self.direccion)
+        pantalla = self.client.get(reverse("pagos:estado_cuenta", args=[registro.pk]))
+        self.assertContains(pantalla, "Obligaciones y saldos")
+        self.assertContains(pantalla, "Saldo pendiente")
+        self.assertNotContains(pantalla, "Histórico sin clasificación")
+        self.assertContains(self.client.get(reverse("pagos:estado_cuenta", args=[registro.pk]),
+            {"tab": "pagos"}), "Historial financiero")
         self.assertEqual(dict(cuenta["resumen"])["Saldo de inscripción"], saldo["saldo"])
         estado_cuenta(actor=self.direccion, inscripcion=pre)
         self.assertEqual(antes, (Mensualidad.objects.count(), MovimientoCaja.objects.count(), list(Inscripcion.objects.values())))

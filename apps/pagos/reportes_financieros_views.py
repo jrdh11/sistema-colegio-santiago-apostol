@@ -92,7 +92,11 @@ def cuenta(request, pk, formato="pantalla"):
     registro = get_object_or_404(Inscripcion, pk=pk)
     with transaction.atomic():
         datos = estado_cuenta(actor=actor, inscripcion=registro)
+        filas_cuenta = None
         if formato == "pantalla":
+            if tab == "resumen":
+                from .estado_cuenta_presentacion import filas_resumen
+                filas_cuenta = filas_resumen(datos)
             datos = {**datos,
                 "resumen": datos["resumen"] if tab == "resumen" else [],
                 "secciones": [seccion for seccion in datos["secciones"]
@@ -100,6 +104,7 @@ def cuenta(request, pk, formato="pantalla"):
             }
         contexto = {**dashboard_context(request), "modulo_actual": "estado-cuenta", "estado_cuenta": True,
                     "pestana_seccion": tab, "cuenta_pk": registro.pk,
+                    "filas_cuenta": filas_cuenta,
                     "inscripcion": datos["inscripcion"], "generado": timezone.localtime(),
                     "filtros_aplicados": [{"nombre": "Ciclo", "valor": str(datos["inscripcion"].ciclo_escolar.anio)}]}
         try:
