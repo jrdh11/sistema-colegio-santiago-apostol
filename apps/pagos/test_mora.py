@@ -19,7 +19,7 @@ from .mensual_services import confirmar_pago_mensualidad,resumen_mensualidad,sol
 from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .beca_services import solicitar_beca,resolver_beca
 from .caja_models import JornadaCaja,MovimientoCaja
-from .caja_services import registrar_arqueo,cerrar_caja,resumen_jornada
+from .caja_services import registrar_arqueo,cerrar_caja,resumen_jornada,solicitar_cierre_caja
 from .testing import asegurar_jornada_pruebas,cantidades_para_arqueo_pruebas
 from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
 from .reportes_financieros import estado_cuenta,construir_reporte,FiltrosFinancierosForm
@@ -47,7 +47,10 @@ class MoraTests(RegistroHTTPBase):
             total=resumen_jornada(actor=self.direccion,jornada=abierta)["efectivo_esperado"]
             arqueo,_=registrar_arqueo(actor=self.caja,jornada=abierta,desglose=cantidades_para_arqueo_pruebas(total),
                 token_operacion=uuid.uuid4(),confirmado=True,observaciones="Conteo sintético")
-            cerrar_caja(actor=self.caja,jornada=abierta,confirmado=True,arqueo_revisado=arqueo.identificador,observaciones="Cierre sintético")
+            solicitud,_=solicitar_cierre_caja(actor=self.caja,jornada=abierta,confirmado=True,
+                arqueo_revisado=arqueo.identificador,token_operacion=uuid.uuid4())
+            cerrar_caja(actor=self.direccion,jornada=abierta,confirmado=True,
+                arqueo_revisado=arqueo.identificador,solicitud=solicitud.identificador)
         self.ahora=datetime(2027,mes,dia,10,tzinfo=GT)
     def configurar(self,habilitada=True,inhabiles=None,actor=None,confirmado=True):
         ciclo=self.oferta.ciclo_escolar

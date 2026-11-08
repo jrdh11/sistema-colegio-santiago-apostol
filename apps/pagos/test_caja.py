@@ -20,7 +20,8 @@ from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .anulacion_services import aprobar_anulacion, crear_solicitud_anulacion, ejecutar_anulacion
 from .caja_models import ArqueoCaja, CajaInstitucional, JornadaCaja, MovimientoCaja
-from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada
+from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
+from .caja_control_models import SolicitudCierreCaja
 from .mensual_models import Mensualidad, PagoMensualidad
 from .mensual_services import confirmar_pago_mensualidad
 from .testing_historico import solicitud_historica, aprobacion_historica, abono_historico
@@ -56,7 +57,14 @@ class CajaCompartidaTests(RegistroHTTPBase):
 
     def cerrar(self, jornada, **extra):
         extra.setdefault("arqueo_revisado", ArqueoCaja.objects.filter(jornada=jornada).order_by("-version").values_list("identificador", flat=True).first())
-        return cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, **extra)
+        if JornadaCaja.objects.get(pk=jornada.pk).estado == "CERRADA":
+            solicitud = SolicitudCierreCaja.objects.get(jornada=jornada, estado="APROBADA")
+            return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+                               solicitud=solicitud.identificador, **extra)
+        solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada,
+            confirmado=True, token_operacion=uuid.uuid4(), **extra)
+        return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+                           solicitud=solicitud.identificador, **extra)
 
     def anular(self, pago):
         solicitud, _ = crear_solicitud_anulacion(actor=self.caja, pago=pago, motivo="Registro ficticio por error", token_operacion=uuid.uuid4())
@@ -146,7 +154,7 @@ class CajaCompartidaTests(RegistroHTTPBase):
                 self.cerrar(jornada)
             cerrada = self.cerrar(jornada, motivo_fuera_fecha="Resolución institucional de jornada anterior")
             self.assertGreater(timezone.localtime(cerrada.fecha_cierre).date(), jornada.fecha_operativa)
-            self.assertEqual(self.abrir(fondo="0").fecha_operativa, timezone.localdate())
+            self.assertEqual(self.abrir(fondo="300").fecha_operativa, timezone.localdate())
         pago.refresh_from_db()
         self.assertEqual(pago.movimiento_caja.jornada_id, jornada.pk)
 
@@ -188,9 +196,11 @@ class CajaCompartidaTests(RegistroHTTPBase):
             )
         jornada.refresh_from_db()
         self.assertEqual(jornada.estado, "EN_ARQUEO")
-        for actor in (self.direccion, self.coordinacion, self.tecnico):
+        for actor in (self.coordinacion, self.tecnico, self.caja):
             with self.subTest(actor=actor.pk), self.assertRaises(PermissionDenied):
                 cerrar_caja(actor=actor, jornada=jornada, confirmado=True)
+        with self.assertRaises(ValidationError):
+            cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True)
         with self.assertRaises(ValidationError):
             self.cerrar(jornada)
         cerrada = self.cerrar(jornada, confirmar_incidencias=True, observaciones="Diferencia revisada por el cajero habilitado")
@@ -202,9 +212,9 @@ class CajaCompartidaTests(RegistroHTTPBase):
             self.abrir(fondo="0")
         with self.assertRaises(ValidationError):
             self.abrir(actor=self.caja, fondo="0")
-        segunda = self.abrir(actor=self.caja, fondo="0", confirmar_excepcional=True, motivo_excepcional="Segunda apertura institucional autorizada")
+        segunda = self.abrir(actor=self.caja, fondo="299", confirmar_excepcional=True, motivo_excepcional="Segunda apertura institucional autorizada")
         self.assertEqual(segunda.secuencia, 2)
-        self.assertEqual(segunda.fondo_inicial, Decimal("0.00"))
+        self.assertEqual(segunda.fondo_inicial, Decimal("299.00"))
         self.assertEqual(segunda.autorizado_por_id, self.caja.pk)
         with self.assertRaises(ValidationError):
             cerrada.fondo_inicial = Decimal("0.00")

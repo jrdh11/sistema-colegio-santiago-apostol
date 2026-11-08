@@ -1,0 +1,116 @@
+"""Evidencia de cortes, depósitos, cierres supervisados y fondo excepcional."""
+
+import uuid
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import F, Q
+from django.utils import timezone
+
+from .mensual_models import EvidenciaMensual
+
+
+class CorteCaja(EvidenciaMensual):
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    token_operacion = models.UUIDField(unique=True, editable=False)
+    jornada = models.ForeignKey("pagos.JornadaCaja", on_delete=models.PROTECT, related_name="cortes")
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    fecha = models.DateTimeField(default=timezone.now, editable=False)
+    movimiento_inicial_id = models.PositiveBigIntegerField(default=0, editable=False)
+    movimiento_final_id = models.PositiveBigIntegerField(default=0, editable=False)
+    ingresos_periodo = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    retiros_periodo = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    efectivo_esperado = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    huella_movimientos = models.CharField(max_length=64, editable=False)
+    observaciones = models.TextField(max_length=2000, blank=True)
+
+    class Meta(EvidenciaMensual.Meta):
+        abstract = False
+        ordering = ("-fecha", "-pk")
+        constraints = [models.CheckConstraint(
+            condition=Q(ingresos_periodo__gte=0, retiros_periodo__gte=0, efectivo_esperado__gte=0,
+                        movimiento_final_id__gte=F("movimiento_inicial_id")),
+            name="caja_corte_importes_validos",
+        )]
+
+    def clean(self):
+        self._proteger_evidencia()
+
+
+class EvidenciaDepositoCaja(EvidenciaMensual):
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    token_operacion = models.UUIDField(unique=True, editable=False)
+    movimiento = models.OneToOneField("pagos.MovimientoCaja", on_delete=models.PROTECT, related_name="evidencia_deposito")
+    referencia_bancaria = models.CharField(max_length=120, editable=False)
+    fecha_deposito = models.DateField(editable=False)
+    registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    fecha_registro = models.DateTimeField(default=timezone.now, editable=False)
+    observaciones = models.TextField(max_length=2000, blank=True)
+
+    class Meta(EvidenciaMensual.Meta):
+        abstract = False
+
+    def clean(self):
+        self._proteger_evidencia()
+        if self.movimiento.tipo_retiro != "DEPOSITO" or not self.referencia_bancaria.strip():
+            raise ValidationError("La evidencia corresponde a un depósito registrado y requiere referencia bancaria.")
+
+
+class SolicitudCierreCaja(EvidenciaMensual):
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        APROBADA = "APROBADA", "Aprobada"
+        RECHAZADA = "RECHAZADA", "Rechazada"
+        CANCELADA = "CANCELADA", "Cancelada"
+
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    token_operacion = models.UUIDField(unique=True, editable=False)
+    jornada = models.ForeignKey("pagos.JornadaCaja", on_delete=models.PROTECT, related_name="solicitudes_cierre")
+    arqueo = models.ForeignKey("pagos.ArqueoCaja", on_delete=models.PROTECT)
+    solicitado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cierres_solicitados")
+    fecha_solicitud = models.DateTimeField(default=timezone.now, editable=False)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE, editable=False)
+    confirmar_incidencias = models.BooleanField(default=False, editable=False)
+    resumen_revisado = models.JSONField(default=dict, editable=False)
+    corte_huella = models.CharField(max_length=64, editable=False)
+    observaciones = models.TextField(max_length=2000, blank=True)
+    motivo_fuera_fecha = models.TextField(max_length=2000, blank=True)
+    decidido_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="cierres_supervisados")
+    fecha_decision = models.DateTimeField(null=True, blank=True, editable=False)
+    motivo_decision = models.TextField(max_length=2000, blank=True)
+
+    class Meta(EvidenciaMensual.Meta):
+        abstract = False
+        ordering = ("-fecha_solicitud", "-pk")
+        constraints = [
+            models.UniqueConstraint(fields=("jornada",), condition=Q(estado="PENDIENTE"), name="caja_un_cierre_pendiente"),
+            models.CheckConstraint(condition=Q(estado="PENDIENTE", decidido_por__isnull=True, fecha_decision__isnull=True)
+                                   | Q(estado__in=("APROBADA", "RECHAZADA", "CANCELADA"), decidido_por__isnull=False, fecha_decision__isnull=False), name="caja_cierre_decision_coherente"),
+        ]
+
+    def clean(self):
+        self._proteger_evidencia()
+        if self.arqueo.jornada_id != self.jornada_id:
+            raise ValidationError("El arqueo debe pertenecer a la jornada solicitada.")
+
+
+class AutorizacionFondoCaja(EvidenciaMensual):
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    token_operacion = models.UUIDField(unique=True, editable=False)
+    jornada_anterior = models.ForeignKey("pagos.JornadaCaja", on_delete=models.PROTECT)
+    fondo_autorizado = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    motivo = models.TextField(max_length=2000)
+    autorizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    fecha = models.DateTimeField(default=timezone.now, editable=False)
+    jornada_apertura = models.OneToOneField("pagos.JornadaCaja", on_delete=models.PROTECT, null=True, blank=True, related_name="autorizacion_fondo")
+
+    class Meta(EvidenciaMensual.Meta):
+        abstract = False
+        constraints = [models.CheckConstraint(condition=Q(fondo_autorizado__gte=Decimal("0.00")) & ~Q(motivo=""), name="caja_fondo_excepcion_valido")]
+
+    def clean(self):
+        self._proteger_evidencia()
+        if self.jornada_anterior.estado != "CERRADA":
+            raise ValidationError("La excepción requiere una jornada anterior cerrada.")

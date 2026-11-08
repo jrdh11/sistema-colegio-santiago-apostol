@@ -17,7 +17,7 @@ def puede_abrir_caja(actor):
 
 
 def puede_consultar_caja(actor):
-    return bool(es_direccion_caja(actor) or puede_abrir_caja(actor))
+    return bool(es_direccion_caja(actor) or puede_abrir_caja(actor) or puede_aprobar_cierre(actor))
 
 
 def puede_arqueo(actor):
@@ -25,8 +25,7 @@ def puede_arqueo(actor):
 
 
 def puede_aprobar_cierre(actor):
-    """Autoridad histórica; no habilita las nuevas operaciones de cierre."""
-    return bool(es_direccion_caja(actor) and has_institutional_permission(actor, "usuarios.aprobar_cierre_caja"))
+    return has_institutional_permission(actor, "usuarios.aprobar_cierre_caja")
 
 
 def puede_cerrar_caja(actor):

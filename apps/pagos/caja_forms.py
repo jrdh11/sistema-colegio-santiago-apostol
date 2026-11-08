@@ -19,12 +19,23 @@ def campo_importe(etiqueta):
 class AperturaCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     fondo_inicial = campo_importe("Fondo inicial en efectivo")
+    autorizacion_fondo = forms.ChoiceField(label="Excepción autorizada", choices=(), required=False)
     confirmado = forms.BooleanField(label="Confirmo el fondo inicial y la apertura", required=True)
     confirmar_excepcional = forms.BooleanField(label="Confirmo una nueva jornada en esta misma fecha", required=False)
     motivo_excepcional = forms.CharField(
         label="Motivo excepcional", max_length=2000, required=False,
         widget=forms.Textarea(attrs={"rows": 2}),
     )
+
+    def __init__(self, *args, propuesto=None, autorizaciones=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        if propuesto is not None:
+            self.fields["fondo_inicial"].disabled = True
+            self.fields["fondo_inicial"].initial = propuesto
+        self.fields["autorizacion_fondo"].choices = [("", "Fondo trasladado")] + [
+            (str(registro.identificador), f"Q{registro.fondo_autorizado:.2f} · {registro.motivo[:60]}")
+            for registro in autorizaciones
+        ]
 
     def clean(self):
         datos = super().clean()
@@ -132,13 +143,75 @@ class CierreCajaForm(FormularioMensual):
         return datos
 
 
+class DecisionCierreForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    decision = forms.ChoiceField(choices=(("APROBAR", "Aprobar cierre"), ("RECHAZAR", "Rechazar cierre")))
+    motivo = forms.CharField(label="Motivo del rechazo", max_length=2000, required=False,
+                             widget=forms.Textarea(attrs={"rows": 2}))
+    confirmado = forms.BooleanField(label="Confirmo esta decisión", required=True)
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("decision") == "RECHAZAR" and not datos.get("motivo", "").strip():
+            self.add_error("motivo", "Explica el rechazo.")
+        return datos
+
+
+class CancelarCierreForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    motivo = forms.CharField(label="Motivo de cancelación", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+    confirmado = forms.BooleanField(label="Confirmo la cancelación del arqueo final", required=True)
+
+
+class CorteCajaForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False,
+                                    widget=forms.Textarea(attrs={"rows": 2}))
+    confirmado = forms.BooleanField(label="Confirmo el corte de efectivo", required=True)
+
+
+class RetiroCajaForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    tipo = forms.ChoiceField(label="Tipo de retiro", choices=(("DEPOSITO", "Depósito bancario"), ("PROVEEDOR", "Pago a proveedor")))
+    monto = forms.DecimalField(label="Monto", max_digits=10, decimal_places=2, min_value=Decimal("0.01"),
+                               widget=forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}))
+    destinatario = forms.CharField(label="Banco o destinatario", max_length=200)
+    referencia = forms.CharField(label="Referencia o comprobante", max_length=120, required=False)
+    motivo = forms.CharField(label="Motivo", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+    observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False,
+                                    widget=forms.Textarea(attrs={"rows": 2}))
+    confirmado = forms.BooleanField(label="Confirmo la entrega física de este efectivo", required=True)
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("tipo") == "DEPOSITO" and not datos.get("referencia", "").strip():
+            self.add_error("referencia", "Indica la referencia del retiro bancario.")
+        return datos
+
+
+class EvidenciaDepositoForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    referencia_bancaria = forms.CharField(label="Referencia confirmada por el banco", max_length=120)
+    fecha_deposito = forms.DateField(label="Fecha del depósito", widget=forms.DateInput(attrs={"type": "date"}))
+    observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False)
+    confirmado = forms.BooleanField(label="Confirmo la evidencia bancaria", required=True)
+
+
+class AutorizacionFondoForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    fondo = campo_importe("Fondo físico autorizado")
+    motivo = forms.CharField(label="Justificación de la diferencia", max_length=2000,
+                             widget=forms.Textarea(attrs={"rows": 2}))
+    confirmado = forms.BooleanField(label="Autorizo expresamente este fondo excepcional", required=True)
+
+
 class FiltrosCajaForm(FormularioMensual):
     desde = forms.DateField(label="Desde", widget=forms.DateInput(attrs={"type": "date"}), required=False)
     hasta = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type": "date"}), required=False)
     cajero = forms.ChoiceField(label="Cajero", choices=(), required=False)
     tipo = forms.ChoiceField(
         label="Tipo", required=False,
-        choices=(("", "Todos"), ("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad"), ("EVENTO", "Cuotas extraordinarias / eventos")),
+        choices=(("", "Todos"), ("INSCRIPCION", "Inscripción"), ("MENSUALIDAD", "Mensualidad"), ("EVENTO", "Cuotas extraordinarias / eventos"), ("DEPOSITO", "Depósito bancario"), ("PROVEEDOR", "Pago a proveedor")),
     )
     estado = forms.ChoiceField(
         label="Estado administrativo", required=False,

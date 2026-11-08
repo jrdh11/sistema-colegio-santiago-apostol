@@ -32,7 +32,7 @@ def asegurar_jornada_pruebas(*, actor):
     from django.contrib.auth import get_user_model
     from .caja_policy import puede_abrir_caja
     from .caja_models import JornadaCaja
-    from .caja_services import abrir_caja
+    from .caja_services import abrir_caja, fondo_apertura_propuesto
 
     jornada = JornadaCaja.objects.filter(estado__in=("ABIERTA", "EN_ARQUEO")).first()
     if jornada is not None:
@@ -43,8 +43,9 @@ def asegurar_jornada_pruebas(*, actor):
         actor = next((cuenta for cuenta in get_user_model().objects.order_by("pk") if puede_abrir_caja(cuenta)), None)
         if actor is None:
             raise AssertionError("La preparación debe disponer de un cajero habilitado; no se conceden permisos automáticamente.")
+    _, propuesto = fondo_apertura_propuesto()
     jornada, _ = abrir_caja(
-        actor=actor, fondo_inicial=Decimal("0.00"),
+        actor=actor, fondo_inicial=propuesto if propuesto is not None else Decimal("0.00"),
         token_operacion=uuid.uuid4(), confirmado=True,
     )
     return jornada
@@ -52,7 +53,15 @@ def asegurar_jornada_pruebas(*, actor):
 
 def cerrar_jornada_vacia_pruebas(*, jornada, contador, autoridad):
     """Cambiar el reloj de una prueba exige antes un cierre por el cajero habilitado."""
-    from .caja_services import cerrar_caja, registrar_arqueo, resumen_jornada
+    from .caja_services import cerrar_caja, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
+    from .caja_policy import puede_aprobar_cierre
+    from django.contrib.auth import get_user_model
+
+    if autoridad.pk == contador.pk or not puede_aprobar_cierre(autoridad):
+        autoridad = next((cuenta for cuenta in get_user_model().objects.order_by("pk")
+                          if cuenta.pk != contador.pk and puede_aprobar_cierre(cuenta)), None)
+        if autoridad is None:
+            raise AssertionError("La preparación requiere un supervisor autorizado y distinto del cajero.")
 
     if resumen_jornada(actor=autoridad, jornada=jornada)["efectivo_esperado"] != Decimal("0.00"):
         raise AssertionError("Esta preparación solo permite cerrar una jornada vacía.")
@@ -61,7 +70,7 @@ def cerrar_jornada_vacia_pruebas(*, jornada, contador, autoridad):
         token_operacion=uuid.uuid4(), confirmado=True,
         observaciones="Arqueo ficticio de jornada vacía para cambiar la fecha de la prueba.",
     )
-    return cerrar_caja(
-        actor=contador, jornada=jornada, confirmado=True, arqueo_revisado=arqueo.identificador,
-        observaciones="Cierre autónomo de preparación por el cajero habilitado.",
-    )
+    solicitud, _ = solicitar_cierre_caja(actor=contador, jornada=jornada, confirmado=True,
+        arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4())
+    return cerrar_caja(actor=autoridad, jornada=jornada, confirmado=True,
+        arqueo_revisado=arqueo.identificador, solicitud=solicitud.identificador)

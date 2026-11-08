@@ -5,7 +5,7 @@
   <div class="caja-count-total"><dt>Efectivo total contado</dt><dd><output id="caja-total-contado">Q{{ form.totales.total|floatformat:"2u" }}</output></dd></div>
   <div><dt>Efectivo esperado</dt><dd>Q{{ esperado|floatformat:"2u" }}</dd></div>
   <div><dt>Diferencia</dt><dd><output id="caja-count-difference">Q{{ form.totales.diferencia|floatformat:"2u" }}</output></dd></div>
-  <div><dt>Resultado</dt><dd><output id="caja-count-result">{% if form.totales.diferencia > 0 %}Sobrante{% elif form.totales.diferencia < 0 %}Faltante{% else %}Cuadrado{% endif %}</output></dd></div>
+  <div><dt>Resultado</dt><dd><output id="caja-count-result" class="caja-count-state {% if form.totales.diferencia > 0 %}caja-count-surplus{% elif form.totales.diferencia < 0 %}caja-count-shortage{% else %}caja-count-balanced{% endif %}">{% if form.totales.diferencia > 0 %}Sobrante{% elif form.totales.diferencia < 0 %}Faltante{% else %}Cuadrado{% endif %}</output></dd></div>
 </dl>
 <p class="field-help caja-count-help" id="caja-count-help">Deja en blanco las cantidades que sean cero. Si existe diferencia, justifícala en observaciones.</p>
 <p class="enrollment-field-error" id="caja-count-invalid" role="status" hidden>Revisa las cantidades: utiliza únicamente números enteros no negativos.</p>

@@ -1,0 +1,162 @@
+"""Salidas físicas, cortes opcionales y excepciones de fondo de Caja General."""
+
+import hashlib
+import json
+from datetime import date
+from decimal import Decimal
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import models
+from django.utils import timezone
+
+from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepositoCaja
+from .caja_models import JornadaCaja, MovimientoCaja
+from .caja_policy import es_direccion_caja, puede_abrir_caja
+from .caja_services import (
+    CERO, _actor_actual, _id_jornada, _importe_no_negativo, _jornada_bloqueada,
+    _movimientos_completos, _resumen_actual, _texto, _transaccion_caja,
+    fondo_apertura_propuesto,
+)
+from .services import _token_validado
+
+FONDO_MINIMO = Decimal("500.00")
+
+
+def _texto_corto(valor, etiqueta, obligatorio=True):
+    if not isinstance(valor, str) or len(valor.strip()) > 200 or (obligatorio and not valor.strip()):
+        raise ValidationError(f"{etiqueta} debe tener entre 1 y 200 caracteres.")
+    return valor.strip()
+
+
+def registrar_retiro(*, actor, jornada, tipo, monto, destinatario, referencia, motivo,
+                    observaciones="", token_operacion, confirmado):
+    if confirmado is not True:
+        raise ValidationError("Confirma la salida física de efectivo.")
+    if tipo not in MovimientoCaja.TipoRetiro.values:
+        raise ValidationError("Selecciona depósito bancario o pago a proveedor.")
+    importe = _importe_no_negativo(monto)
+    if importe <= CERO:
+        raise ValidationError("El retiro debe ser mayor que cero.")
+    destinatario = _texto_corto(destinatario, "El banco o destinatario")
+    referencia = _texto_corto(referencia, "La referencia", obligatorio=(tipo == "DEPOSITO"))
+    motivo = _texto(motivo, obligatorio=True)
+    observaciones = _texto(observaciones)
+    token = _token_validado(token_operacion)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, puede_abrir_caja)
+        actual = _jornada_bloqueada(jornada)
+        anterior = MovimientoCaja.objects.filter(token_retiro=token).first()
+        if anterior:
+            if (anterior.recibido_por_id, anterior.jornada_id, anterior.tipo_retiro, anterior.monto,
+                anterior.destinatario_retiro, anterior.referencia_retiro, anterior.motivo_retiro,
+                anterior.observaciones_retiro) != (actor.pk, actual.pk, tipo, importe, destinatario, referencia, motivo, observaciones):
+                raise ValidationError("El token de retiro ya se utilizó con datos diferentes.")
+            return anterior, False
+        if actual.estado != JornadaCaja.Estado.ABIERTA or actual.fecha_operativa != timezone.localdate():
+            raise ValidationError("El retiro requiere una jornada abierta y vigente.")
+        from .custodia_services import custodia_actual, verificar_disponibilidad_operativa
+        verificar_disponibilidad_operativa(actual, actor)
+        custodia = custodia_actual(actual)
+        if custodia and custodia.responsable_id != actor.pk:
+            raise PermissionDenied("Solo el custodio vigente puede registrar una salida física de caja.")
+        resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
+        disponible = max(resumen["efectivo_esperado"] - FONDO_MINIMO, CERO)
+        if importe > disponible:
+            raise ValidationError(f"El retiro máximo es Q{disponible:.2f}; deben permanecer Q500.00 en caja.")
+        ahora = timezone.now()
+        return MovimientoCaja.objects.create(
+            jornada=actual, tipo_retiro=tipo, token_retiro=token,
+            destinatario_retiro=destinatario, referencia_retiro=referencia,
+            motivo_retiro=motivo, observaciones_retiro=observaciones,
+            monto=importe, fecha=ahora, recibido_por=actor,
+        ), True
+
+
+def registrar_evidencia_deposito(*, actor, movimiento, referencia_bancaria,
+                                fecha_deposito, observaciones="", token_operacion, confirmado):
+    if confirmado is not True:
+        raise ValidationError("Confirma la evidencia bancaria.")
+    referencia_bancaria = _texto_corto(referencia_bancaria, "La referencia bancaria")
+    observaciones = _texto(observaciones)
+    if not isinstance(fecha_deposito, date) or fecha_deposito > timezone.localdate():
+        raise ValidationError("Indica una fecha de depósito válida, no futura.")
+    token = _token_validado(token_operacion)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, lambda usuario: puede_abrir_caja(usuario) or es_direccion_caja(usuario))
+        retiro = MovimientoCaja.objects.select_for_update().filter(identificador=movimiento, tipo_retiro="DEPOSITO").first()
+        if retiro is None:
+            raise ValidationError("El retiro bancario no existe.")
+        if fecha_deposito < timezone.localtime(retiro.fecha).date():
+            raise ValidationError("La fecha de depósito no puede preceder la salida de caja.")
+        if retiro.recibido_por_id != actor.pk and not es_direccion_caja(actor):
+            raise PermissionDenied
+        anterior = EvidenciaDepositoCaja.objects.filter(movimiento=retiro).first()
+        if anterior:
+            if (anterior.token_operacion, anterior.referencia_bancaria, anterior.fecha_deposito,
+                anterior.observaciones) != (token, referencia_bancaria, fecha_deposito, observaciones):
+                raise ValidationError("El depósito ya tiene evidencia registrada.")
+            return anterior, False
+        return EvidenciaDepositoCaja.objects.create(
+            token_operacion=token, movimiento=retiro, referencia_bancaria=referencia_bancaria,
+            fecha_deposito=fecha_deposito, registrado_por=actor, observaciones=observaciones,
+        ), True
+
+
+def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confirmado):
+    if confirmado is not True:
+        raise ValidationError("Confirma el corte opcional de caja.")
+    token = _token_validado(token_operacion)
+    observaciones = _texto(observaciones)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, puede_abrir_caja)
+        actual = _jornada_bloqueada(jornada)
+        anterior = CorteCaja.objects.filter(token_operacion=token).first()
+        if anterior:
+            if anterior.jornada_id != actual.pk or anterior.registrado_por_id != actor.pk or anterior.observaciones != observaciones:
+                raise ValidationError("El token de corte ya se utilizó con otros datos.")
+            return anterior, False
+        if actual.estado != JornadaCaja.Estado.ABIERTA or actual.fecha_operativa != timezone.localdate():
+            raise ValidationError("El corte requiere una jornada abierta y vigente.")
+        from .custodia_services import verificar_disponibilidad_operativa
+        verificar_disponibilidad_operativa(actual, actor)
+        ultimo = CorteCaja.objects.filter(jornada=actual).order_by("-pk").first()
+        inicial = ultimo.movimiento_final_id if ultimo else 0
+        filas = list(MovimientoCaja.objects.filter(jornada=actual, pk__gt=inicial).order_by("pk"))
+        final = filas[-1].pk if filas else inicial
+        ingresos = sum((fila.monto for fila in filas if not fila.tipo_retiro), CERO)
+        retiros = sum((fila.monto for fila in filas if fila.tipo_retiro), CERO)
+        resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
+        huella = hashlib.sha256(json.dumps([
+            (fila.pk, str(fila.identificador), str(fila.monto), fila.tipo_retiro) for fila in filas
+        ], separators=(",", ":")).encode()).hexdigest()
+        return CorteCaja.objects.create(
+            token_operacion=token, jornada=actual, registrado_por=actor,
+            movimiento_inicial_id=inicial, movimiento_final_id=final,
+            ingresos_periodo=ingresos, retiros_periodo=retiros,
+            efectivo_esperado=resumen["efectivo_esperado"], huella_movimientos=huella,
+            observaciones=observaciones,
+        ), True
+
+
+def autorizar_fondo_excepcional(*, actor, fondo, motivo, token_operacion, confirmado):
+    if confirmado is not True:
+        raise ValidationError("Confirma la excepción de fondo.")
+    importe = _importe_no_negativo(fondo)
+    motivo = _texto(motivo, obligatorio=True)
+    token = _token_validado(token_operacion)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, es_direccion_caja)
+        anterior = AutorizacionFondoCaja.objects.filter(token_operacion=token).first()
+        if anterior:
+            if (anterior.autorizado_por_id, anterior.fondo_autorizado, anterior.motivo) != (actor.pk, importe, motivo):
+                raise ValidationError("El token de excepción ya se utilizó con otros datos.")
+            return anterior, False
+        if JornadaCaja.objects.filter(estado__in=("ABIERTA", "EN_ARQUEO")).exists():
+            raise ValidationError("Cierra la jornada activa antes de autorizar otro fondo.")
+        ultima, propuesto = fondo_apertura_propuesto()
+        if ultima is None or importe == propuesto:
+            raise ValidationError("La excepción solo procede si el fondo difiere del último conteo cerrado.")
+        return AutorizacionFondoCaja.objects.create(
+            token_operacion=token, jornada_anterior=ultima, fondo_autorizado=importe,
+            motivo=motivo, autorizado_por=actor,
+        ), True

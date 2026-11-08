@@ -15,8 +15,9 @@ from .caja_models import (
     ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja,
     MovimientoCaja, _registro_desglose,
 )
+from .caja_control_models import AutorizacionFondoCaja, SolicitudCierreCaja
 from .denominaciones import DENOMINACIONES, normalizar_desglose, total_desglose
-from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_cerrar_caja, puede_arqueo, puede_consultar_caja
+from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_cerrar_caja, puede_arqueo, puede_consultar_caja, puede_aprobar_cierre
 from .mensual_models import PagoMensualidad
 from .models import PagoInscripcion
 from .evento_models import PagoEvento
@@ -27,7 +28,7 @@ from .services import CENTAVO, CERO, _token_validado
 
 MONTOS_RESUMEN = (
     "fondo_inicial", "ingresos_inscripcion", "ingresos_mensualidad", "ingresos_evento", "ingresos_brutos",
-    "importe_reversiones", "neto_academico", "por_conciliar", "efectivo_esperado",
+    "retiros_deposito", "retiros_proveedor", "retiros_total", "importe_reversiones", "neto_academico", "por_conciliar", "efectivo_esperado",
 )
 
 
@@ -106,7 +107,12 @@ def _jornada_bloqueada(jornada):
     return actual
 
 
-def abrir_caja(*, actor, fondo_inicial, token_operacion, confirmado, motivo_excepcional="", confirmar_excepcional=False):
+def fondo_apertura_propuesto():
+    ultima = JornadaCaja.objects.filter(caja_id=1, estado=JornadaCaja.Estado.CERRADA).select_related("arqueo_cierre").order_by("-fecha_cierre", "-pk").first()
+    return ultima, ultima.arqueo_cierre.total_contado if ultima else None
+
+
+def abrir_caja(*, actor, fondo_inicial, token_operacion, confirmado, motivo_excepcional="", confirmar_excepcional=False, autorizacion_fondo=None):
     if confirmado is not True:
         raise ValidationError("Confirma la apertura de la Caja General.")
     fondo = _importe_no_negativo(fondo_inicial)
@@ -127,6 +133,14 @@ def abrir_caja(*, actor, fondo_inicial, token_operacion, confirmado, motivo_exce
             raise ValidationError("La Caja General no está activa para abrir una jornada.")
         if JornadaCaja.objects.filter(caja=caja, estado__in=("ABIERTA", "EN_ARQUEO")).exists():
             raise ValidationError("Ya existe una jornada abierta o en arqueo; debe cerrarse antes de abrir otra.")
+        cerrada, propuesto = fondo_apertura_propuesto()
+        autorizacion = None
+        if propuesto is not None and fondo != propuesto:
+            autorizacion = AutorizacionFondoCaja.objects.select_for_update().filter(identificador=autorizacion_fondo, jornada_anterior=cerrada, fondo_autorizado=fondo, jornada_apertura__isnull=True).first()
+            if autorizacion is None:
+                raise ValidationError("El fondo difiere del último conteo cerrado. Solicita una excepción autorizada antes de abrir.")
+        elif autorizacion_fondo:
+            raise ValidationError("No se requiere una excepción para el fondo propuesto.")
         fecha = timezone.now()
         dia = timezone.localtime(fecha).date()
         ultima = JornadaCaja.objects.filter(caja=caja, fecha_operativa=dia).aggregate(ultima=Max("secuencia"))["ultima"] or 0
@@ -142,6 +156,8 @@ def abrir_caja(*, actor, fondo_inicial, token_operacion, confirmado, motivo_exce
             token_operacion=token, confirmar_excepcional=confirmar_excepcional,
             motivo_excepcional=motivo, autorizado_por=actor if secuencia > 1 else None,
         )
+        if autorizacion:
+            models.QuerySet(model=AutorizacionFondoCaja).filter(pk=autorizacion.pk, jornada_apertura__isnull=True).update(jornada_apertura=jornada)
         return jornada, True
 
 
@@ -219,7 +235,7 @@ def movimientos_visibles(actor, jornada=None):
     registros = _movimientos_completos()
     if jornada is not None:
         registros = registros.filter(jornada_id=_id_jornada(jornada))
-    return registros if es_direccion_caja(actor) else registros.filter(recibido_por_id=actor.pk)
+    return registros if es_direccion_caja(actor) or puede_aprobar_cierre(actor) else registros.filter(recibido_por_id=actor.pk)
 
 
 def _nombre(usuario):
@@ -241,6 +257,15 @@ def _resumen_actual(jornada, movimientos):
     for movimiento in movimientos:
         if ultima_operacion is None or movimiento.fecha > ultima_operacion:
             ultima_operacion = movimiento.fecha
+        if movimiento.tipo_retiro:
+            campo_retiro = "retiros_deposito" if movimiento.tipo_retiro == "DEPOSITO" else "retiros_proveedor"
+            importes[campo_retiro] += movimiento.monto
+            filas.append({"identificador": str(movimiento.identificador), "referencia": movimiento.referencia,
+                         "tipo_pago": movimiento.tipo_retiro, "monto": movimiento.monto, "fecha": movimiento.fecha.isoformat(),
+                         "recibido_por_id": movimiento.recibido_por_id, "recibido_por": _nombre(movimiento.recibido_por),
+                         "referencia_pago": movimiento.referencia_retiro, "importe_revertido": CERO,
+                         "referencia_reversion": ""})
+            continue
         pago = movimiento.pago_original
         reversion = getattr(pago, "reversion", None)
         monto_revertido = reversion.monto if reversion is not None else CERO
@@ -275,9 +300,10 @@ def _resumen_actual(jornada, movimientos):
                 "recibido_por_id": movimiento.recibido_por_id,
             })
     importes["ingresos_brutos"] = importes["ingresos_inscripcion"] + importes["ingresos_mensualidad"] + importes["ingresos_evento"]
+    importes["retiros_total"] = importes["retiros_deposito"] + importes["retiros_proveedor"]
     importes["neto_academico"] = importes["ingresos_brutos"] - importes["importe_reversiones"]
     importes["por_conciliar"] = importes["importe_reversiones"]
-    importes["efectivo_esperado"] = importes["fondo_inicial"] + importes["ingresos_brutos"]
+    importes["efectivo_esperado"] = importes["fondo_inicial"] + importes["ingresos_brutos"] - importes["retiros_total"]
     return {
         **{campo: importe.quantize(CENTAVO) for campo, importe in importes.items()},
         "movimientos_count": len(filas), "movimientos": filas, "ultima_operacion": ultima_operacion,
@@ -316,7 +342,7 @@ def _snapshot_visible(snapshot, actor):
     if not snapshot:
         return {}
     visible = dict(snapshot)
-    direccion = es_direccion_caja(actor)
+    direccion = es_direccion_caja(actor) or puede_aprobar_cierre(actor)
     for clave in MONTOS_RESUMEN:
         visible[clave] = Decimal(visible.get(clave, "0.00"))
     visible["desglose_cajeros"] = [
@@ -348,7 +374,7 @@ def _snapshot_visible(snapshot, actor):
 
 def _resumen_visible(actor, jornada, movimientos, ultimo_arqueo):
     resumen = _resumen_actual(jornada, movimientos)
-    direccion = es_direccion_caja(actor)
+    direccion = es_direccion_caja(actor) or puede_aprobar_cierre(actor)
     if not direccion:
         resumen["desglose_cajeros"] = [fila for fila in resumen["desglose_cajeros"] if fila["user_id"] == actor.pk]
         resumen["movimientos"] = [fila for fila in resumen["movimientos"] if fila["recibido_por_id"] == actor.pk]
@@ -407,6 +433,8 @@ def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones
             return anterior, False
         if actual.estado not in (actual.Estado.ABIERTA, actual.Estado.EN_ARQUEO):
             raise ValidationError("La jornada ya está cerrada y no admite nuevos conteos.")
+        if SolicitudCierreCaja.objects.filter(jornada=actual, estado="PENDIENTE").exists():
+            raise ValidationError("El cierre está pendiente de supervisión. Cancela la solicitud antes de recontar.")
         from .custodia_services import verificar_disponibilidad_operativa
 
         verificar_disponibilidad_operativa(actual, actor)
@@ -423,7 +451,7 @@ def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones
             arqueo = ArqueoCaja.objects.create(
                 jornada=actual, version=version, token_operacion=token, contado_por=actor,
                 total_contado=contado, fondo_inicial=resumen["fondo_inicial"],
-                ingresos_brutos=resumen["ingresos_brutos"], importe_reversiones=resumen["importe_reversiones"],
+                ingresos_brutos=resumen["ingresos_brutos"], retiros_total=resumen["retiros_total"], importe_reversiones=resumen["importe_reversiones"],
                 neto_academico=resumen["neto_academico"], por_conciliar=resumen["por_conciliar"],
                 efectivo_esperado=resumen["efectivo_esperado"], diferencia=diferencia,
                 observaciones=observaciones, fecha=timezone.now(),
@@ -440,14 +468,92 @@ def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones
         return arqueo, True
 
 
-def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, observaciones="", motivo_fuera_fecha="", arqueo_revisado=None):
+def solicitar_cierre_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, observaciones="", motivo_fuera_fecha="", arqueo_revisado=None, token_operacion):
+    if confirmado is not True or not isinstance(confirmar_incidencias, bool):
+        raise ValidationError("Confirma la solicitud de cierre para supervisión.")
+    token = _token_validado(token_operacion)
+    revision = _token_validado(arqueo_revisado)
+    observaciones = _texto(observaciones)
+    motivo_fuera_fecha = _texto(motivo_fuera_fecha)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, puede_cerrar_caja)
+        actual = _jornada_bloqueada(jornada)
+        anterior = SolicitudCierreCaja.objects.filter(token_operacion=token).first()
+        if anterior:
+            if anterior.solicitado_por_id != actor.pk or anterior.jornada_id != actual.pk or anterior.arqueo.identificador != revision:
+                raise ValidationError("El token de cierre corresponde a otra operación.")
+            return anterior, False
+        if actual.estado != actual.Estado.EN_ARQUEO:
+            raise ValidationError("Realiza primero el arqueo final.")
+        ultimo = ArqueoCaja.objects.filter(jornada=actual).order_by("-version").first()
+        if ultimo is None or ultimo.identificador != revision:
+            raise ValidationError("Revisa el último arqueo antes de solicitar el cierre.")
+        if SolicitudCierreCaja.objects.filter(jornada=actual, estado="PENDIENTE").exists():
+            raise ValidationError("Ya hay una solicitud de cierre pendiente.")
+        resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
+        if any(getattr(ultimo, campo) != resumen[campo] for campo in (
+                "fondo_inicial", "ingresos_brutos", "retiros_total", "importe_reversiones",
+                "neto_academico", "por_conciliar", "efectivo_esperado")):
+            raise ValidationError("El efectivo cambió; realiza otro arqueo.")
+        if (ultimo.diferencia or resumen["por_conciliar"]) and (not confirmar_incidencias or not observaciones):
+            raise ValidationError("Confirma y justifica las incidencias antes de solicitar el cierre.")
+        if actual.fecha_operativa != timezone.localdate() and not motivo_fuera_fecha:
+            raise ValidationError("Justifica el cierre fuera de fecha.")
+        from .custodia_services import _corte_actual
+        return SolicitudCierreCaja.objects.create(
+            token_operacion=token, jornada=actual, arqueo=ultimo, solicitado_por=actor,
+            confirmar_incidencias=confirmar_incidencias, observaciones=observaciones,
+            motivo_fuera_fecha=motivo_fuera_fecha,
+            resumen_revisado=_serializar({campo: resumen[campo] for campo in MONTOS_RESUMEN}),
+            corte_huella=_corte_actual(actual)[1],
+        ), True
+
+
+def cancelar_procedimiento_cierre(*, actor, jornada, motivo, confirmado):
+    if confirmado is not True:
+        raise ValidationError("Confirma la cancelación del cierre.")
+    motivo = _texto(motivo, obligatorio=True)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, puede_cerrar_caja)
+        actual = _jornada_bloqueada(jornada)
+        if actual.estado != actual.Estado.EN_ARQUEO:
+            raise ValidationError("Solo se puede cancelar un cierre en arqueo.")
+        pendiente = SolicitudCierreCaja.objects.select_for_update().filter(jornada=actual, estado="PENDIENTE").first()
+        if pendiente:
+            if pendiente.solicitado_por_id != actor.pk:
+                raise PermissionDenied
+            models.QuerySet(model=SolicitudCierreCaja).filter(pk=pendiente.pk, estado="PENDIENTE").update(
+                estado="CANCELADA", decidido_por=actor, fecha_decision=timezone.now(), motivo_decision=motivo,
+            )
+        models.QuerySet(model=JornadaCaja).filter(pk=actual.pk, estado="EN_ARQUEO").update(estado="ABIERTA")
+        return actual
+
+
+def rechazar_cierre_caja(*, actor, solicitud, motivo, confirmado):
+    if confirmado is not True:
+        raise ValidationError("Confirma el rechazo de la solicitud.")
+    motivo = _texto(motivo, obligatorio=True)
+    with _transaccion_caja():
+        actor = _actor_actual(actor, puede_aprobar_cierre)
+        actual = SolicitudCierreCaja.objects.select_for_update().filter(identificador=solicitud).first()
+        if actual is None or actual.estado != "PENDIENTE":
+            raise ValidationError("La solicitud ya no está pendiente.")
+        if actual.solicitado_por_id == actor.pk or actual.arqueo.contado_por_id == actor.pk:
+            raise PermissionDenied("El cajero no puede supervisar su propio cierre.")
+        models.QuerySet(model=SolicitudCierreCaja).filter(pk=actual.pk, estado="PENDIENTE").update(
+            estado="RECHAZADA", decidido_por=actor, fecha_decision=timezone.now(), motivo_decision=motivo,
+        )
+        return actual
+
+
+def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, observaciones="", motivo_fuera_fecha="", arqueo_revisado=None, solicitud=None):
     if confirmado is not True or not isinstance(confirmar_incidencias, bool):
         raise ValidationError("Confirma expresamente el cierre de la Caja General.")
     observaciones = _texto(observaciones)
     motivo_fuera_fecha = _texto(motivo_fuera_fecha)
     revision = None if arqueo_revisado is None else _token_validado(arqueo_revisado)
     with _transaccion_caja():
-        actor = _actor_actual(actor, puede_cerrar_caja)
+        actor = _actor_actual(actor, puede_aprobar_cierre)
         actual = _jornada_bloqueada(jornada)
         if actual.estado == actual.Estado.CERRADA:
             if actual.cerrada_por_id != actor.pk:
@@ -455,6 +561,13 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
             if revision is not None and actual.arqueo_cierre.identificador != revision:
                 raise ValidationError("El arqueo indicado no es el utilizado en este cierre.")
             return actual
+        peticion = SolicitudCierreCaja.objects.select_for_update().filter(identificador=solicitud, jornada=actual, estado="PENDIENTE").select_related("arqueo", "solicitado_por").first()
+        if peticion is None:
+            raise ValidationError("El cierre requiere una solicitud pendiente revisada por un supervisor.")
+        if peticion.solicitado_por_id == actor.pk or peticion.arqueo.contado_por_id == actor.pk:
+            raise PermissionDenied("El cajero no puede aprobar su propio cierre.")
+        if (peticion.confirmar_incidencias, peticion.observaciones, peticion.motivo_fuera_fecha) != (confirmar_incidencias, observaciones, motivo_fuera_fecha):
+            raise ValidationError("La aprobación no coincide con la solicitud revisada.")
         from .custodia_services import verificar_disponibilidad_operativa
 
         verificar_disponibilidad_operativa(actual, actor)
@@ -463,12 +576,15 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         ultimo = ArqueoCaja.objects.select_for_update().prefetch_related("denominaciones").filter(jornada=actual).order_by("-version").first()
         if ultimo is None:
             raise ValidationError("La jornada no tiene un conteo físico para revisar.")
-        if revision is None or ultimo.identificador != revision:
+        if revision is None or ultimo.identificador != revision or peticion.arqueo_id != ultimo.pk:
             raise ValidationError("Revisa y confirma la última versión del arqueo antes de cerrar.")
         ultimo.validar_desglose()
         movimientos = list(_movimientos_completos().filter(jornada=actual).order_by("fecha", "pk"))
         resumen = _resumen_actual(actual, movimientos)
-        if ultimo.efectivo_esperado != resumen["efectivo_esperado"]:
+        from .custodia_services import _corte_actual
+        if (ultimo.efectivo_esperado != resumen["efectivo_esperado"]
+                or peticion.resumen_revisado != _serializar({campo: resumen[campo] for campo in MONTOS_RESUMEN})
+                or peticion.corte_huella != _corte_actual(actual)[1]):
             raise ValidationError("El efectivo esperado cambió; registra un nuevo conteo antes de cerrar.")
         if (ultimo.diferencia != CERO or resumen["por_conciliar"] > CERO) and (confirmar_incidencias is not True or not observaciones):
             raise ValidationError("Confirma y justifica las diferencias o importes pendientes de conciliación antes de cerrar.")
@@ -476,7 +592,9 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         if actual.fecha_operativa != timezone.localtime(fecha).date() and not motivo_fuera_fecha:
             raise ValidationError("Justifica el cierre de una jornada correspondiente a otra fecha.")
         snapshot = {
-            **resumen, "version": 2, "modalidad_cierre": "AUTONOMO", "fecha_cierre": fecha.isoformat(),
+            **resumen, "version": 3, "modalidad_cierre": "SUPERVISADO", "fecha_cierre": fecha.isoformat(),
+            "solicitado_por_id": peticion.solicitado_por_id, "solicitado_por": _nombre(peticion.solicitado_por),
+            "solicitud_id": str(peticion.identificador),
             "cerrada_por_id": actor.pk, "cerrada_por": _nombre(actor),
             "arqueo": {
                 "identificador": str(ultimo.identificador), "version": ultimo.version,
@@ -498,6 +616,10 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         )
         if cantidad != 1:
             raise ValidationError("La jornada cambió durante el cierre.")
+        models.QuerySet(model=SolicitudCierreCaja).filter(pk=peticion.pk, estado="PENDIENTE").update(
+            estado="APROBADA", decidido_por=actor, fecha_decision=fecha,
+            motivo_decision="Cierre revisado y aprobado por supervisor autorizado.",
+        )
         actual.refresh_from_db()
         return actual
 
@@ -516,5 +638,10 @@ def reportes_rango(*, actor, desde, hasta):
         ultimos.setdefault(arqueo.jornada_id, arqueo)
     filas = [_resumen_visible(actor, jornada, movimientos.get(jornada.pk, ()), ultimos.get(jornada.pk)) for jornada in jornadas]
     totales = {campo: sum((fila[campo] for fila in filas), CERO) for campo in MONTOS_RESUMEN}
+    # El fondo de una jornada puede ser el cierre de la anterior: no se acumula
+    # varias veces como si cada traslado fuera una nueva entrada física.
+    if filas:
+        totales["fondo_inicial"] = filas[0]["fondo_inicial"]
+        totales["efectivo_esperado"] = filas[-1]["efectivo_esperado"]
     totales["movimientos_count"] = sum(fila["movimientos_count"] for fila in filas)
     return {"jornadas": filas, "totales": totales, "desde": desde, "hasta": hasta}

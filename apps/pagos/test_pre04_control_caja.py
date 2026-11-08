@@ -1,0 +1,216 @@
+"""Caja PRE04 con cuentas e importes ficticios en SQLite de pruebas."""
+
+import uuid
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.urls import reverse
+
+from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
+from apps.inscripciones.test_http import RegistroHTTPBase
+from apps.usuarios.personal_services import habilitar_caja_personal
+
+from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepositoCaja, SolicitudCierreCaja
+from .caja_control_services import autorizar_fondo_excepcional, registrar_corte, registrar_evidencia_deposito, registrar_retiro
+from .caja_models import JornadaCaja, MovimientoCaja
+from .caja_policy import puede_aprobar_cierre
+from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, cancelar_procedimiento_cierre
+from .testing import cantidades_para_arqueo_pruebas
+
+
+class ControlCajaPRE04Tests(RegistroHTTPBase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        for atributo, rol in (("direccion", DIRECTION), ("cajero", SECRETARIAT),
+                              ("coordinacion", ACADEMIC_COORDINATION), ("docente", TEACHER)):
+            cuenta = get_user_model().objects.create_user(username="pre04_ficticio_" + atributo)
+            cuenta.groups.add(Group.objects.get(name=rol))
+            setattr(cls, atributo, cuenta)
+        habilitar_caja_personal(actor=cls.direccion, objetivo_pk=cls.cajero.pk,
+                                habilitada=True, tipo_cobro="INSCRIPCION", permitir_anulaciones=True)
+
+    def abrir(self, fondo="2500.00", **extra):
+        return abrir_caja(actor=self.cajero, fondo_inicial=fondo, token_operacion=uuid.uuid4(), confirmado=True, **extra)[0]
+
+    def contar(self, jornada, monto):
+        return registrar_arqueo(actor=self.cajero, jornada=jornada,
+            desglose=cantidades_para_arqueo_pruebas(monto), token_operacion=uuid.uuid4(), confirmado=True)[0]
+
+    def cerrar(self, jornada, monto, **extra):
+        arqueo = self.contar(jornada, monto)
+        solicitud, _ = solicitar_cierre_caja(actor=self.cajero, jornada=jornada,
+            confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4(), **extra)
+        return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador, **extra)
+
+    def test_fondo_trasladado_y_excepcion_auditada(self):
+        primera = self.abrir()
+        arqueo = registrar_arqueo(actor=self.cajero, jornada=primera,
+            desglose=cantidades_para_arqueo_pruebas("2400.00"), observaciones="Faltante ficticio de Q100",
+            token_operacion=uuid.uuid4(), confirmado=True)[0]
+        solicitud, _ = solicitar_cierre_caja(actor=self.cajero, jornada=primera,
+            confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4(),
+            confirmar_incidencias=True, observaciones="Faltante ficticio pendiente de investigación")
+        cerrar_caja(actor=self.direccion, jornada=primera, confirmado=True,
+            solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador,
+            confirmar_incidencias=True, observaciones="Faltante ficticio pendiente de investigación")
+        primera.refresh_from_db()
+        self.assertEqual(primera.arqueo_cierre.diferencia, Decimal("-100.00"))
+        self.assertEqual(primera.resumen_cierre["arqueo"]["diferencia"], "-100.00")
+        with self.assertRaises(ValidationError):
+            self.abrir("2500.00")
+        autorizacion, _ = autorizar_fondo_excepcional(actor=self.direccion, fondo="2300.00",
+            motivo="Diferencia física investigada en prueba", token_operacion=uuid.uuid4(), confirmado=True)
+        segunda = self.abrir("2300.00", autorizacion_fondo=autorizacion.identificador,
+                            confirmar_excepcional=True, motivo_excepcional="Otra apertura ficticia")
+        self.assertEqual(segunda.fondo_inicial, Decimal("2300.00"))
+        self.assertEqual(primera.arqueo_cierre.diferencia, Decimal("-100.00"))
+        self.assertEqual(AutorizacionFondoCaja.objects.get(pk=autorizacion.pk).jornada_apertura_id, segunda.pk)
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=segunda)["ingresos_brutos"], 0)
+
+    def test_corte_opcional_y_retiros_con_fondo_minimo(self):
+        jornada = self.abrir()
+        corte, creado = registrar_corte(actor=self.cajero, jornada=jornada,
+            token_operacion=uuid.uuid4(), confirmado=True)
+        self.assertTrue(creado)
+        self.assertEqual(corte.ingresos_periodo, 0)
+        with self.assertRaises(ValidationError):
+            registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="2000.01",
+                destinatario="Banco ficticio", referencia="REF-1", motivo="Depósito ficticio",
+                token_operacion=uuid.uuid4(), confirmado=True)
+        token = uuid.uuid4()
+        datos = dict(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="1500.00",
+                     destinatario="Banco ficticio", referencia="REF-1", motivo="Depósito ficticio",
+                     token_operacion=token, confirmado=True)
+        retiro, _ = registrar_retiro(**datos)
+        self.assertFalse(registrar_retiro(**datos)[1])
+        self.assertEqual(MovimientoCaja.objects.count(), 1)
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("1000.00"))
+        registrar_retiro(actor=self.cajero, jornada=jornada, tipo="PROVEEDOR", monto="500.00",
+            destinatario="Proveedor ficticio", referencia="", motivo="Compra ficticia",
+            token_operacion=uuid.uuid4(), confirmado=True)
+        segundo, _ = registrar_corte(actor=self.cajero, jornada=jornada,
+            token_operacion=uuid.uuid4(), confirmado=True)
+        self.assertEqual((segundo.retiros_periodo, segundo.efectivo_esperado),
+                         (Decimal("2000.00"), Decimal("500.00")))
+        self.assertEqual(CorteCaja.objects.count(), 2)
+        self.cerrar(jornada, "500.00")
+        self.client.force_login(self.cajero)
+        reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
+        self.assertContains(reporte, "Depósito pendiente de comprobante")
+        evidencia_url = reverse("pagos:caja_deposito_evidencia", args=[retiro.identificador])
+        formulario = self.client.get(evidencia_url)
+        self.assertEqual(formulario.status_code, 200)
+        respuesta = self.client.post(evidencia_url, {
+            "token_operacion": formulario.context["form"]["token_operacion"].value(),
+            "referencia_bancaria": "BANCO-1", "fecha_deposito": jornada.fecha_operativa.isoformat(),
+            "confirmado": "on",
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        evidencia = EvidenciaDepositoCaja.objects.get(movimiento=retiro)
+        self.assertEqual(EvidenciaDepositoCaja.objects.get(pk=evidencia.pk).movimiento_id, retiro.pk)
+        self.assertContains(self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk])), "Depósito comprobado")
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["ingresos_brutos"], 0)
+
+    def test_cierre_supervisado_separado_y_bloqueo(self):
+        jornada = self.abrir("500.00")
+        arqueo = self.contar(jornada, "500.00")
+        solicitud, _ = solicitar_cierre_caja(actor=self.cajero, jornada=jornada,
+            confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4())
+        with self.assertRaises(PermissionDenied):
+            cerrar_caja(actor=self.cajero, jornada=jornada, confirmado=True,
+                        solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador)
+        with self.assertRaises(ValidationError):
+            registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="1.00",
+                destinatario="Banco", referencia="X", motivo="Prueba", token_operacion=uuid.uuid4(), confirmado=True)
+        self.assertEqual(jornada.solicitudes_cierre.get().estado, "PENDIENTE")
+        self.cajero.groups.clear()
+        self.cajero.groups.add(Group.objects.get(name=ACADEMIC_COORDINATION))
+        self.cajero.user_permissions.add(Permission.objects.get(codename="aprobar_cierre_caja"))
+        self.assertTrue(puede_aprobar_cierre(self.cajero))
+        self.client.force_login(self.cajero)
+        self.assertEqual(self.client.post(reverse("pagos:caja_resolver_cierre", args=[jornada.pk]),
+            {"decision": "APROBAR", "confirmado": "on"}).status_code, 403)
+        cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador)
+        self.assertEqual(cerrada.estado, "CERRADA")
+        self.assertEqual(cerrada.resumen_cierre["modalidad_cierre"], "SUPERVISADO")
+        self.assertEqual(cerrada.cerrada_por_id, self.direccion.pk)
+        self.assertEqual(SolicitudCierreCaja.objects.get(pk=solicitud.pk).estado, "APROBADA")
+
+    def test_supervisor_explicito_y_cancelacion_controlada(self):
+        permiso = Permission.objects.get(codename="aprobar_cierre_caja")
+        jornada = self.abrir("500.00")
+        arqueo = self.contar(jornada, "500.00")
+        solicitud, _ = solicitar_cierre_caja(actor=self.cajero, jornada=jornada,
+            confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4())
+        with self.assertRaises(PermissionDenied):
+            cerrar_caja(actor=self.coordinacion, jornada=jornada, confirmado=True,
+                        solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador)
+        self.coordinacion.user_permissions.add(permiso)
+        with self.assertRaises(PermissionDenied):
+            cerrar_caja(actor=self.docente, jornada=jornada, confirmado=True,
+                        solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador)
+        self.docente.user_permissions.add(permiso)
+        cancelar_procedimiento_cierre(actor=self.cajero, jornada=jornada,
+            motivo="Se requiere continuar operaciones ficticias", confirmado=True)
+        jornada.refresh_from_db()
+        self.assertEqual(jornada.estado, "ABIERTA")
+        self.assertEqual(SolicitudCierreCaja.objects.get(pk=solicitud.pk).estado, "CANCELADA")
+        otro_cajero = get_user_model().objects.create_user(username="pre04_ficticio_cajero_alterno")
+        otro_cajero.groups.add(Group.objects.get(name=SECRETARIAT))
+        habilitar_caja_personal(actor=self.direccion, objetivo_pk=otro_cajero.pk,
+                                habilitada=True, tipo_cobro="INSCRIPCION", permitir_anulaciones=False)
+        nuevo_arqueo = self.contar(jornada, "500.00")
+        otra_solicitud, _ = solicitar_cierre_caja(actor=otro_cajero, jornada=jornada,
+            confirmado=True, arqueo_revisado=nuevo_arqueo.identificador, token_operacion=uuid.uuid4())
+        self.cajero.groups.clear()
+        self.cajero.groups.add(Group.objects.get(name=ACADEMIC_COORDINATION))
+        self.cajero.user_permissions.add(permiso)
+        self.assertTrue(puede_aprobar_cierre(self.cajero))
+        self.client.force_login(self.cajero)
+        self.assertEqual(self.client.post(reverse("pagos:caja_resolver_cierre", args=[jornada.pk]),
+            {"decision": "APROBAR", "confirmado": "on"}).status_code, 403)
+        with self.assertRaises(PermissionDenied):
+            cerrar_caja(actor=self.cajero, jornada=jornada, confirmado=True,
+                solicitud=otra_solicitud.identificador, arqueo_revisado=nuevo_arqueo.identificador)
+
+    def test_reversion_posterior_invalida_revision_de_cierre(self):
+        from .testing_historico import pago_inscripcion_historico
+        from .anulacion_services import crear_solicitud_anulacion, aprobar_anulacion, ejecutar_anulacion
+        jornada = self.abrir("500.00")
+        self.client.force_login(self.registrador)
+        inscripcion = self.registrar(nombres="Estudiante de reversión ficticia")
+        pago, _ = pago_inscripcion_historico(actor=self.cajero, inscripcion=inscripcion,
+            monto="250.00", token_operacion=uuid.uuid4(), confirmado=True)
+        arqueo = self.contar(jornada, "750.00")
+        peticion, _ = solicitar_cierre_caja(actor=self.cajero, jornada=jornada,
+            confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4())
+        anulacion, _ = crear_solicitud_anulacion(actor=self.cajero, pago=pago,
+            motivo="Reversión administrativa ficticia", token_operacion=uuid.uuid4())
+        aprobar_anulacion(actor=self.direccion, solicitud=anulacion,
+            observaciones="Aprobación ficticia de la reversión")
+        ejecutar_anulacion(actor=self.cajero, solicitud=anulacion,
+            token_operacion=uuid.uuid4(), confirmado=True)
+        with self.assertRaises(ValidationError):
+            cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+                solicitud=peticion.identificador, arqueo_revisado=arqueo.identificador)
+        self.assertEqual(JornadaCaja.objects.get(pk=jornada.pk).estado, "EN_ARQUEO")
+        self.assertEqual(MovimientoCaja.objects.filter(jornada=jornada).count(), 1)
+
+    def test_vista_revision_ofrece_arqueo_directo(self):
+        jornada = self.abrir("500.00")
+        self.client.force_login(self.cajero)
+        respuesta = self.client.get(reverse("pagos:caja_revision", args=[jornada.pk]))
+        self.assertContains(respuesta, "Realizar Arqueo")
+        retiro_url = reverse("pagos:caja_retiro", args=[jornada.pk])
+        formulario = self.client.get(retiro_url)
+        self.assertContains(formulario, "Máximo disponible para retiro: Q0.00")
+        self.assertContains(formulario, "Registrar retiro")
+        corte_url = reverse("pagos:caja_corte", args=[jornada.pk])
+        self.assertContains(self.client.get(corte_url), "Corte de caja")
+        self.client.force_login(self.coordinacion)
+        self.assertEqual(self.client.get(retiro_url).status_code, 403)

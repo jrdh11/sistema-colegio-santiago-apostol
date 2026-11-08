@@ -19,7 +19,7 @@ from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .caja_models import ArqueoCaja, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja
-from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada
+from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
 from .denominaciones import DENOMINACIONES
 from .models import PagoInscripcion
 from .testing import cantidades_para_arqueo_pruebas
@@ -202,8 +202,12 @@ class ArqueoDenominacionesTests(TestCase):
         with self.assertRaises(ValidationError):
             DetalleDenominacionArqueo.objects.create(arqueo=historico, tipo="BILLETE", denominacion=50, cantidad=1)
         with self.assertRaises(ValidationError):
-            cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=primero.identificador)
-        cerrada = cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=segundo.identificador)
+            solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True,
+                arqueo_revisado=primero.identificador, token_operacion=uuid.uuid4())
+        solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True,
+            arqueo_revisado=segundo.identificador, token_operacion=uuid.uuid4())
+        cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            arqueo_revisado=segundo.identificador, solicitud=solicitud.identificador)
         self.assertEqual(cerrada.arqueo_cierre_id, segundo.pk)
         self.assertEqual(ArqueoCaja.objects.count(), 3)
         self.assertEqual(DetalleDenominacionArqueo.objects.count(), 26)
@@ -217,7 +221,7 @@ class ArqueoDenominacionesTests(TestCase):
         with self.assertRaises(PermissionDenied):
             self.contar(jornada, {"billete_20": 1, "billete_5": 1, "moneda_050": 1}, actor=self.direccion)
         propio, _ = self.contar(jornada, {"billete_20": 1, "billete_5": 1, "moneda_050": 1}, actor=self.caja)
-        with self.assertRaises(PermissionDenied):
+        with self.assertRaises(ValidationError):
             cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True, arqueo_revisado=propio.identificador)
         url = reverse("pagos:caja_arqueo", args=[jornada.pk])
         self.client.force_login(self.caja)
@@ -236,14 +240,17 @@ class ArqueoDenominacionesTests(TestCase):
         vigente = ArqueoCaja.objects.latest("version")
         self.assertEqual(vigente.total_contado, Decimal("25.50"))
         self.assertEqual(vigente.contado_por_id, self.caja.pk)
-        for actor in (self.direccion, self.tecnico):
+        for actor in (self.caja, self.tecnico):
             with self.subTest(cierre=actor.pk), self.assertRaises(PermissionDenied):
                 cerrar_caja(actor=actor, jornada=jornada, confirmado=True, arqueo_revisado=vigente.identificador)
         self.client.force_login(self.direccion)
         revision = self.client.get(reverse("pagos:caja_revision", args=[jornada.pk]))
         self.assertEqual(revision.status_code, 200)
         self.assertContains(revision, "25.50")
-        cerrada = cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=vigente.identificador)
+        solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True,
+            arqueo_revisado=vigente.identificador, token_operacion=uuid.uuid4())
+        cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            arqueo_revisado=vigente.identificador, solicitud=solicitud.identificador)
         evidencia = cerrada.resumen_cierre["arqueo"]["denominaciones"]
         self.assertEqual(len(evidencia), 13)
         self.assertEqual(
@@ -260,7 +267,7 @@ class ArqueoDenominacionesTests(TestCase):
         self.assertContains(reporte, "Billetes")
         self.assertContains(reporte, "Monedas")
         self.assertContains(reporte, self.caja.username)
-        self.assertContains(reporte, "Cerrado por")
+        self.assertContains(reporte, "Aprobado por supervisor")
         self.assertIn("no-store", reporte.headers["Cache-Control"])
         self.assertEqual(MovimientoCaja.objects.count(), 0)
         request = RequestFactory().get("/admin/")

@@ -396,7 +396,11 @@ class ControlCustodiaTests(RegistroHTTPBase):
         )
         with self.assertRaises(ValidationError):
             self.control(jornada)
-        cerrar_caja(actor=self.receptor, jornada=jornada, confirmado=True, arqueo_revisado=final.identificador)
+        from .caja_services import solicitar_cierre_caja
+        solicitud, _ = solicitar_cierre_caja(actor=self.receptor, jornada=jornada, confirmado=True,
+            arqueo_revisado=final.identificador, token_operacion=uuid.uuid4())
+        cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            arqueo_revisado=final.identificador, solicitud=solicitud.identificador)
         jornada.refresh_from_db()
         self.assertEqual(jornada.estado, "CERRADA")
         self.assertEqual(ArqueoCaja.objects.count(), 1)

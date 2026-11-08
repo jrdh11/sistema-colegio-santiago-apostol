@@ -6,7 +6,7 @@ import uuid
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.db import models
 from django.test import Client
 from django.urls import reverse
@@ -17,7 +17,7 @@ from apps.usuarios.personal_services import habilitar_caja_personal
 from . import test_caja as apoyo
 from .caja_models import ArqueoCaja, JornadaCaja, MovimientoCaja
 from .caja_policy import puede_abrir_caja, puede_cerrar_caja
-from .caja_services import cerrar_caja, iniciar_arqueo_cierre, resumen_jornada
+from .caja_services import cerrar_caja, iniciar_arqueo_cierre, resumen_jornada, solicitar_cierre_caja
 from .custodia_services import iniciar_control, confirmar_control
 from .testing import cantidades_para_arqueo_pruebas
 
@@ -59,14 +59,19 @@ class CierreAutonomoTests(RegistroHTTPBase):
         datos = {**cantidades_para_arqueo_pruebas("0.00"), "token_operacion": r.context["form"]["token_operacion"].value(), "confirmado": "on"}
         self.assertEqual(post(arqueo_url, datos).status_code, 302)
         revision = client.get(reverse("pagos:caja_revision", args=[jornada.pk])); form = revision.context["form"]
-        self.assertContains(revision, "Confirmar cierre"); self.assertNotContains(revision, "Aprobar cierre")
+        self.assertContains(revision, "Solicitar cierre supervisado")
         cierre = reverse("pagos:caja_cerrar", args=[jornada.pk])
         datos = {"token_operacion": form["token_operacion"].value(), "arqueo_revisado": form["arqueo_revisado"].value(), "confirmado": "on"}
         self.assertEqual(client.get(cierre).status_code, 405)
         self.assertEqual(client.post(cierre, datos).status_code, 403)
         self.assertEqual(post(cierre, datos).status_code, 302); self.assertEqual(post(cierre, datos).status_code, 302)
-        jornada.refresh_from_db(); self.assertEqual(jornada.estado, "CERRADA"); self.assertTrue(jornada.cierre_autonomo)
-        self.assertEqual(jornada.cerrada_por_id, self.caja.pk); self.assertEqual(MovimientoCaja.objects.count(), 0)
+        jornada.refresh_from_db(); self.assertEqual(jornada.estado, "EN_ARQUEO")
+        client.force_login(self.direccion)
+        decision_url = reverse("pagos:caja_resolver_cierre", args=[jornada.pk]); decision = client.get(decision_url)
+        self.assertEqual(post(decision_url, {"token_operacion": decision.context["form"]["token_operacion"].value(), "decision": "APROBAR", "confirmado": "on"}).status_code, 302)
+        jornada.refresh_from_db(); self.assertEqual(jornada.estado, "CERRADA"); self.assertFalse(jornada.cierre_autonomo)
+        self.assertEqual(jornada.cerrada_por_id, self.direccion.pk); self.assertEqual(MovimientoCaja.objects.count(), 0)
+        client.force_login(self.caja)
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=False)
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=False, tipo_cobro="MENSUALIDAD")
         self.assertEqual(client.get(url).status_code, 403)
@@ -75,27 +80,37 @@ class CierreAutonomoTests(RegistroHTTPBase):
         jornada = self.abrir(fondo="100.00"); registro = self.preinscribir(); self.cobrar(registro, "50.00")
         primero = self.contar(jornada, "150.00"); anterior = ArqueoCaja.objects.filter(pk=primero.pk).values().get()
         ultimo = self.contar(jornada, "150.00")
-        with self.assertRaises(ValidationError): cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=primero.identificador)
-        with self.assertRaises(ValidationError): cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True)
-        cerrada = cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=ultimo.identificador)
-        self.assertEqual(cerrada.arqueo_cierre.contado_por_id, cerrada.cerrada_por_id)
+        with self.assertRaises(ValidationError): solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=primero.identificador, token_operacion=uuid.uuid4())
+        with self.assertRaises(PermissionDenied): cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True)
+        solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True,
+            arqueo_revisado=ultimo.identificador, token_operacion=uuid.uuid4())
+        cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            arqueo_revisado=ultimo.identificador, solicitud=solicitud.identificador)
+        self.assertNotEqual(cerrada.arqueo_cierre.contado_por_id, cerrada.cerrada_por_id)
         evidencia = JornadaCaja.objects.filter(pk=jornada.pk).values().get()
-        repetida = cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=ultimo.identificador)
+        repetida = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            arqueo_revisado=ultimo.identificador, solicitud=solicitud.identificador)
         self.assertEqual(repetida.fecha_cierre, cerrada.fecha_cierre)
         self.assertEqual(JornadaCaja.objects.filter(pk=jornada.pk).values().get(), evidencia)
         self.assertEqual(ArqueoCaja.objects.filter(pk=primero.pk).values().get(), anterior)
         self.assertEqual(len(cerrada.resumen_cierre["arqueo"]["denominaciones"]), 13)
-        self.assertNotIn("aprobado_por", cerrada.resumen_cierre)
+        self.assertEqual(cerrada.resumen_cierre["modalidad_cierre"], "SUPERVISADO")
         with self.assertRaises(PermissionDenied): cerrar_caja(actor=self.otra_caja, jornada=jornada, confirmado=True, arqueo_revisado=ultimo.identificador)
         with self.assertRaises(ValidationError): self.abrir(fondo="0.00")
-        segunda = self.abrir(fondo="0.00", confirmar_excepcional=True, motivo_excepcional="Nueva jornada ficticia tras cierre autónomo")
-        self.assertEqual(segunda.secuencia, 2); self.assertEqual(segunda.fondo_inicial, Decimal("0.00"))
+        segunda = self.abrir(fondo="150.00", confirmar_excepcional=True, motivo_excepcional="Nueva jornada ficticia tras cierre supervisado")
+        self.assertEqual(segunda.secuencia, 2); self.assertEqual(segunda.fondo_inicial, Decimal("150.00"))
 
     def test_diferencia_justificada_cierra_y_queda_visible_sin_modificar_saldos(self):
         jornada = self.abrir(fondo="100.00"); registro = self.preinscribir(); pago, _ = self.cobrar(registro, "50.00")
         original = MovimientoCaja.objects.values().get(); arqueo = self.contar(jornada, "140.00", observaciones="Faltante ficticio explicado y registrado")
-        with self.assertRaises(ValidationError): cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=arqueo.identificador)
-        cerrada = cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=arqueo.identificador, confirmar_incidencias=True, observaciones="Confirmo el faltante ficticio para supervisión posterior")
+        with self.assertRaises(PermissionDenied): cerrar_caja(actor=self.caja, jornada=jornada, confirmado=True, arqueo_revisado=arqueo.identificador)
+        observaciones = "Confirmo el faltante ficticio para supervisión posterior"
+        solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True,
+            arqueo_revisado=arqueo.identificador, confirmar_incidencias=True,
+            observaciones=observaciones, token_operacion=uuid.uuid4())
+        cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
+            arqueo_revisado=arqueo.identificador, solicitud=solicitud.identificador,
+            confirmar_incidencias=True, observaciones=observaciones)
         self.assertEqual(cerrada.arqueo_cierre.diferencia, Decimal("-10.00")); self.assertEqual(MovimientoCaja.objects.values().get(), original)
         self.assertEqual(resumen_jornada(actor=self.caja, jornada=cerrada)["efectivo_esperado"], Decimal("150.00"))
         from .services import resumen_inscripcion
@@ -103,7 +118,7 @@ class CierreAutonomoTests(RegistroHTTPBase):
         self.client.force_login(self.direccion)
         r = self.client.get(reverse("core:dashboard")); self.assertTrue(r.context["indicadores"]["caja"]["cierre_con_incidencias"])
         reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
-        self.assertContains(reporte, "Cerrado por"); self.assertContains(reporte, self.caja.username); self.assertContains(reporte, cerrada.observaciones_cierre)
+        self.assertContains(reporte, "Aprobado por supervisor"); self.assertContains(reporte, self.direccion.username); self.assertContains(reporte, cerrada.observaciones_cierre)
 
     def test_direccion_realiza_sorpresivo_sin_cobrar_y_revalida_el_corte(self):
         jornada = self.abrir(fondo="100.00"); registro = self.preinscribir()
@@ -147,9 +162,19 @@ class CierreAutonomoTests(RegistroHTTPBase):
         self.assertEqual(self.client.post(cierre_url, datos).status_code, 200)
         datos["motivo_fuera_fecha"] = "Resolución ficticia de jornada anterior tras verificar efectivo y movimientos"
         ahora = timezone.now(); self.assertEqual(self.client.post(cierre_url, datos).status_code, 302)
-        antigua.refresh_from_db(); self.assertTrue(antigua.cierre_autonomo)
+        antigua.refresh_from_db(); self.assertEqual(antigua.estado, "EN_ARQUEO")
+        solicitud = antigua.solicitudes_cierre.get(estado="PENDIENTE")
+        with self.assertRaises(PermissionDenied):
+            cerrar_caja(actor=self.direccion, jornada=antigua, confirmado=True,
+                arqueo_revisado=original.identificador, solicitud=solicitud.identificador,
+                motivo_fuera_fecha=datos["motivo_fuera_fecha"])
+        self.coordinacion.user_permissions.add(Permission.objects.get(codename="aprobar_cierre_caja"))
+        cerrar_caja(actor=self.coordinacion, jornada=antigua, confirmado=True,
+            arqueo_revisado=original.identificador, solicitud=solicitud.identificador,
+            motivo_fuera_fecha=datos["motivo_fuera_fecha"])
+        antigua.refresh_from_db(); self.assertFalse(antigua.cierre_autonomo)
         self.assertGreaterEqual(antigua.fecha_cierre, ahora); self.assertEqual(antigua.arqueo_cierre.contado_por_id, self.direccion.pk)
-        self.assertEqual(antigua.cerrada_por_id, self.caja.pk); self.assertEqual(ArqueoCaja.objects.filter(pk=original.pk).values().get(), anterior)
+        self.assertEqual(antigua.cerrada_por_id, self.coordinacion.pk); self.assertEqual(ArqueoCaja.objects.filter(pk=original.pk).values().get(), anterior)
         self.assertEqual(JornadaCaja.objects.filter(pk=historica.pk).values().get(), fila_cerrada)
         # El encabezado histórico conserva el significado de la aprobación anterior.
         self.client.force_login(self.direccion)

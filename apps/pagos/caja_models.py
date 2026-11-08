@@ -139,12 +139,22 @@ class JornadaCaja(EvidenciaMensual):
 
 
 class MovimientoCaja(EvidenciaMensual):
+    class TipoRetiro(models.TextChoices):
+        DEPOSITO = "DEPOSITO", "Depósito bancario"
+        PROVEEDOR = "PROVEEDOR", "Pago a proveedor"
+
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     referencia = models.CharField(max_length=38, default=referencia_movimiento_caja, unique=True, editable=False)
     jornada = models.ForeignKey(JornadaCaja, on_delete=models.PROTECT, related_name="movimientos")
     pago_inscripcion = models.OneToOneField("pagos.PagoInscripcion", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_caja")
     pago_evento = models.OneToOneField("pagos.PagoEvento", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_caja")
     pago_mensualidad = models.OneToOneField("pagos.PagoMensualidad", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_caja")
+    tipo_retiro = models.CharField(max_length=9, choices=TipoRetiro.choices, blank=True, default="", editable=False)
+    token_retiro = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    destinatario_retiro = models.CharField(max_length=200, blank=True, editable=False)
+    referencia_retiro = models.CharField(max_length=120, blank=True, editable=False)
+    motivo_retiro = models.TextField(max_length=2000, blank=True, editable=False)
+    observaciones_retiro = models.TextField(max_length=2000, blank=True, editable=False)
     monto = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))], editable=False)
     moneda = models.CharField(max_length=3, default="GTQ", editable=False)
     fecha = models.DateTimeField(editable=False)
@@ -156,23 +166,33 @@ class MovimientoCaja(EvidenciaMensual):
         verbose_name_plural = "entradas de caja"
         ordering = ("-fecha", "-pk")
         constraints = [
-            models.CheckConstraint(condition=Q(pago_inscripcion__isnull=False, pago_mensualidad__isnull=True,pago_evento__isnull=True) | Q(pago_inscripcion__isnull=True, pago_mensualidad__isnull=False,pago_evento__isnull=True) | Q(pago_inscripcion__isnull=True,pago_mensualidad__isnull=True,pago_evento__isnull=False), name="caja_movimiento_original_xor"),
+            models.CheckConstraint(condition=(Q(pago_inscripcion__isnull=False, pago_mensualidad__isnull=True, pago_evento__isnull=True, tipo_retiro="", token_retiro__isnull=True) | Q(pago_inscripcion__isnull=True, pago_mensualidad__isnull=False, pago_evento__isnull=True, tipo_retiro="", token_retiro__isnull=True) | Q(pago_inscripcion__isnull=True, pago_mensualidad__isnull=True, pago_evento__isnull=False, tipo_retiro="", token_retiro__isnull=True) | (Q(pago_inscripcion__isnull=True, pago_mensualidad__isnull=True, pago_evento__isnull=True, tipo_retiro__in=("DEPOSITO", "PROVEEDOR"), token_retiro__isnull=False) & ~Q(destinatario_retiro="") & ~Q(motivo_retiro=""))), name="caja_movimiento_original_xor"),
             models.CheckConstraint(condition=Q(monto__gt=0, moneda="GTQ"), name="caja_movimiento_positivo_gtq"),
         ]
         indexes = [models.Index(fields=("jornada", "recibido_por", "fecha"), name="caja_mov_jornada_receptor_idx")]
 
     @property
     def tipo_pago(self):
+        if self.tipo_retiro:
+            return self.tipo_retiro
         return "INSCRIPCION" if self.pago_inscripcion_id else ("EVENTO" if self.pago_evento_id else "MENSUALIDAD")
 
     @property
     def pago_original(self):
-        return self.pago_inscripcion if self.pago_inscripcion_id else (self.pago_evento if self.pago_evento_id else self.pago_mensualidad)
+        return self.pago_inscripcion if self.pago_inscripcion_id else (self.pago_evento if self.pago_evento_id else (self.pago_mensualidad if self.pago_mensualidad_id else None))
 
     def clean(self):
         super().clean()
         self._proteger_evidencia()
-        if sum(bool(x) for x in (self.pago_inscripcion_id,self.pago_mensualidad_id,self.pago_evento_id)) != 1:
+        if self.tipo_retiro:
+            if (self.tipo_retiro not in self.TipoRetiro.values or not self.token_retiro
+                    or any((self.pago_inscripcion_id, self.pago_mensualidad_id, self.pago_evento_id))
+                    or not self.destinatario_retiro.strip() or not self.motivo_retiro.strip()):
+                raise ValidationError("El retiro requiere tipo, destinatario, motivo y un token único.")
+            if self._state.adding and self.jornada.estado != JornadaCaja.Estado.ABIERTA:
+                raise ValidationError("El retiro requiere una jornada abierta.")
+            return
+        if sum(bool(x) for x in (self.pago_inscripcion_id,self.pago_mensualidad_id,self.pago_evento_id)) != 1 or self.token_retiro:
             raise ValidationError("La entrada debe corresponder a un único cobro confirmado.")
         pago = self.pago_original
         if pago.estado != "CONFIRMADO" or (self.monto, self.moneda, self.fecha, self.recibido_por_id) != (
@@ -199,6 +219,7 @@ class ArqueoCaja(EvidenciaMensual):
     total_contado = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0.00"))], editable=False)
     fondo_inicial = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     ingresos_brutos = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    retiros_total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"), editable=False)
     importe_reversiones = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     neto_academico = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     por_conciliar = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
@@ -213,8 +234,8 @@ class ArqueoCaja(EvidenciaMensual):
         ordering = ("-version", "-pk")
         constraints = [
             models.UniqueConstraint(fields=("jornada", "version"), name="caja_arqueo_version_unica"),
-            models.CheckConstraint(condition=Q(version__gte=1, total_contado__gte=0, fondo_inicial__gte=0, ingresos_brutos__gte=0, importe_reversiones__gte=0, neto_academico__gte=0, por_conciliar__gte=0, efectivo_esperado__gte=0), name="caja_arqueo_importes_validos"),
-            models.CheckConstraint(condition=Q(efectivo_esperado=Round(F("fondo_inicial") + F("ingresos_brutos"), precision=2)), name="caja_arqueo_fisico_bruto"),
+            models.CheckConstraint(condition=Q(version__gte=1, total_contado__gte=0, fondo_inicial__gte=0, ingresos_brutos__gte=0, retiros_total__gte=0, importe_reversiones__gte=0, neto_academico__gte=0, por_conciliar__gte=0, efectivo_esperado__gte=0), name="caja_arqueo_importes_validos"),
+            models.CheckConstraint(condition=Q(efectivo_esperado=Round(F("fondo_inicial") + F("ingresos_brutos") - F("retiros_total"), precision=2)), name="caja_arqueo_fisico_bruto"),
             models.CheckConstraint(condition=Q(diferencia=Round(F("total_contado") - F("efectivo_esperado"), precision=2)), name="caja_arqueo_diferencia_coherente"),
             models.CheckConstraint(condition=Q(neto_academico=Round(F("ingresos_brutos") - F("importe_reversiones"), precision=2), por_conciliar=F("importe_reversiones")), name="caja_arqueo_conciliacion"),
             models.CheckConstraint(condition=Q(diferencia=0) | ~Q(observaciones=""), name="caja_arqueo_diferencia_motivo"),

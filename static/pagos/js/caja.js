@@ -39,6 +39,7 @@
       invalid.hidden = valid;
       if (!valid) {
         Object.values(outputs).forEach(output => { output.textContent = "\u2014"; });
+        outputs.result.classList.remove("caja-count-balanced", "caja-count-shortage", "caja-count-surplus");
         return;
       }
       const total = totals.BILLETE + totals.MONEDA;
@@ -48,6 +49,8 @@
       outputs.total.textContent = money(total);
       outputs.difference.textContent = money(difference);
       outputs.result.textContent = difference > 0n ? "Sobrante" : difference < 0n ? "Faltante" : "Cuadrado";
+      outputs.result.classList.remove("caja-count-balanced", "caja-count-shortage", "caja-count-surplus");
+      outputs.result.classList.add(difference > 0n ? "caja-count-surplus" : difference < 0n ? "caja-count-shortage" : "caja-count-balanced");
     };
     count.addEventListener("input", event => {
       if (event.target.closest("[data-denomination-row]")) update();

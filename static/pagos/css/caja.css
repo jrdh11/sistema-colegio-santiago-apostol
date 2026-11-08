@@ -72,6 +72,10 @@
   .caja-count-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+.caja-count-balanced { color: #146c43; font-weight: 700; }
+.caja-count-shortage { color: #a61b29; font-weight: 700; }
+.caja-count-surplus { color: #7a4d00; font-weight: 700; }
+
 @media print {
   .caja-count-record-with-conciliations { break-inside: auto; }
   .caja-count-record-with-conciliations > .caja-count-record-heading { break-after: avoid; }

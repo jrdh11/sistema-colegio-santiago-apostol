@@ -105,13 +105,16 @@ def _jornada_operativa(jornada):
 
 
 def _corte_actual(jornada):
-    movimientos = [{"id": fila.pk, "identificador": str(fila.identificador), "referencia": fila.referencia, "monto": format(fila.monto, ".2f")} for fila in MovimientoCaja.objects.filter(jornada=jornada).order_by("pk")]
+    movimientos = [{"id": fila.pk, "identificador": str(fila.identificador), "referencia": fila.referencia, "monto": format(fila.monto, ".2f")} for fila in MovimientoCaja.objects.filter(jornada=jornada, tipo_retiro="").order_by("pk")]
+    retiros = [{"id": fila.pk, "identificador": str(fila.identificador), "referencia": fila.referencia, "monto": format(fila.monto, ".2f")} for fila in MovimientoCaja.objects.filter(jornada=jornada).exclude(tipo_retiro="").order_by("pk")]
     custodia = custodia_actual(jornada)
     corte = {"movimientos": movimientos, "custodia_id": str(custodia.identificador) if custodia else None, "fondo_inicial": format(jornada.fondo_inicial, ".2f")}
+    if retiros:
+        corte["retiros"] = retiros  # Mantiene idéntica la huella de cortes históricos sin retiros.
     huella = hashlib.sha256(json.dumps(corte, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     from decimal import Decimal
     bruto = sum((Decimal(fila["monto"]) for fila in movimientos), CERO)
-    return corte, huella, bruto, jornada.fondo_inicial + bruto
+    return corte, huella, bruto, jornada.fondo_inicial + bruto - sum((Decimal(fila["monto"]) for fila in retiros), CERO)
 
 
 def _operacion_bloqueada(operacion):
@@ -154,7 +157,7 @@ def _nuevo_corte(actor, jornada, tipo, token, receptor=None):
     if tipo == "CONTROL" and es_direccion_caja(actor):
         corte["finalidad"] = "SORPRESIVO"
     with _alta_custodia():
-        operacion = OperacionConteoCaja.objects.create(jornada=jornada, tipo=tipo, iniciado_por=actor, receptor=receptor, token_operacion=token, corte=corte, corte_huella=huella, fondo_inicial=jornada.fondo_inicial, ingresos_brutos=bruto, efectivo_esperado=esperado, vence_en=timezone.now() + timedelta(minutes=_minutos_reserva()) if tipo == "ENTREGA" else None)
+            operacion = OperacionConteoCaja.objects.create(jornada=jornada, tipo=tipo, iniciado_por=actor, receptor=receptor, token_operacion=token, corte=corte, corte_huella=huella, fondo_inicial=jornada.fondo_inicial, ingresos_brutos=bruto, retiros_total=sum((Decimal(fila["monto"]) for fila in corte.get("retiros", [])), CERO), efectivo_esperado=esperado, vence_en=timezone.now() + timedelta(minutes=_minutos_reserva()) if tipo == "ENTREGA" else None)
     _historial(operacion, actor, "", "BORRADOR", "Corte de entradas físicas y custodia registrado.", token)
     return operacion
 
@@ -231,6 +234,7 @@ def _situacion_entrega(operacion, jornada):
     coherente = (
         corte["custodia_id"] == operacion.corte["custodia_id"]
         and corte["fondo_inicial"] == operacion.corte["fondo_inicial"]
+        and corte.get("retiros", []) == operacion.corte.get("retiros", [])
         and corte["movimientos"][:len(originales)] == originales
     )
     posteriores = corte["movimientos"][len(originales):] if coherente else []

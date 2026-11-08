@@ -100,6 +100,7 @@ class PagoInscripcion(models.Model):
 from .mensual_models import Mensualidad, NotificacionMensualidad, PagoMensualidad, SolicitudParcialMensualidad  # noqa: E402,F401
 from .anulacion_models import NotificacionAnulacion, ReversionPago, SolicitudAnulacionPago  # noqa: E402,F401
 from .caja_models import ArqueoCaja, CajaInstitucional, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja  # noqa: E402,F401
+from .caja_control_models import CorteCaja, EvidenciaDepositoCaja, SolicitudCierreCaja, AutorizacionFondoCaja  # noqa: E402,F401
 from .custodia_models import ConciliacionEntregaCaja, DetalleDenominacionConteo, EventoCustodiaCaja, HistorialOperacionCaja, OperacionConteoCaja  # noqa: E402,F401
 
 from .beca_models import BecaEstudiante, HistorialBeca  # noqa: F401,E402

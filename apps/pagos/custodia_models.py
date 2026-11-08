@@ -81,6 +81,7 @@ class OperacionConteoCaja(EvidenciaCustodia):
     corte_huella = models.CharField(max_length=64, editable=False)
     fondo_inicial = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     ingresos_brutos = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    retiros_total = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"), editable=False)
     efectivo_esperado = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     total_contado = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
     diferencia = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
@@ -103,7 +104,7 @@ class OperacionConteoCaja(EvidenciaCustodia):
             models.UniqueConstraint(fields=("jornada",), condition=Q(tipo="ENTREGA", estado__in=("BORRADOR", "PENDIENTE")), name="custodia_una_entrega_pendiente"),
             models.CheckConstraint(condition=Q(tipo__in=("CONTROL", "ENTREGA"), estado__in=("BORRADOR", "PENDIENTE", "CONFIRMADA", "CANCELADA", "CADUCADA", "INVALIDADA")), name="custodia_tipo_estado_validos"),
             models.CheckConstraint(condition=Q(tipo="CONTROL", receptor__isnull=True, vence_en__isnull=True) | (Q(tipo="ENTREGA", receptor__isnull=False, vence_en__isnull=False) & ~Q(iniciado_por=F("receptor"))), name="custodia_receptor_distinto"),
-            models.CheckConstraint(condition=Q(fondo_inicial__gte=0, ingresos_brutos__gte=0, efectivo_esperado__gte=0, efectivo_esperado=Round(F("fondo_inicial") + F("ingresos_brutos"), precision=2)), name="custodia_corte_importes_validos"),
+            models.CheckConstraint(condition=Q(fondo_inicial__gte=0, ingresos_brutos__gte=0, retiros_total__gte=0, efectivo_esperado__gte=0, efectivo_esperado=Round(F("fondo_inicial") + F("ingresos_brutos") - F("retiros_total"), precision=2)), name="custodia_corte_importes_validos"),
             models.CheckConstraint(condition=Q(total_contado__isnull=True, diferencia__isnull=True, fecha_salida__isnull=True) | Q(total_contado__gte=0, diferencia=Round(F("total_contado") - F("efectivo_esperado"), precision=2), fecha_salida__isnull=False), name="custodia_conteo_coherente"),
             models.CheckConstraint(condition=Q(diferencia__isnull=True) | Q(diferencia=0) | ~Q(observaciones=""), name="custodia_diferencia_motivo"),
             models.CheckConstraint(condition=~Q(estado="CONFIRMADA") | (Q(tipo="CONTROL", fecha_salida__isnull=False) | (Q(tipo="ENTREGA", fecha_salida__isnull=False, fecha_recepcion__isnull=False) & ~Q(huella_sesion_salida="") & ~Q(huella_sesion_recepcion="") & ~Q(huella_sesion_salida=F("huella_sesion_recepcion")))), name="custodia_confirmacion_evidencia"),

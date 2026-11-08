@@ -25,6 +25,8 @@ def can_delegate_teacher_access(actor, teacher, identifier):
         return False
     if not has_institutional_permission(actor, identifier):
         return False
+    if identifier == "usuarios.aprobar_cierre_caja":
+        return True
     return any(
         module.key == definition.module_key and module.enabled and module.url_name
         and module.permission == identifier

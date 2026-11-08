@@ -1,7 +1,25 @@
 {% extends "pagos/caja/base.html" %}
-{% block title %}Confirmar cierre de caja{% endblock %}
+{% block title %}Revisión de cierre de caja{% endblock %}
 {% block enrollment_content %}
-<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Confirmar cierre</h2><span class="enrollment-cycle">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }}</span></div></header>
-<section class="enrollment-panel">{% include "pagos/caja/includes/resumen.html" with datos=resumen %}</section>{% include "pagos/caja/includes/desglose.html" with datos=resumen %}{% include "pagos/caja/includes/arqueos.html" %}
-{% if puede_cerrar_jornada %}{% include "pagos/mensualidades/includes/errores.html" %}{% if form.non_field_errors %}<p><a class="enrollment-link" href="{% url 'pagos:caja_revision' jornada.pk %}">Actualizar revisión del último arqueo</a></p>{% endif %}<form method="post" action="{% url 'pagos:caja_cerrar' jornada.pk %}" class="enrollment-panel payment-form" data-caja-submit><h3 class="section-title">Cierre definitivo de la jornada</h3><p class="field-help">Puedes confirmar tu propio conteo. El cierre es definitivo; las diferencias quedan registradas para supervisión de Dirección.</p>{% csrf_token %}{{ form.token_operacion }}{{ form.arqueo_revisado }}{% include "inscripciones/includes/campo.html" with field=form.observaciones %}{% if incidencias %}<label class="enrollment-check caja-confirmation" for="{{ form.confirmar_incidencias.id_for_label }}">{{ form.confirmar_incidencias }}<span>Confirmo la revisión de las diferencias y los importes por conciliar.</span></label>{% if form.confirmar_incidencias.errors %}<div class="enrollment-field-error" id="confirmar_incidencias-errors">{{ form.confirmar_incidencias.errors }}</div>{% endif %}{% endif %}{% if fuera_fecha %}<div class="caja-form-section">{% include "inscripciones/includes/campo.html" with field=form.motivo_fuera_fecha %}</div>{% endif %}<label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>Confirmo el cierre definitivo de esta jornada.</span></label>{% if form.confirmado.errors %}<div class="enrollment-field-error" id="confirmado-errors">{{ form.confirmado.errors }}</div>{% endif %}<div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Confirmar cierre</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Cancelar</a></div></form>{% elif not resumen.ultimo_arqueo %}<p class="caja-notice">Se requiere un arqueo antes de cerrar la caja.</p>{% else %}<p class="caja-notice">El cierre corresponde al personal con habilitación operativa vigente. Dirección puede consultar el conteo y supervisar las incidencias.</p>{% endif %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Revisión de cierre</h2><span class="enrollment-cycle">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }}</span></div></header>
+<section class="enrollment-panel">{% include "pagos/caja/includes/resumen.html" with datos=resumen %}</section>
+{% include "pagos/caja/includes/desglose.html" with datos=resumen %}
+{% include "pagos/caja/includes/arqueos.html" %}
+{% if solicitud_pendiente %}
+<section class="enrollment-panel"><h3 class="section-title">Cierre pendiente de supervisión</h3><p>Solicitado por {{ solicitud_pendiente.solicitado_por.get_full_name|default:solicitud_pendiente.solicitado_por.username }} · Arqueo {{ solicitud_pendiente.arqueo.version }}.</p>
+  {% if puede_aprobar_cierre and solicitud_pendiente.solicitado_por_id != request.user.pk and solicitud_pendiente.arqueo.contado_por_id != request.user.pk %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:caja_resolver_cierre' jornada.pk %}">Supervisar cierre</a>{% endif %}
+  {% if puede_cerrar_caja and solicitud_pendiente.solicitado_por_id == request.user.pk %}<a class="enrollment-link" href="{% url 'pagos:caja_cancelar_cierre' jornada.pk %}">Cancelar procedimiento con motivo</a>{% endif %}
+</section>
+{% elif puede_cerrar_jornada %}
+{% include "pagos/mensualidades/includes/errores.html" %}
+<form method="post" action="{% url 'pagos:caja_cerrar' jornada.pk %}" class="enrollment-panel payment-form" data-caja-submit>
+  <h3 class="section-title">Solicitar cierre supervisado</h3>{% csrf_token %}{{ form.token_operacion }}{{ form.arqueo_revisado }}
+  {% include "inscripciones/includes/campo.html" with field=form.observaciones %}
+  {% if incidencias %}<label class="enrollment-check caja-confirmation" for="{{ form.confirmar_incidencias.id_for_label }}">{{ form.confirmar_incidencias }}<span>{{ form.confirmar_incidencias.label }}</span></label>{% endif %}
+  {% if fuera_fecha %}{% include "inscripciones/includes/campo.html" with field=form.motivo_fuera_fecha %}{% endif %}
+  <label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>Confirmo la solicitud de cierre para revisión de otra persona.</span></label>
+  <div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Solicitar cierre</button><a class="enrollment-link" href="{% url 'pagos:caja_cancelar_cierre' jornada.pk %}">Cancelar procedimiento con motivo</a></div>
+</form>
+{% elif not resumen.ultimo_arqueo %}<section class="enrollment-panel"><p>Se requiere un arqueo antes de solicitar el cierre.</p>{% if puede_arqueo %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:caja_arqueo' jornada.pk %}">Realizar Arqueo</a>{% endif %}</section>
+{% else %}<p class="caja-notice">Un cajero habilitado debe solicitar el cierre. La aprobación corresponde a un supervisor distinto.</p>{% endif %}
 {% endblock %}

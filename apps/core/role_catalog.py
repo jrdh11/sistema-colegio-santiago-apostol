@@ -40,7 +40,7 @@ PERMISSION_DEFINITIONS = (
     PermissionDefinition("solicitar_anulacion_pago", "Solicitar anulación de pagos", "pagos"),
     PermissionDefinition("autorizar_anulacion_pago", "Autorizar anulación de pagos", "pagos", frozenset({DIRECTION})),
     PermissionDefinition("consultar_caja_general", "Consultar caja general", "pagos", frozenset({DIRECTION})),
-    PermissionDefinition("aprobar_cierre_caja", "Aprobar cierre de caja", "pagos", frozenset({DIRECTION})),
+    PermissionDefinition("aprobar_cierre_caja", "Aprobar cierre de caja", "pagos", frozenset({DIRECTION, ACADEMIC_COORDINATION, TEACHER}), delegable_to_teacher=True),
     PermissionDefinition("configurar_requisitos_documentales", "Configurar requisitos documentales", "documentacion", frozenset({DIRECTION, ACADEMIC_COORDINATION})),
     PermissionDefinition("registrar_documentacion", "Registrar documentación estudiantil", "documentacion", frozenset({DIRECTION, ACADEMIC_COORDINATION, SECRETARIAT})),
     PermissionDefinition("configurar_identidad_institucional", "Configurar identidad institucional", "identidad", frozenset({DIRECTION})),
@@ -91,6 +91,8 @@ def validate_catalog():
             if definition.required_roles and role not in definition.required_roles:
                 raise ValueError(f"Asignación incompatible con la política: {role}, {code}.")
     for definition in PERMISSION_DEFINITIONS:
+        if definition.codename == "aprobar_cierre_caja":
+            continue  # Delegación individual supervisora; nunca se asigna al grupo Docente.
         if definition.delegable_to_teacher and (
             definition.module_key != "inscripciones" or definition.required_roles
             or not definition.codename.startswith("consultar_")
