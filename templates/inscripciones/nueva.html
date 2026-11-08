@@ -7,6 +7,7 @@
   <div>{% if puede_consultar %}<a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a>{% endif %}<h2>Inscripción con pago completo</h2><span class="enrollment-cycle">Ciclo escolar {{ school_year }}</span></div>
   {% if puede_consultar and not estudiante_existente %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:buscar_estudiantes' %}">Buscar expediente existente</a>{% endif %}
   {% if puede_verificar_traslado %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:verificar_traslado' %}" target="_blank" rel="noopener">Verificar traslado sin matrícula</a>{% endif %}
+  {% if puede_importar_sire %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:importar_sire' %}">Precarga SIRE 2026</a>{% endif %}
 </header>
 {% include "inscripciones/includes/aviso_caja.html" %}
 {% if form.errors %}
@@ -27,16 +28,23 @@
 {% endif %}
 <form method="post" action="{% url 'inscripciones:nueva' %}{% if estudiante_existente %}?estudiante={{ estudiante_existente.numero_expediente }}{% endif %}" enctype="multipart/form-data" class="preenrollment-form" data-preenrollment-form data-local-today="{{ local_today }}" data-code-known="{{ estudiante_existente.codigo_personal|yesno:'true,false' }}" data-documentation-url="{% url 'inscripciones:documentacion_previa' %}">
   {% csrf_token %}
-  {{ form.token_registro }}{{ form.estudiante_existente }}{{ form.encargado_seleccion }}
+  {{ form.token_registro }}{{ form.estudiante_existente }}{{ form.encargado_seleccion }}{{ form.sire_seleccion }}
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">1</span><span class="section-label">Datos del estudiante</span></legend>
     {% if estudiante_existente %}
     <div class="existing-record-heading"><strong>{{ estudiante_existente.nombre_completo }}</strong><span class="enrollment-reference">{{ estudiante_existente.codigo_expediente }}</span></div>
     <dl class="record-data-grid"><div><dt>Fecha de nacimiento</dt><dd>{{ estudiante_existente.fecha_nacimiento|date:"d/m/Y" }}</dd></div><div><dt>Edad</dt><dd>{{ estudiante_existente.edad }} años</dd></div><div><dt>Sexo</dt><dd>{{ estudiante_existente.get_sexo_display }}</dd></div><div><dt>Código personal</dt><dd>{{ estudiante_existente.codigo_personal|default:"Sin registrar" }}</dd></div><div class="record-data-wide"><dt>Dirección</dt><dd>{{ estudiante_existente.direccion }}</dd></div>{% if estudiante_existente.posee_telefono_propio %}<div><dt>Teléfono propio</dt><dd>{{ estudiante_existente.telefono_propio|default:"Sin registrar" }}</dd></div>{% endif %}</dl>
     <p class="field-help">Se utilizará el expediente existente, sin modificar sus datos personales.</p>
     {% else %}
+    <div data-sire-search data-url="{% url 'inscripciones:buscar_sire' %}" class="guardian-search">
+      <p class="field-help">Antecedentes SIRE 2026: escribe el nombre para buscar registros precargados.</p>
+      <ul data-sire-results class="guardian-results" aria-label="Coincidencias SIRE"></ul>
+      <p data-sire-status role="status"></p>
+    </div>
     <div class="enrollment-form-grid">
       {% include "inscripciones/includes/campo.html" with field=form.nombres %}
-      {% include "inscripciones/includes/campo.html" with field=form.apellidos %}
+      {{ form.apellidos }}
+      {% include "inscripciones/includes/campo.html" with field=form.primer_apellido %}
+      {% include "inscripciones/includes/campo.html" with field=form.segundo_apellido %}
       {% include "inscripciones/includes/campo.html" with field=form.fecha_nacimiento %}
       <div class="enrollment-field"><span class="form-label" id="age-label">Edad</span><output class="enrollment-readonly" id="student-age" aria-labelledby="age-label" aria-live="polite">{% if edad_calculada != None %}{{ edad_calculada }} años{% else %}Se calcula con la fecha de nacimiento{% endif %}</output></div>
       {% include "inscripciones/includes/campo.html" with field=form.sexo %}
@@ -85,6 +93,7 @@
     {% include "inscripciones/includes/buscar_encargado.html" %}
     <div class="enrollment-form-grid">
       {% include "inscripciones/includes/campo.html" with field=form.parentesco %}
+      {% include "inscripciones/includes/campo.html" with field=form.familia %}
       <div class="dependent-field" data-other-relationship>{% include "inscripciones/includes/campo.html" with field=form.especificacion_parentesco %}</div>
       {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono %}
       {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono_alternativo %}

@@ -20,7 +20,7 @@ class Evento(EvidenciaEvento):
     fecha_evento = models.DateField(null=True, blank=True)
     fecha_limite = models.DateField()
     monto = models.DecimalField(max_digits=9, decimal_places=2)
-    modalidad = models.CharField(max_length=10, choices=(("ESTUDIANTE","Por estudiante"),("ENCARGADO","Por encargado principal")))
+    modalidad = models.CharField(max_length=10, choices=(("ESTUDIANTE","Por estudiante"),("FAMILIA","Por familia"),("ENCARGADO","Por encargado principal (histórico)")))
     alcance = models.CharField(max_length=10, choices=(("GENERAL","General"),("OFERTAS","Grados seleccionados")))
     ofertas = models.ManyToManyField("academico.OfertaAcademica", blank=True)
     voluntaria = models.BooleanField(default=True)
@@ -46,13 +46,14 @@ class SolicitudEvento(EvidenciaEvento):
     evento = models.ForeignKey(Evento,on_delete=models.PROTECT,related_name="solicitudes")
     estudiante = models.ForeignKey("estudiantes.Estudiante",on_delete=models.PROTECT,null=True,blank=True)
     encargado = models.ForeignKey("estudiantes.Encargado",on_delete=models.PROTECT,null=True,blank=True)
+    familia = models.ForeignKey("estudiantes.Familia", on_delete=models.PROTECT, null=True, blank=True)
     responsable = models.CharField(max_length=250)
     monto = models.DecimalField(max_digits=9,decimal_places=2)
     estado = models.CharField(max_length=12,default="INVITADA",choices=tuple((x,x.replace('_',' ').title()) for x in ("INVITADA","ACEPTADA","NO_PARTICIPA","PAGADA","ANULADA")))
     fecha = models.DateTimeField(auto_now_add=True)
     class Meta(EvidenciaMensual.Meta):
         abstract=False
-        constraints=[models.UniqueConstraint(fields=("evento","estudiante"),name="evento_unico_estudiante"),models.UniqueConstraint(fields=("evento","encargado"),name="evento_unico_encargado"),models.CheckConstraint(condition=Q(estudiante__isnull=False,encargado__isnull=True)|Q(estudiante__isnull=True,encargado__isnull=False),name="evento_destinatario_xor"),models.CheckConstraint(condition=Q(monto__gt=0),name="evento_solicitud_positiva")]
+        constraints=[models.UniqueConstraint(fields=("evento","estudiante"),name="evento_unico_estudiante"),models.UniqueConstraint(fields=("evento","encargado"),name="evento_unico_encargado"),models.UniqueConstraint(fields=("evento","familia"),name="evento_unico_familia"),models.CheckConstraint(condition=Q(estudiante__isnull=False,encargado__isnull=True,familia__isnull=True)|Q(estudiante__isnull=True,encargado__isnull=False,familia__isnull=True)|Q(estudiante__isnull=True,encargado__isnull=True,familia__isnull=False),name="evento_destinatario_xor"),models.CheckConstraint(condition=Q(monto__gt=0),name="evento_solicitud_positiva")]
     def clean(self):
         super().clean();self._proteger_evidencia()
         if self.monto!=self.evento.monto: raise ValidationError("El importe debe conservar el publicado.")
@@ -66,6 +67,7 @@ class ParticipanteEvento(EvidenciaEvento):
     oferta_original = models.ForeignKey("academico.OfertaAcademica",on_delete=models.PROTECT)
     oferta = models.CharField(max_length=300)
     encargado_original = models.ForeignKey("estudiantes.Encargado",on_delete=models.PROTECT,null=True,blank=True)
+    familia_original = models.ForeignKey("estudiantes.Familia", on_delete=models.PROTECT, null=True, blank=True)
     class Meta(EvidenciaMensual.Meta):
         abstract=False
         constraints=[models.UniqueConstraint(fields=("evento","estudiante"),name="evento_participante_unico")]

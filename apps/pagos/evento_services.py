@@ -6,6 +6,7 @@ from django.db import models
 from django.utils import timezone
 from apps.inscripciones.models import Inscripcion
 from apps.academico.models import OfertaAcademica
+from apps.estudiantes.models import FamiliaEstudiante
 from apps.usuarios.caja import tiene_habilitacion_anulacion
 from .evento_models import Evento,SolicitudEvento,ParticipanteEvento,HistorialEvento,PagoEvento,AnulacionEvento,ReversionEvento
 from . import evento_policy as policy
@@ -47,6 +48,7 @@ def destinatarios(evento):
     filas=Inscripcion.objects.filter(ciclo_escolar=evento.ciclo,estado="INSCRITO",fecha_formalizacion__isnull=False,formalizado_por__isnull=False).select_related("estudiante","oferta").order_by("estudiante_id")
     if evento.alcance=="OFERTAS": filas=filas.filter(oferta__in=evento.ofertas.all())
     grupos={};conflictos=[];vistos=set()
+    familias = {v.estudiante_id: v.familia for v in FamiliaEstudiante.objects.filter(ciclo=evento.ciclo).select_related("familia")} if evento.modalidad == "FAMILIA" else {}
     for ins in filas:
         # Formalización real vigente, sin inferirla de una etiqueta.
         from .models import PagoInscripcion
@@ -58,17 +60,23 @@ def destinatarios(evento):
         encargado=relacion.encargado if relacion else None
         if evento.modalidad=="ENCARGADO" and not encargado:
             conflictos.append("Falta encargado principal: "+ins.estudiante.codigo_expediente);continue
-        clave=encargado.pk if evento.modalidad=="ENCARGADO" else ins.estudiante_id
-        grupo=grupos.setdefault(clave,{"clave":clave,"responsable":encargado.nombre_completo if evento.modalidad=="ENCARGADO" else ins.estudiante.nombre_completo,"estudiantes":[]})
-        grupo["estudiantes"].append({"inscripcion":ins.pk,"estudiante":ins.estudiante_id,"nombre":ins.estudiante.nombre_completo,"oferta":str(ins.oferta),"oferta_id":ins.oferta_id,"encargado":encargado.pk if encargado else None})
+        if evento.modalidad == "FAMILIA" and ins.estudiante_id not in familias:
+            conflictos.append("Falta familia explícita del ciclo: " + ins.estudiante.codigo_expediente);continue
+        clave = familias[ins.estudiante_id].pk if evento.modalidad == "FAMILIA" else encargado.pk if evento.modalidad == "ENCARGADO" else ins.estudiante_id
+        responsable = str(familias[ins.estudiante_id]) if evento.modalidad == "FAMILIA" else encargado.nombre_completo if evento.modalidad == "ENCARGADO" else ins.estudiante.nombre_completo
+        grupo=grupos.setdefault(clave,{"clave":clave,"responsable":responsable,"estudiantes":[]})
+        grupo["estudiantes"].append({"inscripcion":ins.pk,"estudiante":ins.estudiante_id,"nombre":ins.estudiante.nombre_completo,"oferta":str(ins.oferta),"oferta_id":ins.oferta_id,"encargado":encargado.pk if encargado else None,"familia":familias[ins.estudiante_id].pk if evento.modalidad == "FAMILIA" else None})
     existentes={p.estudiante_id:p for p in ParticipanteEvento.objects.filter(evento=evento).select_related("solicitud")}
     for g in grupos.values():
         for i in g["estudiantes"]:
             previo=existentes.get(i["estudiante"])
             if previo and evento.modalidad=="ENCARGADO" and previo.encargado_original_id!=i["encargado"]:
                 conflictos.append("Cambió el encargado de un destinatario publicado; revisión institucional necesaria.")
-        if evento.modalidad=="ENCARGADO" and any(i["estudiante"] not in existentes for i in g["estudiantes"]):
-            if SolicitudEvento.objects.filter(evento=evento,encargado_id=g["clave"],pago__isnull=False).exists():
+            if previo and evento.modalidad=="FAMILIA" and previo.familia_original_id!=i["familia"]:
+                conflictos.append("Cambió la familia del destinatario publicado; requiere revisión.")
+        if evento.modalidad in ("ENCARGADO", "FAMILIA") and any(i["estudiante"] not in existentes for i in g["estudiantes"]):
+            campo = "familia_id" if evento.modalidad == "FAMILIA" else "encargado_id"
+            if SolicitudEvento.objects.filter(evento=evento,**{campo:g["clave"]},pago__isnull=False).exists():
                 conflictos.append("Una solicitud pagada no admite nuevos destinatarios; conservar su evidencia.")
     return list(grupos.values()),conflictos
 
@@ -94,14 +102,14 @@ def publicar(*,actor,evento,token,confirmado,agregar=False):
         if actual["conflictos"] or not actual["cantidad"]: raise ValidationError("Resuelve los conflictos y selecciona destinatarios elegibles.")
         creadas=[]
         for g in actual["grupos"]:
-            campo="encargado_id" if e.modalidad=="ENCARGADO" else "estudiante_id"
+            campo="familia_id" if e.modalidad=="FAMILIA" else "encargado_id" if e.modalidad=="ENCARGADO" else "estudiante_id"
             solicitud=SolicitudEvento.objects.filter(evento=e,**{campo:g["clave"]}).first()
             if solicitud is None:
                 solicitud=SolicitudEvento.objects.create(evento=e,**{campo:g["clave"]},responsable=g["responsable"],monto=e.monto)
                 creadas.append(solicitud.pk)
             for i in g["estudiantes"]:
                 if not ParticipanteEvento.objects.filter(evento=e,estudiante_id=i["estudiante"]).exists():
-                    ParticipanteEvento.objects.create(evento=e,solicitud=solicitud,inscripcion_id=i["inscripcion"],estudiante_id=i["estudiante"],nombre=i["nombre"],oferta=i["oferta"],oferta_original_id=i["oferta_id"],encargado_original_id=i["encargado"])
+                    ParticipanteEvento.objects.create(evento=e,solicitud=solicitud,inscripcion_id=i["inscripcion"],estudiante_id=i["estudiante"],nombre=i["nombre"],oferta=i["oferta"],oferta_original_id=i["oferta_id"],encargado_original_id=i["encargado"],familia_original_id=i["familia"])
         actualizar(e,estado="PUBLICADO",version=e.version+1)
         auditar(e,actor,accion,"Confirmación de destinatarios voluntarios",{"token":token,"solicitudes":creadas,"destinatarios":esperado["grupos"]})
         return e

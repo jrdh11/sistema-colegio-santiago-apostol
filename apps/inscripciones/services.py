@@ -3,11 +3,11 @@
 import uuid
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction, models
 
 from apps.academico.models import OfertaAcademica, TarifaAcademica
 from apps.core.permissions import has_institutional_permission
-from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado
+from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado, Familia, FamiliaEncargado, FamiliaEstudiante
 
 from .constants import STUDENT_FIELDS
 from .models import Inscripcion
@@ -73,6 +73,13 @@ def _registrar_expediente(*, actor, datos, token_registro):
                     raise ValidationError({"confirmar_nuevo": "Hay un posible expediente coincidente. Revisa antes de crear uno nuevo."})
                 estudiante_nuevo.save()
                 estudiante = estudiante_nuevo
+                if datos.get("sire_seleccion"):
+                    from apps.estudiantes.sire import validar_seleccion
+                    from apps.estudiantes.models import RegistroSIRE
+                    antecedente = validar_seleccion(actor=actor, seleccion=datos["sire_seleccion"],
+                        token=token_registro, datos=datos)
+                    if models.QuerySet(model=RegistroSIRE).filter(pk=antecedente.pk, estudiante__isnull=True).update(estudiante=estudiante) != 1:
+                        raise ValidationError("El antecedente SIRE ya fue utilizado.")
                 if datos.get("encargado_seleccion"):
                     from .encargados import validar_encargado
                     encargado = validar_encargado(actor=actor, seleccion=datos["encargado_seleccion"],
@@ -87,6 +94,14 @@ def _registrar_expediente(*, actor, datos, token_registro):
                     estudiante=estudiante, encargado=encargado, principal=True,
                     parentesco=datos.get("parentesco", ""), especificacion_parentesco=datos.get("especificacion_parentesco", ""),
                 )
+            familia = datos.get("familia")
+            if familia:
+                if not FamiliaEncargado.objects.filter(familia=familia, encargado=estudiante.encargado_principal.encargado).exists():
+                    raise ValidationError({"familia": "Selecciona una familia vinculada al encargado principal."})
+            else:
+                familia = Familia.objects.create(creada_por=actor)
+                FamiliaEncargado.objects.create(familia=familia, encargado=estudiante.encargado_principal.encargado, vinculada_por=actor)
+            FamiliaEstudiante.objects.create(familia=familia, estudiante=estudiante, ciclo=oferta.ciclo_escolar, vinculada_por=actor)
             if Inscripcion.objects.filter(estudiante=estudiante, ciclo_escolar=oferta.ciclo_escolar).exclude(estado=Inscripcion.Estado.ANULADO).exists():
                 raise ValidationError({"oferta": "El estudiante ya tiene una inscripción vigente en este ciclo escolar."})
             ingreso = {campo: datos[campo] for campo in CAMPOS_INGRESO if campo in datos}
@@ -118,7 +133,6 @@ def _registrar_expediente(*, actor, datos, token_registro):
                 tarifa=tarifa, costo_inscripcion=tarifa.inscripcion, costo_mensualidad=tarifa.mensualidad, moneda=tarifa.moneda,
             )
             if verificacion:
-                from django.db import models
                 from .traslado_models import VerificacionTraslado
                 if models.QuerySet(model=VerificacionTraslado).filter(pk=verificacion.pk,inscripcion__isnull=True).update(inscripcion=registro)!=1:
                     raise ValidationError('La verificación de traslado ya fue utilizada.')

@@ -6,11 +6,17 @@ from . import reportes_views
 from . import traslados
 from .documentacion_previa import previa
 from . import retiros
+from apps.estudiantes import sire
+from . import familias
 from apps.academico.tarifas import configurar as configurar_tarifas
 
 app_name = "inscripciones"
 
 urlpatterns = [
+    path("<int:pk>/familia/", familias.asignar_estudiante, name="asignar_familia"),
+    path("familias/<uuid:identificador>/encargados/", familias.vincular_encargado, name="vincular_familia"),
+    path("sire/importar/", sire.importar, name="importar_sire"),
+    path("sire/buscar/", sire.buscar_precarga, name="buscar_sire"),
     path("tarifas/2027/", configurar_tarifas, name="tarifas_2027"),
     path("<int:pk>/retirar/", retiros.registrar, name="retirar"),
     path('documentacion/previa/', previa, name='documentacion_previa'),

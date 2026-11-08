@@ -1,0 +1,17 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Asignar familia{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <h1>Familia del ciclo {{ inscripcion.ciclo_escolar.anio }}</h1>
+  <p>{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.estudiante.codigo_expediente }}</p>
+  {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+  <form method="post">{% csrf_token %}
+    <label for="familia">Familia</label><select class="form-select" name="familia" id="familia">
+      <option value="">Crear familia independiente</option>
+      {% for familia in opciones %}<option value="{{ familia.pk }}">{{ familia }}</option>{% endfor %}
+    </select>
+    <label class="d-block mt-3"><input type="checkbox" name="confirmar" required> Confirmo esta agrupación familiar del ciclo.</label>
+    <button class="btn btn-primary mt-2" type="submit">Asignar familia</button>
+  </form>
+</main>
+{% endblock %}

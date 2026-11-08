@@ -4,6 +4,52 @@
   const form = document.querySelector("[data-preenrollment-form]");
   if (!form) return;
   const field = name => form.elements.namedItem(name);
+  const sire = form.querySelector("[data-sire-search]");
+  if (sire) {
+    const results = sire.querySelector("[data-sire-results]");
+    const status = sire.querySelector("[data-sire-status]");
+    const selection = field("sire_seleccion");
+    let serial = 0, timer;
+    const clearSelection = () => { selection.value = ""; results.replaceChildren(); };
+    ["nombres", "primer_apellido", "segundo_apellido", "fecha_nacimiento", "codigo_personal", "sexo"].forEach(name => {
+      field(name)?.addEventListener("input", clearSelection);
+    });
+    field("nombres")?.addEventListener("input", () => {
+      clearTimeout(timer); const current = ++serial, q = field("nombres").value.trim();
+      if (q.length < 3) return;
+      timer = setTimeout(async () => {
+        try {
+          const params = new URLSearchParams({q, token: field("token_registro").value});
+          const response = await fetch(`${sire.dataset.url}?${params}`, {credentials: "same-origin", cache: "no-store"});
+          if (!response.ok || response.redirected) throw new Error();
+          const data = await response.json();
+          if (serial !== current) return;
+          results.replaceChildren();
+          data.resultados.forEach(item => {
+            const li = document.createElement("li"), button = document.createElement("button");
+            button.type = "button"; button.className = "enrollment-button enrollment-button-secondary";
+            button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}`;
+            button.disabled = !item.seleccionable;
+            button.addEventListener("click", () => {
+              if (item.tipo === "EXPEDIENTE") {
+                window.location.assign(`${window.location.pathname}?estudiante=${encodeURIComponent(item.expediente)}`);
+                return;
+              }
+              const values = {nombres: item.nombres, primer_apellido: item.primer_apellido,
+                segundo_apellido: item.segundo_apellido, fecha_nacimiento: item.fecha_nacimiento,
+                codigo_personal: item.codigo, sexo: item.sexo,
+                apellidos: item.primer_apellido ? "" : item.apellidos};
+              for (const [name, value] of Object.entries(values)) if (value && field(name)) field(name).value = value;
+              selection.value = item.seleccion; results.replaceChildren();
+              status.textContent = "Antecedente seleccionado. Completa los datos faltantes y verifica la identidad.";
+            });
+            li.append(button); results.append(li);
+          });
+          status.textContent = data.resultados.length ? "Selecciona el antecedente correcto." : "Sin antecedentes coincidentes.";
+        } catch { if (serial === current) status.textContent = "No se pudo consultar la precarga."; }
+      }, 300);
+    });
+  }
   const search = form.querySelector("[data-guardian-search]");
   if (search) {
     const input = field("encargado_nombre_completo");
@@ -13,6 +59,8 @@
     const clear = search.querySelector("[data-guardian-clear]");
     const shared = search.querySelector("[data-guardian-shared]");
     const selection = field("encargado_seleccion");
+    const family = field("familia");
+    const resetFamilies = () => { if (family) family.replaceChildren(new Option("Crear familia independiente", "")); };
     const phones = ["telefono", "telefono_alternativo"];
     let page = 1, query = "", generation = 0, timer;
     input.setAttribute("aria-controls", "guardian-results");
@@ -24,6 +72,7 @@
     };
     const invalidate = () => {
       ++generation; clearTimeout(timer); resetResults();
+      resetFamilies();
       if (selection.value) {
         selection.value = ""; lock(false);
         phones.forEach(name => { field(`encargado_${name}`).value = ""; });
@@ -53,6 +102,8 @@
             input.value = contact.nombre_completo;
             phones.forEach(name => { field(`encargado_${name}`).value = contact[name]; field(`encargado_${name}`).dispatchEvent(new Event("input")); });
             selection.value = contact.seleccion; lock(true);
+            resetFamilies();
+            if (family) contact.familias.forEach(item => family.add(new Option(item.nombre, item.id)));
             field("parentesco").value = ""; field("especificacion_parentesco").value = "";
             field("parentesco").dispatchEvent(new Event("change"));
             resetResults();

@@ -47,6 +47,7 @@ def _context(request, **extra):
     from apps.academico.tarifas import autoridad
     return {
         'puede_verificar_traslado':puede_verificar(request.user),
+        'puede_importar_sire':has_institutional_permission(request.user, "usuarios.autorizar_correcciones_inscripcion"),
         'puede_configurar_tarifas':autoridad(request.user),
         **dashboard_context(request), "modulo_actual": "inscripciones", "school_year": "Según la oferta académica",
         "puede_consultar": has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
@@ -276,6 +277,7 @@ def ficha(request, pk):
     from apps.documentacion.services import resumen_documentacion
     documentos = resumen_documentacion(actor=request.user, inscripcion=registro) if puede_consultar_documentacion(request.user) else None
     from .retiros import puede_retirar
+    from apps.estudiantes.models import FamiliaEstudiante
     puede_ver_pagos = puede_consultar_pagos(request.user)
     resumen = resumen_inscripcion(registro) if puede_ver_pagos else None
     return render(request, "inscripciones/ficha.html", _context(
@@ -284,6 +286,10 @@ def ficha(request, pk):
         resumen_documentos=documentos,
         puede_retirar=registro.estado == "INSCRITO" and puede_retirar(request.user),
         relacion_principal=_principal(registro.estudiante),
+        familia_ciclo=FamiliaEstudiante.objects.filter(estudiante=registro.estudiante,
+            ciclo=registro.ciclo_escolar).select_related("familia").first(),
+        puede_vincular_familia=has_institutional_permission(request.user,
+            "usuarios.autorizar_correcciones_inscripcion"),
         puede_solicitar_correccion=puede_solicitar(request.user),
         puede_consultar_correcciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
         puede_consultar_pagos=puede_ver_pagos, resumen_pagos=resumen,
@@ -313,6 +319,7 @@ def _aviso_caja_registro(actor):
 @require_http_methods(("GET",))
 def buscar_encargados(request):
     from .encargados import CAMPOS, autorizar_encargados, encargados_disponibles, seleccion_encargado
+    from apps.estudiantes.models import FamiliaEncargado
     autorizar_encargados(request.user)
     if any(k not in {"q", "page", "token_registro"} or len(request.GET.getlist(k)) != 1 for k in request.GET):
         return JsonResponse({"error": "Parámetros no válidos."}, status=400)
@@ -338,6 +345,13 @@ def buscar_encargados(request):
         normalizada = ''.join(c for c in unicodedata.normalize('NFD', palabra.lower()) if not unicodedata.combining(c))
         contactos = contactos.filter(Q(nombre_busqueda__contains=normalizada) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
     filas = list(contactos.order_by("nombre_completo", "pk")[(page-1)*10:page*10+1])
+    familias = FamiliaEncargado.objects.filter(encargado_id__in=[e.pk for e in filas[:10]]).select_related("familia").prefetch_related("familia__estudiantes__estudiante")
+    por_encargado = {}
+    for vinculo in familias:
+        integrantes = [m.estudiante.nombre_completo for m in vinculo.familia.estudiantes.all()][:3]
+        nombre = str(vinculo.familia) + (" · " + ", ".join(integrantes) if integrantes else "")
+        por_encargado.setdefault(vinculo.encargado_id, []).append({"id": vinculo.familia_id, "nombre": nombre})
     return JsonResponse({"resultados": [{**{c: getattr(e, c) for c in CAMPOS}, "referencia": e.pk,
+                         "familias": por_encargado.get(e.pk, []),
                          "seleccion": seleccion_encargado(request.user, e, token)} for e in filas[:10]],
                          "siguiente": len(filas) > 10, "pagina": page})

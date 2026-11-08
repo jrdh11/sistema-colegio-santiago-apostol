@@ -1,0 +1,14 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Vincular encargado a familia{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <h1>{{ familia }}</h1>
+  {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+  <h2 class="h5">Estudiantes vinculados</h2>
+  <ul>{% for miembro in estudiantes %}<li>{{ miembro.estudiante.nombre_completo }} · {{ miembro.ciclo.anio }}</li>{% empty %}<li>Sin estudiantes vinculados.</li>{% endfor %}</ul>
+  <h2 class="h5">Encargados vinculados</h2>
+  <ul>{% for vinculo in vinculos %}<li>{{ vinculo.encargado.nombre_completo }} · {{ vinculo.vinculada_en|date:"d/m/Y H:i" }}</li>{% endfor %}</ul>
+  <form method="get"><label for="q">Buscar otro encargado</label><input class="form-control" id="q" name="q" value="{{ q }}" minlength="3" maxlength="100"><button class="btn btn-secondary mt-2" type="submit">Buscar</button></form>
+  {% for contacto in contactos %}<form method="post" class="mt-2">{% csrf_token %}<input type="hidden" name="encargado" value="{{ contacto.pk }}"><label><input type="checkbox" name="confirmar" required> Vincular a {{ contacto.nombre_completo }} · contacto {{ contacto.pk }}</label><button class="btn btn-primary ms-2" type="submit">Vincular</button></form>{% endfor %}
+</main>
+{% endblock %}

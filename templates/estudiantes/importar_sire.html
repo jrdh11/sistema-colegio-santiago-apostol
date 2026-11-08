@@ -1,0 +1,38 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Antecedentes SIRE{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <h1>Precarga SIRE 2026</h1>
+  {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
+  {% if not lote %}
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <label for="archivo">Archivo XLSX oficial</label><input class="form-control" type="file" id="archivo" name="archivo" accept=".xlsx" required>
+      <button class="btn btn-primary mt-3" type="submit" name="accion" value="CARGAR">Cargar para revisión</button>
+    </form>
+  {% else %}
+    <p>Archivo: {{ lote.nombre_archivo }} · {{ lote.get_estado_display }}</p>
+    {% if lote.estado == "BORRADOR" %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote.identificador }}">
+        <div class="row g-2">
+          {% for campo in campos %}<div class="col-12 col-md-6"><label for="col-{{ campo }}">{{ campo }}</label>
+            <select class="form-select" name="{{ campo }}" id="col-{{ campo }}"><option value="">Sin columna</option>
+              {% for encabezado in lote.encabezados %}<option value="{{ forloop.counter0 }}">{{ forloop.counter }}. {{ encabezado }}</option>{% endfor %}
+            </select></div>{% endfor %}
+        </div>
+        <button class="btn btn-primary mt-3" type="submit" name="accion" value="MAPEAR">Revisar correspondencia</button>
+      </form>
+      {% if lote.correspondencia %}
+        <h2 class="h4 mt-4">Vista previa: primeras 25 filas</h2>
+        <p>Omitidos por código duplicado: {{ conteo_omitidos }} · Con datos para revisar: {{ conteo_incidencias }}</p>
+        <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Fila</th><th>Datos reconocidos</th><th>Resultado</th></tr></thead><tbody>
+          {% for fila in muestra %}<tr><td>{{ fila.fila }}</td><td>{{ fila.datos }}</td><td>{% if fila.omitido %}Omitir{% elif fila.incidencias %}Precarga con incidencias{% else %}Precarga válida{% endif %}{% for incidencia in fila.incidencias %}<br>{{ incidencia }}{% endfor %}</td></tr>{% endfor %}
+        </tbody></table></div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote.identificador }}">
+          <label><input type="checkbox" name="confirmar" required> Confirmo la importación de estos antecedentes; no se crean matrículas ni pagos.</label>
+          <button class="btn btn-primary" type="submit" name="accion" value="CONFIRMAR">Importar antecedentes</button>
+        </form>
+      {% endif %}
+    {% else %}<p>Importados: {{ lote.importados }} · Omitidos: {{ lote.omitidos }} · Con incidencias: {{ lote.errores }}</p>{% endif %}
+  {% endif %}
+</main>
+{% endblock %}

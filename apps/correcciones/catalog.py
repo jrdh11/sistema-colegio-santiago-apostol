@@ -18,6 +18,8 @@ class CampoCorregible:
 _DEFINICIONES = (
     ("estudiante.nombres", "Nombres", "Estudiante"),
     ("estudiante.apellidos", "Apellidos", "Estudiante"),
+    ("estudiante.primer_apellido", "Primer apellido", "Estudiante"),
+    ("estudiante.segundo_apellido", "Segundo apellido", "Estudiante"),
     ("estudiante.fecha_nacimiento", "Fecha de nacimiento", "Estudiante"),
     ("estudiante.sexo", "Sexo", "Estudiante"),
     ("estudiante.codigo_personal", "Código personal", "Estudiante"),

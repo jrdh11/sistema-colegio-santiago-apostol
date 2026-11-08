@@ -8,6 +8,7 @@
 <header class="enrollment-heading">
   <div><h2>Inscripciones</h2><span class="enrollment-cycle">Ciclo escolar {{ school_year }}</span></div>
   <div class="enrollment-actions">
+    {% if puede_importar_sire %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:importar_sire' %}">Precarga SIRE 2026</a>{% endif %}
     <a class="enrollment-button enrollment-button-secondary" href="#registros">Ver inscritos</a>
     {% if puede_registrar %}<a class="enrollment-button enrollment-button-primary" href="{% url 'inscripciones:nueva' %}">{% include "includes/icon.html" with name="enrollment" %}Inscribir estudiante</a>{% endif %}
   </div>

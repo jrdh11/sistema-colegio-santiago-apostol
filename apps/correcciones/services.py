@@ -167,6 +167,12 @@ def _candidatos_validados(entidades, propuestas):
             raise ValidationError("El valor propuesto no corresponde al campo seleccionado.")
         campo = candidato._meta.get_field(definicion.atributo)
         setattr(candidato, definicion.atributo, campo.to_python(valor))
+    if {"estudiante.primer_apellido", "estudiante.segundo_apellido"} & propuestas.keys():
+        estudiante = candidatos["estudiante"]
+        if not estudiante.primer_apellido.strip():
+            raise ValidationError("El primer apellido verificado es obligatorio.")
+        estudiante.apellidos = f"{estudiante.primer_apellido} {estudiante.segundo_apellido}".strip()
+        estudiante.apellidos_pendientes_revision = False
     if {"encargado.nombres", "encargado.apellidos"} & propuestas.keys() and "encargado.nombre_completo" not in propuestas:
         encargado = candidatos["encargado"]
         encargado.nombre_completo = f"{encargado.nombres} {encargado.apellidos}".strip()
@@ -264,9 +270,12 @@ def _aplicar_cambios_validos(solicitud, candidatos, actor):
     if any(clave.startswith("estudiante.") for clave in claves):
         cambios = {
             atributo: getattr(estudiante, atributo)
-            for atributo in ("nombres", "apellidos", "fecha_nacimiento", "sexo", "codigo_personal", "direccion", "telefono_propio")
+            for atributo in ("nombres", "apellidos", "primer_apellido", "segundo_apellido", "fecha_nacimiento", "sexo", "codigo_personal", "direccion", "telefono_propio")
             if f"estudiante.{atributo}" in claves
         }
+        if {"estudiante.primer_apellido", "estudiante.segundo_apellido"} & claves:
+            cambios["apellidos"] = estudiante.apellidos
+            cambios["apellidos_pendientes_revision"] = False
         if "estudiante.telefono_propio" in claves:
             cambios["posee_telefono_propio"] = estudiante.posee_telefono_propio
         cambios["actualizado_en"] = timezone.now()

@@ -53,6 +53,9 @@ class Estudiante(ExpedienteValidado):
     numero_expediente = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     nombres = models.CharField(max_length=120)
     apellidos = models.CharField(max_length=120)
+    primer_apellido = models.CharField(max_length=120, blank=True)
+    segundo_apellido = models.CharField(max_length=120, blank=True)
+    apellidos_pendientes_revision = models.BooleanField(default=True, editable=False)
     fecha_nacimiento = models.DateField()
     sexo = models.CharField(max_length=6, choices=Sexo.choices)
     codigo_personal = models.CharField("código personal", max_length=64, unique=True, null=True, blank=True)
@@ -84,13 +87,20 @@ class Estudiante(ExpedienteValidado):
         super().clean()
         self._validar_datos_corregibles()
         self.proteger_datos((
-            "numero_expediente", "nombres", "apellidos", "fecha_nacimiento", "sexo",
+            "numero_expediente", "nombres", "apellidos", "primer_apellido", "segundo_apellido",
+            "apellidos_pendientes_revision", "fecha_nacimiento", "sexo",
             "codigo_personal", "fotografia", "telefono_propio", "posee_telefono_propio", "direccion",
         ))
 
     def _validar_datos_corregibles(self):
         """Validación privada para el servicio auditado; no permite guardar cambios."""
         self.nombres, self.apellidos = normalizar_nombre(self.nombres), normalizar_nombre(self.apellidos)
+        self.primer_apellido = normalizar_nombre(self.primer_apellido)
+        self.segundo_apellido = normalizar_nombre(self.segundo_apellido)
+        if self.primer_apellido and not self.apellidos_pendientes_revision:
+            esperado = normalizar_nombre(f"{self.primer_apellido} {self.segundo_apellido}")
+            if self.apellidos != esperado:
+                raise ValidationError({"apellidos": "Los apellidos no coinciden con sus campos estructurados."})
         self.codigo_personal = (self.codigo_personal or "").strip().upper() or None
         self.telefono_propio = (self.telefono_propio or "").strip()
         errores = {}
@@ -148,6 +158,8 @@ class Encargado(ExpedienteValidado):
     nombre_completo = models.CharField(max_length=241, blank=True, default="")
     nombres = models.CharField(max_length=120, blank=True)
     apellidos = models.CharField(max_length=120, blank=True)
+    primer_apellido = models.CharField(max_length=120, blank=True)
+    segundo_apellido = models.CharField(max_length=120, blank=True)
     telefono = models.CharField("teléfono", max_length=8, validators=[telefono_guatemala])
     telefono_alternativo = models.CharField("teléfono alternativo", max_length=8, blank=True, validators=[telefono_guatemala])
     creado_en = models.DateTimeField(auto_now_add=True)
@@ -158,7 +170,7 @@ class Encargado(ExpedienteValidado):
     def clean(self):
         super().clean()
         self._validar_datos_corregibles()
-        self.proteger_datos(("nombre_completo", "nombres", "apellidos", "telefono", "telefono_alternativo"))
+        self.proteger_datos(("nombre_completo", "nombres", "apellidos", "primer_apellido", "segundo_apellido", "telefono", "telefono_alternativo"))
 
     def _validar_datos_corregibles(self):
         self.nombres, self.apellidos = normalizar_nombre(self.nombres), normalizar_nombre(self.apellidos)
@@ -177,11 +189,15 @@ class EstudianteEncargado(ExpedienteValidado):
     class Parentesco(models.TextChoices):
         PADRE = "PADRE", "Padre"
         MADRE = "MADRE", "Madre"
+        ABUELO = "ABUELO", "Abuelo(a)"
+        TIO = "TIO", "Tío(a)"
+        HERMANO = "HERMANO", "Hermano(a)"
+        PRIMO = "PRIMO", "Primo(a)"
         OTRO = "OTRO", "Otro encargado"
 
     estudiante = models.ForeignKey(Estudiante, on_delete=models.PROTECT, related_name="encargados")
     encargado = models.ForeignKey(Encargado, on_delete=models.PROTECT, related_name="estudiantes")
-    parentesco = models.CharField(max_length=5, choices=Parentesco.choices)
+    parentesco = models.CharField(max_length=7, choices=Parentesco.choices)
     especificacion_parentesco = models.CharField("especificación de parentesco", max_length=100, blank=True)
     principal = models.BooleanField(default=False)
 
@@ -191,7 +207,7 @@ class EstudianteEncargado(ExpedienteValidado):
         constraints = [
             models.UniqueConstraint(fields=["estudiante", "encargado"], name="est_encargado_vinculo_unico"),
             models.UniqueConstraint(fields=["estudiante"], condition=Q(principal=True), name="est_encargado_principal_unico"),
-            models.CheckConstraint(condition=Q(parentesco__in=["PADRE", "MADRE", "OTRO"]), name="est_parentesco_valido"),
+            models.CheckConstraint(condition=Q(parentesco__in=["PADRE", "MADRE", "ABUELO", "TIO", "HERMANO", "PRIMO", "OTRO"]), name="est_parentesco_valido"),
             models.CheckConstraint(condition=~Q(parentesco="OTRO") | ~Q(especificacion_parentesco=""), name="est_parentesco_otro_detalle"),
         ]
 
@@ -213,3 +229,65 @@ class EstudianteEncargado(ExpedienteValidado):
 
     def __str__(self):
         return f"{self.estudiante.codigo_expediente} · {self.encargado.nombre_completo}"
+
+
+class Familia(models.Model):
+    """Agrupación explícita; compartir encargado, apellido o domicilio no la crea."""
+
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    creada_por = models.ForeignKey("usuarios.Usuario", on_delete=models.PROTECT)
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Familia {self.identificador.hex[:8].upper()}"
+
+
+class FamiliaEncargado(models.Model):
+    familia = models.ForeignKey(Familia, on_delete=models.PROTECT, related_name="encargados")
+    encargado = models.ForeignKey(Encargado, on_delete=models.PROTECT, related_name="familias")
+    vinculada_por = models.ForeignKey("usuarios.Usuario", on_delete=models.PROTECT)
+    vinculada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("familia", "encargado"), name="familia_encargado_unico")]
+
+
+class FamiliaEstudiante(models.Model):
+    familia = models.ForeignKey(Familia, on_delete=models.PROTECT, related_name="estudiantes")
+    estudiante = models.ForeignKey(Estudiante, on_delete=models.PROTECT, related_name="familias")
+    ciclo = models.ForeignKey("academico.CicloEscolar", on_delete=models.PROTECT)
+    vinculada_por = models.ForeignKey("usuarios.Usuario", on_delete=models.PROTECT)
+    vinculada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("estudiante", "ciclo"), name="familia_estudiante_ciclo_unico")]
+
+
+class ImportacionSIRE(models.Model):
+    """Archivo recibido en privado; solo persisten sus filas de precarga, no el XLSX."""
+
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    nombre_archivo = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64, unique=True)
+    encabezados = models.JSONField(default=list)
+    filas = models.JSONField(default=list)
+    correspondencia = models.JSONField(default=dict)
+    estado = models.CharField(max_length=10, choices=(("BORRADOR", "Borrador"), ("CONFIRMADA", "Confirmada")), default="BORRADOR")
+    creada_por = models.ForeignKey("usuarios.Usuario", on_delete=models.PROTECT)
+    creada_en = models.DateTimeField(auto_now_add=True)
+    confirmada_en = models.DateTimeField(null=True, blank=True)
+    importados = models.PositiveIntegerField(default=0)
+    omitidos = models.PositiveIntegerField(default=0)
+    errores = models.PositiveIntegerField(default=0)
+
+
+class RegistroSIRE(models.Model):
+    importacion = models.ForeignKey(ImportacionSIRE, on_delete=models.PROTECT, related_name="registros")
+    fila = models.PositiveIntegerField()
+    datos = models.JSONField(default=dict)
+    incidencias = models.JSONField(default=list)
+    codigo_personal = models.CharField(max_length=64, blank=True, db_index=True)
+    estudiante = models.ForeignKey(Estudiante, on_delete=models.PROTECT, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("importacion", "fila"), name="sire_fila_unica")]

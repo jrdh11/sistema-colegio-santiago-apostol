@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.academico.models import Carrera, CicloEscolar, Grado, Jornada, NivelEducativo, OfertaAcademica
 from apps.core.permissions import has_institutional_permission
 from apps.estudiantes.fotografias import MAX_FOTO_BYTES, preparar_fotografia
-from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado
+from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado, Familia, FamiliaEncargado
 from apps.pagos.forms import PagoInicialForm
 from apps.pagos.policy import puede_registrar_cobro
 
@@ -39,7 +39,9 @@ from apps.pagos.beca_forms import CapturaBecaForm
 
 class PreinscripcionForm(CapturaBecaForm):
     nombres = forms.CharField(label="Nombres", max_length=120)
-    apellidos = forms.CharField(label="Apellidos", max_length=120)
+    apellidos = forms.CharField(label="Apellidos", max_length=120, required=False, widget=forms.HiddenInput)
+    primer_apellido = forms.CharField(label="Primer apellido", max_length=120, required=False)
+    segundo_apellido = forms.CharField(label="Segundo apellido", max_length=120, required=False)
     fecha_nacimiento = forms.DateField(label="Fecha de nacimiento", input_formats=("%Y-%m-%d",), widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
     sexo = forms.ChoiceField(label="Sexo", choices=(("", "Selecciona"), ("HOMBRE", "Hombre"), ("MUJER", "Mujer")))
     codigo_personal = forms.CharField(label="Código personal", max_length=64, required=False)
@@ -68,10 +70,13 @@ class PreinscripcionForm(CapturaBecaForm):
     encargado_apellidos = forms.CharField(max_length=120, required=False, widget=forms.HiddenInput)
     encargado_telefono = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono del encargado", error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
     encargado_telefono_alternativo = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono alternativo", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8}))
-    parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), ("PADRE", "Padre"), ("MADRE", "Madre"), ("OTRO", "Otro encargado")))
+    parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), *EstudianteEncargado.Parentesco.choices))
+    familia = forms.ModelChoiceField(label="Familia", queryset=Familia.objects.none(), required=False,
+        empty_label="Crear familia independiente")
     especificacion_parentesco = forms.CharField(label="Especifica la relación", max_length=100, required=False)
     observaciones = forms.CharField(label="Observaciones internas", max_length=3000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
     encargado_seleccion = forms.CharField(required=False, max_length=1000, widget=forms.HiddenInput)
+    sire_seleccion = forms.CharField(required=False, max_length=1000, widget=forms.HiddenInput)
     estudiante_existente = forms.UUIDField(required=False, widget=forms.HiddenInput)
     token_registro = forms.UUIDField(widget=forms.HiddenInput)
     confirmar_nuevo = forms.BooleanField(label="Confirmo que corresponde a otro estudiante y deseo crear un nuevo expediente", required=False)
@@ -88,6 +93,18 @@ class PreinscripcionForm(CapturaBecaForm):
         self.fields["encargado_nombre_completo"].required = not self.estudiante and (
             not self.is_bound or "encargado_nombre_completo" in self.data
         )
+        seleccion = self.data.get("encargado_seleccion") if self.is_bound else ""
+        if seleccion:
+            from django.core import signing
+            try:
+                firmado = signing.loads(seleccion, salt="inscripciones.encargado.seleccion.v1", max_age=7200)
+                self.fields["familia"].queryset = Familia.objects.filter(
+                    encargados__encargado_id=firmado["encargado"]
+                ) if firmado["actor"] == actor.pk else Familia.objects.none()
+            except (signing.BadSignature, KeyError, TypeError):
+                self.fields["familia"].queryset = Familia.objects.none()
+        else:
+            self.fields["familia"].queryset = Familia.objects.none()
         self.fields["telefono_propio"].help_text = "Opcional. Si lo proporcionas, escribe ocho dígitos."
         self.puede_cobrar = puede_registrar_cobro(actor)
         self.fields.update({name: deepcopy(field) for name, field in PagoInicialForm.base_fields.items()})
@@ -98,8 +115,9 @@ class PreinscripcionForm(CapturaBecaForm):
             self.fields[campo].queryset = model.objects.filter(pk__in=ofertas.values_list(f"{campo}_id", flat=True)).distinct()
         if self.estudiante:
             for name in (*STUDENT_FIELDS, *GUARDIAN_FIELDS):
-                self.fields[name].required = False
-                self.fields[name].disabled = True
+                if name in self.fields:
+                    self.fields[name].required = False
+                    self.fields[name].disabled = True
             self.initial["estudiante_existente"] = self.estudiante.numero_expediente
         for name, field in self.fields.items():
             if isinstance(field.widget, forms.HiddenInput):
@@ -132,6 +150,16 @@ class PreinscripcionForm(CapturaBecaForm):
 
     def clean(self):
         datos = super().clean()
+        primero = " ".join((datos.get("primer_apellido") or "").split())
+        segundo = " ".join((datos.get("segundo_apellido") or "").split())
+        if primero:
+            datos["primer_apellido"], datos["segundo_apellido"] = primero, segundo
+            datos["apellidos"] = " ".join((primero, segundo)).strip()
+            datos["apellidos_pendientes_revision"] = False
+            if len(datos["apellidos"]) > 120:
+                self.add_error("segundo_apellido", "Los apellidos completos exceden 120 caracteres.")
+        elif not datos.get("apellidos") and not self.estudiante:
+            self.add_error("primer_apellido", "Introduce el primer apellido.")
         # Compatibilidad con formularios anteriores; nunca dividir un nombre libre.
         if "encargado_nombre_completo" not in self.data:
             datos["encargado_nombre_completo"] = " ".join(
@@ -224,6 +252,24 @@ class PreinscripcionForm(CapturaBecaForm):
                                       token_registro=datos.get("token_registro"), datos=datos)
                 except ValidationError as error:
                     _model_errors(self, error)
+        if datos.get("sire_seleccion") and not self.estudiante:
+            from apps.estudiantes.sire import validar_seleccion
+            try:
+                validar_seleccion(actor=self.actor, seleccion=datos["sire_seleccion"],
+                    token=datos.get("token_registro"), datos=datos)
+            except ValidationError as error:
+                _model_errors(self, error)
+        if datos.get("familia") and not self.estudiante:
+            from .encargados import validar_encargado
+            try:
+                if not datos.get("encargado_seleccion"):
+                    raise ValidationError({"familia": "Selecciona un encargado registrado para usar su familia."})
+                contacto = validar_encargado(actor=self.actor, seleccion=datos["encargado_seleccion"],
+                    token_registro=datos.get("token_registro"), datos=datos)
+                if not FamiliaEncargado.objects.filter(familia=datos["familia"], encargado=contacto).exists():
+                    raise ValidationError({"familia": "La familia no está vinculada al encargado seleccionado."})
+            except ValidationError as error:
+                _model_errors(self, error)
         if self.estudiante:
             if datos.get("estudiante_existente") != self.estudiante.numero_expediente:
                 self.add_error(None, "El expediente seleccionado no coincide con la solicitud.")
