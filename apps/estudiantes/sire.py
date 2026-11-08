@@ -17,7 +17,7 @@ from apps.core.permissions import institutional_permission_required
 from .models import Estudiante, ImportacionSIRE, RegistroSIRE
 
 
-CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo")
+CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo", "nivel_2026", "grado_2026")
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 3000
 SELECCION_SALT = "estudiantes.sire.seleccion.v1"
@@ -165,6 +165,12 @@ def validar_seleccion(*, actor, seleccion, token, datos):
             recibido = datos.get(campo)
             if esperado and str(recibido).strip().casefold() != str(esperado).strip().casefold():
                 raise ValueError
+        if not originales.get("primer_apellido") and originales.get("apellidos_originales"):
+            apellidos_confirmados = " ".join(" ".join(str(datos.get(campo) or "").split())
+                                            for campo in ("primer_apellido", "segundo_apellido")).strip()
+            apellidos_originales = " ".join(originales["apellidos_originales"].split())
+            if apellidos_confirmados.casefold() != apellidos_originales.casefold():
+                raise ValueError
         return registro
     except (signing.BadSignature, KeyError, ValueError, TypeError, RegistroSIRE.DoesNotExist) as error:
         raise ValidationError({"sire_seleccion": "Selecciona de nuevo el antecedente SIRE; los datos identificables cambiaron."}) from error
@@ -238,6 +244,7 @@ def buscar_precarga(request):
         "primer_apellido": f.datos.get("primer_apellido", ""), "segundo_apellido": f.datos.get("segundo_apellido", ""),
         "apellidos": f.datos.get("apellidos_originales") or " ".join((f.datos.get("primer_apellido", ""), f.datos.get("segundo_apellido", ""))).strip(),
         "fecha_nacimiento": f.datos.get("fecha_nacimiento", ""), "sexo": f.datos.get("sexo", ""),
+        "nivel_2026": f.datos.get("nivel_2026", ""), "grado_2026": f.datos.get("grado_2026", ""),
         "codigo": f.codigo_personal, "seleccionable": bool(f.codigo_personal and f.datos.get("fecha_nacimiento") and f.datos.get("nombres")),
         "seleccion": signing.dumps({"actor": request.user.pk, "token": token, "registro": f.pk,
             "codigo": f.codigo_personal}, salt=SELECCION_SALT) if f.codigo_personal else ""} for f in filas]

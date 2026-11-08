@@ -159,7 +159,7 @@ class PreinscripcionForm(CapturaBecaForm):
             datos["apellidos_pendientes_revision"] = False
             if len(datos["apellidos"]) > 120:
                 self.add_error("segundo_apellido", "Los apellidos completos exceden 120 caracteres.")
-        elif not datos.get("apellidos") and not self.estudiante:
+        elif not self.estudiante and (not datos.get("apellidos") or self.data.get("accion_registro") == "PAGO"):
             self.add_error("primer_apellido", "Introduce el primer apellido.")
         if not datos.get("encargado_seleccion"):
             for nombre in ("encargado_nombres", "encargado_primer_apellido", "encargado_segundo_apellido"):

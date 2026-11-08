@@ -10,9 +10,13 @@
     const status = sire.querySelector("[data-sire-status]");
     const selection = field("sire_seleccion");
     let serial = 0, timer;
-    const clearSelection = () => { selection.value = ""; results.replaceChildren(); };
-    ["nombres", "primer_apellido", "segundo_apellido", "fecha_nacimiento", "codigo_personal", "sexo"].forEach(name => {
+    let originalSurnames = selection.value ? field("apellidos")?.value.trim() : "";
+    const clearSelection = () => { selection.value = ""; originalSurnames = ""; results.replaceChildren(); };
+    ["nombres", "fecha_nacimiento", "codigo_personal", "sexo"].forEach(name => {
       field(name)?.addEventListener("input", clearSelection);
+    });
+    ["primer_apellido", "segundo_apellido"].forEach(name => {
+      field(name)?.addEventListener("input", () => { if (!selection.value || !originalSurnames) clearSelection(); });
     });
     field("nombres")?.addEventListener("input", () => {
       clearTimeout(timer); const current = ++serial, q = field("nombres").value.trim();
@@ -28,7 +32,9 @@
           data.resultados.forEach(item => {
             const li = document.createElement("li"), button = document.createElement("button");
             button.type = "button"; button.className = "enrollment-button enrollment-button-secondary";
-            button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}`;
+            const antecedente = item.tipo === "SIRE" && item.nivel_2026 && item.grado_2026
+              ? ` · ${item.nivel_2026} ${item.grado_2026} (2026)` : "";
+            button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}${antecedente}`;
             button.disabled = !item.seleccionable;
             button.addEventListener("click", () => {
               if (item.tipo === "EXPEDIENTE") {
@@ -40,8 +46,11 @@
                 codigo_personal: item.codigo, sexo: item.sexo,
                 apellidos: item.primer_apellido ? "" : item.apellidos};
               for (const [name, value] of Object.entries(values)) if (value && field(name)) field(name).value = value;
+              originalSurnames = item.primer_apellido ? "" : item.apellidos;
               selection.value = item.seleccion; results.replaceChildren();
-              status.textContent = "Antecedente seleccionado. Completa los datos faltantes y verifica la identidad.";
+              status.textContent = originalSurnames
+                ? "Antecedente seleccionado. Confirma primer y segundo apellido sin cambiar el texto original; completa los datos faltantes."
+                : "Antecedente seleccionado. Completa los datos faltantes y verifica la identidad.";
             });
             li.append(button); results.append(li);
           });

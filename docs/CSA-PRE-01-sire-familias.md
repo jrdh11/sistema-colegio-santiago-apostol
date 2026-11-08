@@ -109,3 +109,30 @@ cambios; `migrate --plan` sin operaciones tras aplicar las dos migraciones.
 CSA-PRE-01 sin staging ni commit, sin push. SQLite, `.env`, medios, fotografías,
 respaldos y temporales siguen excluidos. No se realizaron importaciones de
 datos reales ni operaciones en PostgreSQL o el VPS.
+
+## CSA-PRE-01.1 — Compatibilidad con el XLSX SIRE 2026
+
+El archivo recibido posteriormente contiene 178 antecedentes: 108 de Primaria
+y 70 de Básico, repartidos en nueve grados. Sus códigos personales son únicos;
+los 178 registros tienen nombres, apellidos, fecha de nacimiento, sexo, nivel y
+grado de 2026. La columna de apellidos no identifica el límite entre primer y
+segundo apellido. Por ello, los 178 son precargables con la incidencia no
+bloqueante **apellidos originales sin división verificada**; no se deduce ni
+reescribe esa división. La columna «Página PDF» no se usa como dato académico.
+
+El mapeo admite nivel y grado de 2026 como antecedentes, sin convertirlos en
+oferta o matrícula de 2027. Al seleccionar un antecedente, Secretaría confirma
+los apellidos estructurados; el servidor exige que juntos reproduzcan el texto
+original antes de vincularlo al expediente. La búsqueda presenta el grado de
+2026 para distinguir coincidencias. La confirmación se mantiene firmada y
+ligada al actor y al formulario.
+
+Un ensayo HTTP con CSRF, SQLite y medios temporales importó 178 antecedentes,
+omitió cero, detectó las 178 incidencias indicadas y rechazó la reimportación
+duplicada. La búsqueda recuperó un antecedente y su selección se validó; sin
+apellidos confirmados se rechazó. Quedaron en cero estudiantes, matrículas,
+pagos y movimientos. Tres pruebas focalizadas con datos ficticios aprobaron;
+`check`, `makemigrations --check --dry-run` y `git diff --check` aprobaron.
+No se importó el XLSX a SQLite principal ni a PostgreSQL y no se incluyó el
+archivo en Git. No se hizo una revisión visual en navegador porque el control
+de navegador no estuvo disponible en esta sesión.

@@ -5,6 +5,7 @@ from io import BytesIO, StringIO
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import models
@@ -48,10 +49,10 @@ class IdentidadYPrecargaTests(TestCase):
         from openpyxl import Workbook
 
         libro = Workbook(); hoja = libro.active
-        hoja.append(["Nombre exportado", "Apellido tal como figura", "Código SIRE", "Fecha"])
-        hoja.append(["María", "De la Cruz", "SIRE-001", "2018-01-03"])
-        hoja.append(["María", "De la Cruz", "SIRE-001", "2018-01-03"])
-        hoja.append(["Carlos", "Del Cid", "", ""])
+        hoja.append(["Nombre exportado", "Apellido tal como figura", "Código SIRE", "Fecha", "Nivel 2026", "Grado 2026"])
+        hoja.append(["María", "De la Cruz Del Cid", "SIRE-001", "2018-01-03", "Primaria", "Primero"])
+        hoja.append(["María", "De la Cruz Del Cid", "SIRE-001", "2018-01-03", "Primaria", "Primero"])
+        hoja.append(["Carlos", "Del Cid", "", "", "Básico", "Segundo"])
         contenido = BytesIO(); libro.save(contenido)
         self.client.force_login(self.actor)
         url = reverse("inscripciones:importar_sire")
@@ -61,19 +62,39 @@ class IdentidadYPrecargaTests(TestCase):
         lote = ImportacionSIRE.objects.get()
         self.assertEqual(RegistroSIRE.objects.count(), 0)
         mapeo = self.client.post(url, {"lote": str(lote.identificador), "accion": "MAPEAR",
-            "nombres": "0", "apellidos_originales": "1", "codigo_personal": "2", "fecha_nacimiento": "3"})
+            "nombres": "0", "apellidos_originales": "1", "codigo_personal": "2", "fecha_nacimiento": "3",
+            "nivel_2026": "4", "grado_2026": "5"})
         self.assertEqual(mapeo.status_code, 200)
         confirmar = self.client.post(url, {"lote": str(lote.identificador), "accion": "CONFIRMAR", "confirmar": "on"})
         self.assertEqual(confirmar.status_code, 200)
         lote.refresh_from_db()
         self.assertEqual((lote.importados, lote.omitidos, lote.errores), (2, 1, 2))
         self.assertEqual(RegistroSIRE.objects.count(), 2)
+        antecedente = RegistroSIRE.objects.get(codigo_personal="SIRE-001")
+        self.assertEqual((antecedente.datos["nivel_2026"], antecedente.datos["grado_2026"]),
+                         ("Primaria", "Primero"))
         self.assertEqual(Estudiante.objects.count(), 0)
         self.assertEqual(self.client.post(url, {"lote": str(lote.identificador), "accion": "CONFIRMAR", "confirmar": "on"}).status_code, 200)
         self.assertEqual(RegistroSIRE.objects.count(), 2)
         encontrado = self.client.get(reverse("inscripciones:buscar_sire"), {"q": "María", "token": "prueba"})
         self.assertEqual(encontrado.status_code, 200)
         self.assertEqual(len(encontrado.json()["resultados"]), 1)
+        self.assertEqual(encontrado.json()["resultados"][0]["grado_2026"], "Primero")
+        from apps.estudiantes.sire import validar_seleccion
+        encontrado = encontrado.json()["resultados"][0]
+        datos = {"nombres": "María", "fecha_nacimiento": "2018-01-03", "codigo_personal": "SIRE-001",
+                 "primer_apellido": "", "segundo_apellido": ""}
+        with self.assertRaises(ValidationError):
+            validar_seleccion(actor=self.actor, seleccion=encontrado["seleccion"], token="prueba", datos=datos)
+        datos["primer_apellido"] = "De la Cruz"
+        datos["segundo_apellido"] = "Del Cid"
+        self.assertEqual(validar_seleccion(actor=self.actor, seleccion=encontrado["seleccion"],
+                                           token="prueba", datos=datos), antecedente)
+        from apps.inscripciones.forms import PreinscripcionForm
+        formulario = PreinscripcionForm({"accion_registro": "PAGO", "nombres": "María",
+            "apellidos": "De la Cruz Del Cid"}, actor=self.actor)
+        self.assertFalse(formulario.is_valid())
+        self.assertIn("primer_apellido", formulario.errors)
         self.client.logout()
         self.assertNotEqual(self.client.get(reverse("inscripciones:buscar_sire"), {"q": "María"}).status_code, 200)
 
