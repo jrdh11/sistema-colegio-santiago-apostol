@@ -129,3 +129,47 @@ integral de 462 pruebas.
 La implementación se preparó en `main` sobre HEAD `bd772aa`, sin push ni
 despliegue. SQLite, `.env`, fotografías, logotipo, medios, respaldos y
 evidencia temporal permanecen excluidos de Git. CSA-07 sigue pospuesta.
+
+## Compatibilidad PostgreSQL preparada — 9 de noviembre de 2026
+
+La sexta prueba PRE-04 utilizaba `self.registrar()`, que llama a
+`preinscripcion_historica`, y después `pago_inscripcion_historico`. Estas fixtures
+rechazan correctamente PostgreSQL porque solo reproducen datos anteriores a
+la política de inscripción pagada en SQLite en memoria. La prueba ahora crea
+una inscripción y su pago completo mediante el formulario vigente, con nombres
+ficticios y la Caja abierta. Después solicita el cierre, ejecuta una reversión
+administrativa y comprueba que la evidencia de reversiones cambia aunque el
+efectivo físico esperado no cambie; el cierre rechaza la revisión anterior.
+`testing_historico.py` no se modificó.
+
+La prueba adicional `RetirosPostgreSQLTests` usa `TransactionTestCase`, dos
+conexiones PostgreSQL con procesos distintos y la transacción real del servicio
+de retiros. Ambas intentan retirar Q1,500 de una jornada ficticia con Q2,500.
+Debe quedar un solo retiro y Q1,000 en caja; el segundo intento debe rechazarse.
+Las clases comprueban antes de crear datos que la base sea SQLite en memoria o
+PostgreSQL con nombre exacto `test_csa_test`. La carrera PostgreSQL se omite
+deliberadamente en SQLite, que conserva sus pruebas anteriores.
+
+En Windows, las siete pruebas focalizadas descubiertas terminaron con **seis
+aprobadas y una omisión PostgreSQL**, usando SQLite en memoria y medios
+temporales. `manage.py check`, `makemigrations --check --dry-run` y
+`git diff --check` aprobaron. Hay un servicio PostgreSQL local activo, pero
+no existe una conexión de prueba `test_csa_test` configurada en este entorno;
+por ello no se ejecutó ni se atribuye un resultado local a ese motor.
+
+En Ubuntu, con las demás variables seguras de prueba ya cargadas y un usuario
+de PostgreSQL de pruebas **sin acceso a la base institucional**, ejecutar desde el
+proyecto:
+
+```bash
+DJANGO_SETTINGS_MODULE=config.settings_production CSA_DB_NAME=csa_test \
+  .venv/bin/python manage.py test \
+  apps.pagos.test_pre04_control_caja apps.pagos.test_pre04_postgres \
+  --keepdb --noinput
+```
+
+Django utiliza `csa_test` como nombre base y `test_csa_test` como base efectiva
+del test runner. No configurar `CSA_DB_NAME=test_csa_test`, que produciría otro
+prefijo. El nombre efectivo se valida en las clases antes de sus fixtures.
+La prueba PostgreSQL queda pendiente de ejecución en Ubuntu; no se atribuye un
+resultado a ese motor. No se requieren migraciones adicionales ni despliegue.

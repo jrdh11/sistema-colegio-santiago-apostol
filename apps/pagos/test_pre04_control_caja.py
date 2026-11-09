@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connection
 from django.urls import reverse
 
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
@@ -17,10 +18,20 @@ from .caja_control_services import autorizar_fondo_excepcional, registrar_corte,
 from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_policy import puede_aprobar_cierre
 from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, cancelar_procedimiento_cierre
+from .models import PagoInscripcion
 from .testing import cantidades_para_arqueo_pruebas
 
 
 class ControlCajaPRE04Tests(RegistroHTTPBase):
+    @classmethod
+    def setUpClass(cls):
+        nombre = str(connection.settings_dict["NAME"])
+        aislada = connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre)
+        postgres_pruebas = connection.vendor == "postgresql" and nombre == "test_csa_test"
+        if not (aislada or postgres_pruebas):
+            raise RuntimeError("PRE-04 solo admite SQLite en memoria o PostgreSQL test_csa_test.")
+        super().setUpClass()
+
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
@@ -179,22 +190,32 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
                 solicitud=otra_solicitud.identificador, arqueo_revisado=nuevo_arqueo.identificador)
 
     def test_reversion_posterior_invalida_revision_de_cierre(self):
-        from .testing_historico import pago_inscripcion_historico
         from .anulacion_services import crear_solicitud_anulacion, aprobar_anulacion, ejecutar_anulacion
         jornada = self.abrir("500.00")
-        self.client.force_login(self.registrador)
-        inscripcion = self.registrar(nombres="Estudiante de reversión ficticia")
-        pago, _ = pago_inscripcion_historico(actor=self.cajero, inscripcion=inscripcion,
-            monto="250.00", token_operacion=uuid.uuid4(), confirmado=True)
-        arqueo = self.contar(jornada, "750.00")
+        self.client.force_login(self.cajero)
+        formulario = self.client.get(reverse("inscripciones:nueva"))
+        self.assertEqual(formulario.status_code, 200)
+        datos = self.datos(nombres="Estudiante de reversión ficticia",
+                           encargado_nombre_completo="Encargada ficticia de reversión")
+        datos.update(token_registro=formulario.context["form"]["token_registro"].value(),
+                     revision_cobro=formulario.context["firma_revision"],
+                     accion_registro="PAGO", modalidad_pago="TOTAL", confirmar_cobro="on")
+        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 200)
+        pago = PagoInscripcion.objects.get()
+        arqueo = self.contar(jornada, str(Decimal("500.00") + pago.monto))
         peticion, _ = solicitar_cierre_caja(actor=self.cajero, jornada=jornada,
             confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4())
+        antes = resumen_jornada(actor=self.direccion, jornada=jornada)
         anulacion, _ = crear_solicitud_anulacion(actor=self.cajero, pago=pago,
             motivo="Reversión administrativa ficticia", token_operacion=uuid.uuid4())
         aprobar_anulacion(actor=self.direccion, solicitud=anulacion,
             observaciones="Aprobación ficticia de la reversión")
         ejecutar_anulacion(actor=self.cajero, solicitud=anulacion,
             token_operacion=uuid.uuid4(), confirmado=True)
+        despues = resumen_jornada(actor=self.direccion, jornada=jornada)
+        self.assertEqual(antes["importe_reversiones"], Decimal("0.00"))
+        self.assertEqual(despues["importe_reversiones"], pago.monto)
+        self.assertEqual(despues["efectivo_esperado"], antes["efectivo_esperado"])
         with self.assertRaises(ValidationError):
             cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
                 solicitud=peticion.identificador, arqueo_revisado=arqueo.identificador)
