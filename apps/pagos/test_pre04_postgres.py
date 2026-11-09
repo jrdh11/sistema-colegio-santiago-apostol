@@ -5,12 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from io import StringIO
 from threading import Barrier
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import close_old_connections, connection, connections
+from django.db import close_old_connections, connection, connections, models
 from django.test import TransactionTestCase
 
 from apps.core.role_catalog import DIRECTION, SECRETARIAT
@@ -19,6 +20,7 @@ from apps.usuarios.personal_services import habilitar_caja_personal
 from .caja_control_services import registrar_retiro
 from .caja_models import CajaInstitucional, MovimientoCaja
 from .caja_services import abrir_caja, resumen_jornada
+from .testing import asegurar_caja_general_pruebas, verificar_base_aislada_pruebas
 
 
 class RetirosPostgreSQLTests(TransactionTestCase):
@@ -26,17 +28,12 @@ class RetirosPostgreSQLTests(TransactionTestCase):
 
     @classmethod
     def setUpClass(cls):
-        nombre = str(connection.settings_dict["NAME"])
-        sqlite_aislada = connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre)
-        postgres_aislada = connection.vendor == "postgresql" and nombre == "test_csa_test"
-        if not (sqlite_aislada or postgres_aislada):
-            raise RuntimeError("Esta prueba solo admite SQLite en memoria o PostgreSQL test_csa_test.")
+        verificar_base_aislada_pruebas()
         super().setUpClass()
 
     def setUp(self):
-        if connection.vendor != "postgresql":
-            self.skipTest("Concurrencia PostgreSQL pendiente; SQLite conserva sus propias pruebas.")
         call_command("configurar_roles", stdout=StringIO())
+        asegurar_caja_general_pruebas()
         self.assertEqual(CajaInstitucional.objects.count(), 1)
         usuarios = get_user_model()
         self.direccion = usuarios.objects.create_user(username="pre04_pg_direccion_ficticia")
@@ -46,7 +43,20 @@ class RetirosPostgreSQLTests(TransactionTestCase):
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.cajero.pk,
                                 habilitada=True, tipo_cobro="INSCRIPCION")
 
+    def test_preparacion_recupera_caja_ausente_en_base_aislada(self):
+        with patch.dict(connection.settings_dict, {"NAME": "file:mode=memory.sqlite3"}):
+            with self.assertRaises(RuntimeError):
+                asegurar_caja_general_pruebas()
+        models.QuerySet(model=CajaInstitucional).filter(pk=1).delete()
+        self.assertFalse(CajaInstitucional.objects.exists())
+        caja = asegurar_caja_general_pruebas()
+        self.assertEqual(caja.pk, 1)
+        self.assertEqual(CajaInstitucional.objects.count(), 1)
+        self.assertTrue(caja.activa)
+
     def test_retiros_concurrentes_preservan_fondo_minimo(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Concurrencia PostgreSQL pendiente; SQLite conserva sus propias pruebas.")
         jornada, creada = abrir_caja(actor=self.cajero, fondo_inicial="2500.00",
             token_operacion=uuid.uuid4(), confirmado=True)
         self.assertTrue(creada)

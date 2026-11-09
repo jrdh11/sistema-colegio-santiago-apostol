@@ -6,7 +6,6 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import connection
 from django.urls import reverse
 
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
@@ -19,22 +18,19 @@ from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_policy import puede_aprobar_cierre
 from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, cancelar_procedimiento_cierre
 from .models import PagoInscripcion
-from .testing import cantidades_para_arqueo_pruebas
+from .testing import asegurar_caja_general_pruebas, cantidades_para_arqueo_pruebas, verificar_base_aislada_pruebas
 
 
 class ControlCajaPRE04Tests(RegistroHTTPBase):
     @classmethod
     def setUpClass(cls):
-        nombre = str(connection.settings_dict["NAME"])
-        aislada = connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre)
-        postgres_pruebas = connection.vendor == "postgresql" and nombre == "test_csa_test"
-        if not (aislada or postgres_pruebas):
-            raise RuntimeError("PRE-04 solo admite SQLite en memoria o PostgreSQL test_csa_test.")
+        verificar_base_aislada_pruebas()
         super().setUpClass()
 
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
+        asegurar_caja_general_pruebas()
         for atributo, rol in (("direccion", DIRECTION), ("cajero", SECRETARIAT),
                               ("coordinacion", ACADEMIC_COORDINATION), ("docente", TEACHER)):
             cuenta = get_user_model().objects.create_user(username="pre04_ficticio_" + atributo)

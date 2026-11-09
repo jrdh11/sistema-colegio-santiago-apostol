@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db import connection, transaction
+from django.db import transaction
 
 from apps.academico.models import OfertaAcademica
 from apps.core.role_catalog import DIRECTION, SECRETARIAT
@@ -13,7 +13,7 @@ from apps.pagos.caja_models import MovimientoCaja
 from apps.pagos.models import PagoInscripcion
 from apps.pagos.recepcion import revisar_recepcion
 from apps.pagos.registration import registrar_inscripcion_con_pago
-from apps.pagos.testing import asegurar_jornada_pruebas
+from apps.pagos.testing import asegurar_caja_general_pruebas, asegurar_jornada_pruebas, verificar_base_aislada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .forms import InscripcionPagoForm
@@ -23,16 +23,13 @@ from .test_http import RegistroHTTPBase
 class BloqueoOfertaPostgreSQLTests(RegistroHTTPBase):
     @classmethod
     def setUpClass(cls):
-        nombre = str(connection.settings_dict["NAME"])
-        sqlite_aislada = connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre)
-        postgres_aislada = connection.vendor == "postgresql" and nombre == "test_csa_test"
-        if not (sqlite_aislada or postgres_aislada):
-            raise RuntimeError("Esta prueba solo admite SQLite en memoria o PostgreSQL test_csa_test.")
+        verificar_base_aislada_pruebas()
         super().setUpClass()
 
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
+        asegurar_caja_general_pruebas()
         usuarios = get_user_model()
         cls.direccion = usuarios.objects.create_user(username="bloqueo_pg_direccion_ficticia")
         cls.direccion.groups.add(Group.objects.get(name=DIRECTION))

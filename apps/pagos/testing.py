@@ -10,6 +10,36 @@ import uuid
 from django.utils import timezone
 
 
+def verificar_base_aislada_pruebas():
+    from django.db import connection
+    nombre = str(connection.settings_dict["NAME"])
+    sqlite_aislada = connection.vendor == "sqlite" and nombre in (
+        ":memory:", f"file:memorydb_{connection.alias}?mode=memory&cache=shared",
+    )
+    postgres_aislada = connection.vendor == "postgresql" and nombre == "test_csa_test"
+    if not (sqlite_aislada or postgres_aislada):
+        raise RuntimeError("La preparación de Caja General solo admite SQLite en memoria o PostgreSQL test_csa_test.")
+
+
+def asegurar_caja_general_pruebas():
+    """Restaura el singleton solo en bases aisladas, incluso tras un --keepdb vacío."""
+    from django.db import models
+    from .caja_models import CajaInstitucional, NOMBRE_CAJA_GENERAL
+
+    verificar_base_aislada_pruebas()
+    caja = CajaInstitucional.objects.filter(pk=1).first()
+    if caja is None:
+        # La evidencia financiera protege save() y su manager; la migración
+        # también inserta este singleton sin pasar por esos métodos operativos.
+        models.QuerySet(model=CajaInstitucional).bulk_create([
+            CajaInstitucional(pk=1, nombre=NOMBRE_CAJA_GENERAL, moneda="GTQ", activa=True),
+        ])
+        caja = CajaInstitucional.objects.get(pk=1)
+    if CajaInstitucional.objects.count() != 1 or caja.nombre != NOMBRE_CAJA_GENERAL or caja.moneda != "GTQ" or not caja.activa:
+        raise AssertionError("La base de pruebas requiere una Caja General activa y única.")
+    return caja
+
+
 def cantidades_para_arqueo_pruebas(monto):
     """Descomponer un importe ficticio en unidades físicas, sin floats.
 
