@@ -87,7 +87,7 @@ def _oferta_y_tarifa(oferta_id, inscripcion):
         oferta_id = int(oferta_id)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValidationError("Selecciona una oferta académica válida.") from exc
-    oferta = OfertaAcademica.objects.disponibles().select_for_update().filter(
+    oferta = OfertaAcademica.objects.disponibles().select_for_update(of=("self",)).filter(
         pk=oferta_id, ciclo_escolar_id=inscripcion.ciclo_escolar_id,
     ).first()
     if oferta is None:
