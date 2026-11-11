@@ -19,7 +19,7 @@ from .caja_policy import es_direccion_caja, puede_consultar_caja
 from .caja_services import _actor_actual, _id_jornada, _importe_no_negativo, _jornada_bloqueada, _texto, _transaccion_caja
 from .custodia_models import ConciliacionEntregaCaja, DetalleDenominacionConteo, EventoCustodiaCaja, HistorialOperacionCaja, OperacionConteoCaja, _alta_custodia, _detalle_conteo
 from .custodia_policy import puede_cancelar_entrega, puede_control_caja, puede_inicializar_custodia, puede_operar_custodia, puede_ver_operacion
-from .denominaciones import DENOMINACIONES, normalizar_desglose, total_desglose
+from .denominaciones import DENOMINACIONES, catalogo_registrado_por_campos, normalizar_desglose, total_desglose
 from .services import CERO, _token_validado
 
 
@@ -257,7 +257,6 @@ def situacion_entrega(*, actor, operacion):
 def conciliar_entrega(*, actor, operacion, desglose, separados, observaciones, confirmado, token_operacion, sesion_clave):
     _confirmar(confirmado)
     _confirmar(separados)
-    cantidades = normalizar_desglose(desglose)
     motivo = _texto(observaciones, obligatorio=True)
     token = _token_validado(token_operacion)
     with _transaccion_caja():
@@ -270,9 +269,11 @@ def conciliar_entrega(*, actor, operacion, desglose, separados, observaciones, c
         if anterior is not None:
             if anterior.registrado_por_id != actor.pk:
                 raise PermissionDenied
+            cantidades = normalizar_desglose(desglose, catalogo=catalogo_registrado_por_campos(anterior.cantidades))
             if (anterior.operacion_id, anterior.cantidades, anterior.motivo) != (actual.pk, cantidades, motivo):
                 raise ValidationError("La propuesta ya se registró con otros datos.")
             return anterior, False
+        cantidades = normalizar_desglose(desglose)
         if actual.estado != "PENDIENTE" or not actual.reserva_vigente:
             raise ValidationError("La entrega debe tener un conteo confirmado y estar vigente.")
         jornada = _jornada_operativa(actual.jornada)
@@ -302,8 +303,6 @@ def _registrar_detalles(operacion, cantidades):
 def _confirmar_conteo(*, actor, operacion, desglose, token_operacion, observaciones, confirmado, tipo, sesion_clave=None, fondos_separados=False):
     _confirmar(confirmado)
     token = _token_validado(token_operacion)
-    cantidades = normalizar_desglose(desglose)
-    contado = _importe_no_negativo(total_desglose(cantidades))
     observaciones = _texto(observaciones)
     if not isinstance(fondos_separados, bool):
         raise ValidationError("Confirma si el efectivo posterior permaneció separado.")
@@ -317,9 +316,15 @@ def _confirmar_conteo(*, actor, operacion, desglose, token_operacion, observacio
         if ConciliacionEntregaCaja.objects.filter(token_operacion=token).exists():
             raise ValidationError("El token corresponde a una conciliación, no al conteo original.")
         if _replay_accion(actual, actor, token, ("CONFIRMADA",) if tipo == "CONTROL" else ("PENDIENTE",)):
-            if actual.total_contado != contado or actual.observaciones != observaciones or actual.validar_desglose(exigir=True) != cantidades or actual.separados_en_salida != fondos_separados:
+            registrado = actual.validar_desglose(exigir=True)
+            catalogo = catalogo_registrado_por_campos(registrado)
+            cantidades = normalizar_desglose(desglose, catalogo=catalogo)
+            contado = _importe_no_negativo(total_desglose(cantidades, catalogo=catalogo))
+            if actual.total_contado != contado or actual.observaciones != observaciones or registrado != cantidades or actual.separados_en_salida != fondos_separados:
                 raise ValidationError("La confirmación ya se utilizó con un conteo distinto.")
             return actual, False
+        cantidades = normalizar_desglose(desglose)
+        contado = _importe_no_negativo(total_desglose(cantidades))
         if actual.estado == "CADUCADA" or _caducar(actual, actor):
             error = "La entrega caducó. Inicia una nueva entrega y recuenta el efectivo."
         elif actual.estado != "BORRADOR":
@@ -395,7 +400,9 @@ def confirmar_recepcion(*, actor, operacion, token_operacion, confirmado, sesion
                 if propuesta is None or ultima.pk != propuesta.pk or propuesta.corte_huella != situacion["huella"] or propuesta.corte != situacion["corte"] or propuesta.movimientos_posteriores != situacion["posteriores"]:
                     raise ValidationError("Hay ingresos posteriores sin conciliación vigente. El emisor debe recontar lo separado o iniciar otro corte; los cobros continúan.")
                 _confirmar(confirmar_separados)
-                if constant_time_compare(huella, propuesta.huella_sesion) or total_desglose(propuesta.cantidades) != situacion["total"]:
+                if constant_time_compare(huella, propuesta.huella_sesion) or total_desglose(
+                    propuesta.cantidades, catalogo=catalogo_registrado_por_campos(propuesta.cantidades)
+                ) != situacion["total"]:
                     raise PermissionDenied("La conciliación requiere confirmaciones propias e independientes.")
             elif conciliacion or confirmar_separados:
                 raise ValidationError("Esta entrega no tiene ingresos posteriores que conciliar.")

@@ -13,7 +13,11 @@ from django.db.models import F, Q
 from django.db.models.functions import Round
 from django.utils import timezone
 
-from .denominaciones import DENOMINACIONES, MAX_CANTIDAD, POR_TIPO_VALOR, normalizar_desglose, total_desglose, totales_desglose
+from .denominaciones import (
+    DENOMINACIONES, MAX_CANTIDAD, POR_TIPO_VALOR, POR_TIPO_VALOR_HISTORICO,
+    catalogo_registrado_por_pares, catalogo_registrado_por_campos,
+    normalizar_desglose, total_desglose, totales_desglose,
+)
 from .mensual_models import EvidenciaMensual
 
 
@@ -134,10 +138,12 @@ class OperacionConteoCaja(EvidenciaCustodia):
         detalles = list(self.denominaciones.all())
         if not detalles and not exigir:
             return None
-        if len(detalles) != len(DENOMINACIONES) or {(d.tipo, d.denominacion) for d in detalles} != set(POR_TIPO_VALOR):
-            raise ValidationError("El conteo requiere las trece denominaciones autorizadas.")
-        cantidades = normalizar_desglose({POR_TIPO_VALOR[(d.tipo, d.denominacion)].campo: d.cantidad for d in detalles})
-        if total_desglose(cantidades) != self.total_contado:
+        catalogo = catalogo_registrado_por_pares((d.tipo, d.denominacion) for d in detalles)
+        if len(detalles) != len(catalogo):
+            raise ValidationError("El desglose histórico del conteo está incompleto.")
+        indice = {(d.tipo, d.valor): d for d in catalogo}
+        cantidades = normalizar_desglose({indice[(d.tipo, d.denominacion)].campo: d.cantidad for d in detalles}, catalogo=catalogo)
+        if total_desglose(cantidades, catalogo=catalogo) != self.total_contado:
             raise ValidationError("El total contado no coincide con su desglose histórico.")
         return cantidades
 
@@ -146,12 +152,13 @@ class OperacionConteoCaja(EvidenciaCustodia):
         cantidades = self.validar_desglose()
         if cantidades is None:
             return []
-        return [{"titulo": titulo, "tipo": tipo, "filas": [{"etiqueta": d.etiqueta, "centavos": d.centavos, "tipo": tipo, "denominacion": d.valor, "cantidad": cantidades[d.campo], "subtotal": d.valor * cantidades[d.campo]} for d in DENOMINACIONES if d.tipo == tipo]} for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
+        catalogo = catalogo_registrado_por_campos(cantidades)
+        return [{"titulo": titulo, "tipo": tipo, "filas": [{"etiqueta": d.etiqueta, "centavos": d.centavos, "tipo": tipo, "denominacion": d.valor, "cantidad": cantidades[d.campo], "subtotal": d.valor * cantidades[d.campo]} for d in catalogo if d.tipo == tipo]} for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
 
     @property
     def totales_denominaciones(self):
         cantidades = self.validar_desglose()
-        return {**totales_desglose(cantidades), "diferencia": self.diferencia} if cantidades is not None else None
+        return {**totales_desglose(cantidades, catalogo=catalogo_registrado_por_campos(cantidades)), "diferencia": self.diferencia} if cantidades is not None else None
 
     def __str__(self):
         return f"{self.get_tipo_display()} · {self.identificador}"
@@ -175,7 +182,7 @@ class DetalleDenominacionConteo(EvidenciaCustodia):
     def clean(self):
         super().clean()
         registro = _DETALLE_CONTEO.get()
-        denominacion = POR_TIPO_VALOR.get((self.tipo, self.denominacion))
+        denominacion = (POR_TIPO_VALOR if self._state.adding else POR_TIPO_VALOR_HISTORICO).get((self.tipo, self.denominacion))
         if self._state.adding and (registro is None or registro[0] != self.operacion_id or denominacion is None or self.cantidad != registro[1][denominacion.campo]):
             raise ValidationError("El detalle solo se registra con el conteo autorizado.")
 
@@ -256,7 +263,8 @@ class ConciliacionEntregaCaja(EvidenciaCustodia):
         super().clean()
         if self.operacion.tipo != "ENTREGA" or self.operacion.estado != "PENDIENTE" or self.operacion.iniciado_por_id != self.registrado_por_id:
             raise ValidationError("La conciliación requiere el conteo previo y al emisor autorizado.")
-        if total_desglose(self.cantidades) != self.total_posterior or not self.movimientos_posteriores:
+        catalogo = DENOMINACIONES if self._state.adding else catalogo_registrado_por_campos(self.cantidades)
+        if total_desglose(self.cantidades, catalogo=catalogo) != self.total_posterior or not self.movimientos_posteriores:
             raise ValidationError("Cuenta exactamente los ingresos posteriores que permanecieron separados.")
 
     @property
@@ -269,5 +277,6 @@ class ConciliacionEntregaCaja(EvidenciaCustodia):
 
     @property
     def grupos_denominaciones(self):
-        cantidades = normalizar_desglose(self.cantidades)
-        return [{"titulo": titulo, "tipo": tipo, "filas": [{"etiqueta": d.etiqueta, "tipo": tipo, "denominacion": d.valor, "cantidad": cantidades[d.campo], "subtotal": d.valor * cantidades[d.campo]} for d in DENOMINACIONES if d.tipo == tipo]} for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
+        catalogo = catalogo_registrado_por_campos(self.cantidades)
+        cantidades = normalizar_desglose(self.cantidades, catalogo=catalogo)
+        return [{"titulo": titulo, "tipo": tipo, "filas": [{"etiqueta": d.etiqueta, "tipo": tipo, "denominacion": d.valor, "cantidad": cantidades[d.campo], "subtotal": d.valor * cantidades[d.campo]} for d in catalogo if d.tipo == tipo]} for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]

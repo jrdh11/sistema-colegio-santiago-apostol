@@ -93,7 +93,7 @@ class OperacionCajerosTests(RegistroHTTPBase):
             self.assertEqual(EventoCustodiaCaja.objects.count(), 1)
             self.assertFalse(MovimientoCaja.objects.exists())
             self.assertFalse(PagoInscripcion.objects.exists())
-            self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("387.91"))
+            self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("386.75"))
             jornada.refresh_from_db()
             self.assertEqual(jornada.estado, "ABIERTA")
 
@@ -166,7 +166,7 @@ class OperacionCajerosTests(RegistroHTTPBase):
         self.assertEqual(MovimientoCaja.objects.count(), 2)
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=True, tipo_cobro="MENSUALIDAD")
         entrega, _ = self.entrega(jornada, receptor=self.tercero)
-        self.salida(entrega, monto="427.91")
+        self.salida(entrega, monto="426.75")
         for cambios in (
             {"actor": self.caja, "sesion_clave": self.emisor_http.session.session_key},
             {"actor": self.tercero, "sesion_clave": self.emisor_http.session.session_key},
@@ -178,4 +178,4 @@ class OperacionCajerosTests(RegistroHTTPBase):
         self.assertEqual(custodia_actual(jornada).responsable_id, self.tercero.pk)
         self.assertEqual(MovimientoCaja.objects.count(), 2)
         self.assertEqual(PagoInscripcion.objects.count(), 2)
-        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("427.91"))
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("426.75"))

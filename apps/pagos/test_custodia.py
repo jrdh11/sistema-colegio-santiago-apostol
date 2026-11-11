@@ -9,6 +9,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import models
 from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -29,7 +30,7 @@ from .custodia_services import (
     confirmar_salida_entrega, custodia_actual, inicializar_custodia,
     iniciar_control, iniciar_entrega,
 )
-from .denominaciones import DENOMINACIONES
+from .denominaciones import DENOMINACIONES, DENOMINACIONES_HISTORICAS
 from .models import PagoInscripcion
 from .testing_historico import pago_inscripcion_historico as confirmar_pago
 from .testing import cantidades_para_arqueo_pruebas
@@ -66,7 +67,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         ):
             cliente.force_login(actor)
 
-    def abrir(self, fondo="387.91"):
+    def abrir(self, fondo="386.75"):
         return abrir_caja(
             actor=self.caja, fondo_inicial=fondo,
             token_operacion=uuid.uuid4(), confirmado=True,
@@ -75,7 +76,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
     def control(self, jornada, actor=None):
         return iniciar_control(actor=actor or self.caja, jornada=jornada, token_operacion=uuid.uuid4())[0]
 
-    def contar_control(self, operacion, monto="387.91", **cambios):
+    def contar_control(self, operacion, monto="386.75", **cambios):
         datos = {
             "actor": self.caja, "operacion": operacion,
             "desglose": cantidades_para_arqueo_pruebas(monto),
@@ -102,7 +103,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         datos.update(cambios)
         return iniciar_entrega(**datos)
 
-    def salida(self, operacion, monto="387.91", **cambios):
+    def salida(self, operacion, monto="386.75", **cambios):
         datos = {
             "actor": self.caja, "operacion": operacion,
             "desglose": cantidades_para_arqueo_pruebas(monto),
@@ -131,7 +132,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
             token_operacion=uuid.uuid4(), confirmado=True,
         )
 
-    def test_control_trece_denominaciones_sin_cierre_ni_movimientos(self):
+    def test_control_nueve_denominaciones_sin_cierre_ni_movimientos(self):
         jornada = self.abrir()
         original = (jornada.fecha_apertura, jornada.fondo_inicial, jornada.abierta_por_id)
         operacion = self.control(jornada)
@@ -140,11 +141,11 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertTrue(creado)
         self.assertEqual(confirmado.estado, "CONFIRMADA")
         self.assertEqual(confirmado.tipo, "CONTROL")
-        self.assertEqual(confirmado.total_contado, Decimal("387.91"))
-        self.assertEqual(confirmado.efectivo_esperado, Decimal("387.91"))
+        self.assertEqual(confirmado.total_contado, Decimal("386.75"))
+        self.assertEqual(confirmado.efectivo_esperado, Decimal("386.75"))
         self.assertEqual(confirmado.diferencia, Decimal("0.00"))
-        self.assertEqual(confirmado.denominaciones.count(), 13)
-        self.assertEqual(set(confirmado.denominaciones.filter(denominacion=1).values_list("tipo", flat=True)), {"BILLETE", "MONEDA"})
+        self.assertEqual(confirmado.denominaciones.count(), 9)
+        self.assertEqual(set(confirmado.denominaciones.filter(denominacion=1).values_list("tipo", flat=True)), {"MONEDA"})
         self.assertTrue(confirmado.corte_huella)
         self.assertTrue(confirmado.corte)
         jornada.refresh_from_db()
@@ -155,7 +156,34 @@ class ControlCustodiaTests(RegistroHTTPBase):
         registro = self.preinscribir()
         self.cobrar(registro)
         self.assertEqual(MovimientoCaja.objects.count(), 1)
-        self.assertEqual(confirmado.efectivo_esperado, Decimal("387.91"))
+        self.assertEqual(confirmado.efectivo_esperado, Decimal("386.75"))
+
+    def test_control_historico_trece_denominaciones_sigue_legible(self):
+        jornada = self.abrir()
+        operacion = self.control(jornada)
+        token = uuid.uuid4()
+        self.contar_control(operacion, token_operacion=token)
+        # Fila sintética del esquema anterior; no existe ruta operativa para editar evidencia.
+        models.QuerySet(model=DetalleDenominacionConteo).filter(operacion=operacion).delete()
+        models.QuerySet(model=OperacionConteoCaja).filter(pk=operacion.pk).update(
+            total_contado=Decimal("387.91"), diferencia=Decimal("1.16"),
+            observaciones="Sobrante histórico ficticio de Q1.16.",
+        )
+        for denominacion in DENOMINACIONES_HISTORICAS:
+            models.Model.save(DetalleDenominacionConteo(
+                operacion=operacion, tipo=denominacion.tipo,
+                denominacion=denominacion.valor, cantidad=1,
+            ), force_insert=True)
+        operacion.refresh_from_db()
+        self.assertEqual(operacion.validar_desglose(exigir=True)["moneda_001"], 1)
+        self.assertEqual(operacion.totales_denominaciones["total"], Decimal("387.91"))
+        self.assertEqual(sum(len(grupo["filas"]) for grupo in operacion.grupos_denominaciones), 13)
+        repetido, creado = self.contar_control(
+            operacion, desglose={d.campo: 1 for d in DENOMINACIONES_HISTORICAS},
+            token_operacion=token, observaciones=operacion.observaciones,
+        )
+        self.assertFalse(creado)
+        self.assertEqual(repetido.pk, operacion.pk)
 
     def test_control_validacion_diferencias_atomicidad_y_evidencia_inmutable(self):
         jornada = self.abrir()
@@ -164,7 +192,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
             with self.subTest(desglose=desglose), self.assertRaises(ValidationError):
                 self.contar_control(operacion, desglose=desglose)
         with self.assertRaises(ValidationError):
-            self.contar_control(operacion, monto="387.90")
+            self.contar_control(operacion, monto="386.50")
         self.assertFalse(operacion.denominaciones.exists())
         guardar = DetalleDenominacionConteo.save
         vistos = []
@@ -181,11 +209,11 @@ class ControlCustodiaTests(RegistroHTTPBase):
         operacion.refresh_from_db()
         self.assertEqual(operacion.estado, "BORRADOR")
         self.assertFalse(operacion.denominaciones.exists())
-        confirmado, _ = self.contar_control(operacion, monto="387.90", observaciones="Faltante ficticio de un centavo.")
-        self.assertEqual(confirmado.diferencia, Decimal("-0.01"))
+        confirmado, _ = self.contar_control(operacion, monto="386.50", observaciones="Faltante ficticio de Q0.25.")
+        self.assertEqual(confirmado.diferencia, Decimal("-0.25"))
         otro = self.control(jornada)
-        sobrante, _ = self.contar_control(otro, monto="387.92", observaciones="Sobrante ficticio de un centavo.")
-        self.assertEqual(sobrante.diferencia, Decimal("0.01"))
+        sobrante, _ = self.contar_control(otro, monto="387.00", observaciones="Sobrante ficticio de Q0.25.")
+        self.assertEqual(sobrante.diferencia, Decimal("0.25"))
         for evidencia, campo, valor in (
             (confirmado, "observaciones", "Edición ordinaria no autorizada"),
             (confirmado.denominaciones.first(), "cantidad", 100),
@@ -196,7 +224,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
                 evidencia.save()
             with self.assertRaises(ValidationError):
                 evidencia.delete()
-        self.assertEqual(confirmado.denominaciones.count(), 13)
+        self.assertEqual(confirmado.denominaciones.count(), 9)
         self.assertFalse(ArqueoCaja.objects.exists())
 
     def test_cobro_entre_corte_y_conteo_invalida_control_y_exige_nuevo_corte(self):
@@ -212,8 +240,8 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertFalse(anterior.denominaciones.exists())
         vigente = self.control(jornada)
         self.assertNotEqual(vigente.corte_huella, anterior.corte_huella)
-        confirmado, _ = self.contar_control(vigente, monto="487.91")
-        self.assertEqual(confirmado.efectivo_esperado, Decimal("487.91"))
+        confirmado, _ = self.contar_control(vigente, monto="486.75")
+        self.assertEqual(confirmado.efectivo_esperado, Decimal("486.75"))
         self.assertEqual(confirmado.diferencia, Decimal("0.00"))
         self.assertEqual(MovimientoCaja.objects.count(), 1)
         jornada.refresh_from_db()
@@ -269,12 +297,12 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertFalse(otro)
         self.assertEqual(final.pk, repetida.pk)
         self.assertEqual(final.estado, "CONFIRMADA")
-        self.assertEqual(final.total_contado, Decimal("387.91"))
+        self.assertEqual(final.total_contado, Decimal("386.75"))
         self.assertEqual(final.diferencia, Decimal("0.00"))
         self.assertTrue(final.fecha_salida)
         self.assertTrue(final.fecha_recepcion)
         self.assertNotEqual(final.huella_sesion_salida, final.huella_sesion_recepcion)
-        self.assertEqual(final.denominaciones.count(), 13)
+        self.assertEqual(final.denominaciones.count(), 9)
         actual = custodia_actual(jornada)
         self.assertEqual(actual.responsable_id, self.receptor.pk)
         self.assertEqual(actual.anterior_id, inicial.pk)
@@ -295,7 +323,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertTrue(MovimientoCaja.objects.exists())
         self.assertEqual(MovimientoCaja.objects.count(), 1)
         with self.assertRaises(ValidationError):
-            registrar_arqueo(actor=self.caja, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("387.91"), token_operacion=uuid.uuid4(), confirmado=True)
+            registrar_arqueo(actor=self.caja, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("386.75"), token_operacion=uuid.uuid4(), confirmado=True)
         with self.assertRaises(ValidationError):
             cancelar_entrega(actor=self.direccion, operacion=operacion, motivo="", token_operacion=uuid.uuid4(), confirmado=True)
         cancelada, _ = cancelar_entrega(
@@ -306,7 +334,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertTrue(cancelada.historial.filter(estado_nuevo="CANCELADA").exists())
         self.cobrar(registro, "50.00")
         caduca, _ = self.entrega(jornada)
-        self.salida(caduca, monto="487.91")
+        self.salida(caduca, monto="486.75")
         with patch("django.utils.timezone.now", return_value=self.instante + timedelta(minutes=2)):
             self.cobrar(registro, "50.00")
             with self.assertRaises(ValidationError):
@@ -316,7 +344,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertTrue(caduca.historial.filter(estado_nuevo="CADUCADA").exists())
         self.assertEqual(custodia_actual(jornada).responsable_id, self.caja.pk)
         self.assertEqual(MovimientoCaja.objects.count(), 3)
-        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("537.91"))
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("536.75"))
 
     def test_permisos_csrf_sesiones_vigentes_e_idempotencia_de_control(self):
         jornada = self.abrir()
@@ -343,7 +371,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.assertEqual(registrado.pk, repetido.pk)
         with self.assertRaises(ValidationError):
             self.contar_control(operacion, desglose={"billete_200": 1, "moneda_001": 18791}, token_operacion=token)
-        self.assertEqual(registrado.denominaciones.count(), 13)
+        self.assertEqual(registrado.denominaciones.count(), 9)
         self.caja.is_active = False
         self.caja.save(update_fields=("is_active",))
         with self.assertRaises(PermissionDenied):
@@ -391,7 +419,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         self.tercero_http.force_login(self.tercero)
         self.assertIn(self.tercero_http.get(reverse("pagos:caja_operacion_reporte", args=[entrega.identificador])).status_code, (403, 404))
         final, _ = registrar_arqueo(
-            actor=self.receptor, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("387.91"),
+            actor=self.receptor, jornada=jornada, desglose=cantidades_para_arqueo_pruebas("386.75"),
             token_operacion=uuid.uuid4(), confirmado=True,
         )
         with self.assertRaises(ValidationError):
@@ -404,7 +432,7 @@ class ControlCustodiaTests(RegistroHTTPBase):
         jornada.refresh_from_db()
         self.assertEqual(jornada.estado, "CERRADA")
         self.assertEqual(ArqueoCaja.objects.count(), 1)
-        self.assertEqual(final.denominaciones.count(), 13)
+        self.assertEqual(final.denominaciones.count(), 9)
         self.assertEqual(OperacionConteoCaja.objects.filter(estado="CONFIRMADA").count(), 2)
         self.assertFalse(MovimientoCaja.objects.exists())
         request = RequestFactory().get("/admin/")

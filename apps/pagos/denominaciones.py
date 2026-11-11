@@ -27,7 +27,7 @@ class Denominacion:
         return f"Q{self.centavos // 100}" if self.centavos % 100 == 0 else f"Q{self.valor:.2f}"
 
 
-DENOMINACIONES = (
+DENOMINACIONES_HISTORICAS = (
     Denominacion("billete_200", "BILLETE", 20000),
     Denominacion("billete_100", "BILLETE", 10000),
     Denominacion("billete_50", "BILLETE", 5000),
@@ -42,8 +42,12 @@ DENOMINACIONES = (
     Denominacion("moneda_005", "MONEDA", 5),
     Denominacion("moneda_001", "MONEDA", 1),
 )
+DENOMINACIONES = tuple(denominacion for denominacion in DENOMINACIONES_HISTORICAS
+                       if denominacion.campo not in {"billete_1", "moneda_010", "moneda_005", "moneda_001"})
 POR_CAMPO = {denominacion.campo: denominacion for denominacion in DENOMINACIONES}
 POR_TIPO_VALOR = {(denominacion.tipo, denominacion.valor): denominacion for denominacion in DENOMINACIONES}
+POR_TIPO_VALOR_HISTORICO = {(denominacion.tipo, denominacion.valor): denominacion
+                           for denominacion in DENOMINACIONES_HISTORICAS}
 
 
 def cantidad_validada(valor):
@@ -61,23 +65,44 @@ def cantidad_validada(valor):
     return valor
 
 
-def normalizar_desglose(desglose):
-    if not isinstance(desglose, Mapping) or set(desglose) - set(POR_CAMPO):
+def normalizar_desglose(desglose, *, catalogo=DENOMINACIONES):
+    if not isinstance(desglose, Mapping) or set(desglose) - {d.campo for d in catalogo}:
         raise ValidationError("El conteo contiene denominaciones o campos no permitidos.")
     if hasattr(desglose, "getlist") and any(len(desglose.getlist(clave)) > 1 for clave in desglose):
         raise ValidationError("El conteo contiene cantidades repetidas.")
-    return {denominacion.campo: cantidad_validada(desglose.get(denominacion.campo)) for denominacion in DENOMINACIONES}
+    return {denominacion.campo: cantidad_validada(desglose.get(denominacion.campo)) for denominacion in catalogo}
 
 
-def total_desglose(cantidades):
-    cantidades = normalizar_desglose(cantidades)
-    centavos = sum(denominacion.centavos * cantidades[denominacion.campo] for denominacion in DENOMINACIONES)
+def total_desglose(cantidades, *, catalogo=DENOMINACIONES):
+    cantidades = normalizar_desglose(cantidades, catalogo=catalogo)
+    centavos = sum(denominacion.centavos * cantidades[denominacion.campo] for denominacion in catalogo)
     return (Decimal(centavos) / Decimal(100)).quantize(Decimal("0.01"))
 
 
-def totales_desglose(cantidades):
-    cantidades = normalizar_desglose(cantidades)
+def totales_desglose(cantidades, *, catalogo=DENOMINACIONES):
+    cantidades = normalizar_desglose(cantidades, catalogo=catalogo)
     return {
-        tipo.lower() + "s": sum((denominacion.valor * cantidades[denominacion.campo] for denominacion in DENOMINACIONES if denominacion.tipo == tipo), CERO)
+        tipo.lower() + "s": sum((denominacion.valor * cantidades[denominacion.campo] for denominacion in catalogo if denominacion.tipo == tipo), CERO)
         for tipo in ("BILLETE", "MONEDA")
-    } | {"total": total_desglose(cantidades)}
+    } | {"total": total_desglose(cantidades, catalogo=catalogo)}
+
+
+def catalogo_registrado_por_pares(pares):
+    """Reconoce únicamente los desgloses completos de nueve o trece filas guardadas."""
+    pares = set(pares)
+    if pares == set(POR_TIPO_VALOR):
+        return DENOMINACIONES
+    if pares == set(POR_TIPO_VALOR_HISTORICO):
+        return DENOMINACIONES_HISTORICAS
+    raise ValidationError("El desglose histórico del conteo está incompleto.")
+
+
+def catalogo_registrado_por_campos(cantidades):
+    if not isinstance(cantidades, Mapping):
+        raise ValidationError("El desglose histórico del conteo está incompleto.")
+    campos = set(cantidades)
+    if campos == set(POR_CAMPO):
+        return DENOMINACIONES
+    if campos == {d.campo for d in DENOMINACIONES_HISTORICAS}:
+        return DENOMINACIONES_HISTORICAS
+    raise ValidationError("El desglose histórico del conteo está incompleto.")

@@ -15,8 +15,9 @@ from django.utils import timezone
 
 from .mensual_models import EvidenciaMensual
 from .denominaciones import (
-    DENOMINACIONES, MAX_CANTIDAD, POR_TIPO_VALOR, normalizar_desglose,
-    total_desglose, totales_desglose,
+    DENOMINACIONES, MAX_CANTIDAD, POR_TIPO_VALOR, POR_TIPO_VALOR_HISTORICO,
+    catalogo_registrado_por_pares, catalogo_registrado_por_campos,
+    normalizar_desglose, total_desglose, totales_desglose,
 )
 
 
@@ -264,14 +265,16 @@ class ArqueoCaja(EvidenciaMensual):
         if not detalles and not exigir:
             return None  # Evidencia anterior a CSA-05.4.1, sin cantidades inventadas.
         pares = {(detalle.tipo, detalle.denominacion) for detalle in detalles}
-        if len(detalles) != len(DENOMINACIONES) or pares != set(POR_TIPO_VALOR):
+        catalogo = catalogo_registrado_por_pares(pares)
+        if len(detalles) != len(catalogo):
             raise ValidationError("El desglose histórico del conteo está incompleto.")
+        indice = {(d.tipo, d.valor): d for d in catalogo}
         cantidades = {
-            POR_TIPO_VALOR[(detalle.tipo, detalle.denominacion)].campo: detalle.cantidad
+            indice[(detalle.tipo, detalle.denominacion)].campo: detalle.cantidad
             for detalle in detalles
         }
-        cantidades = normalizar_desglose(cantidades)
-        if self.total_contado != total_desglose(cantidades):
+        cantidades = normalizar_desglose(cantidades, catalogo=catalogo)
+        if self.total_contado != total_desglose(cantidades, catalogo=catalogo):
             raise ValidationError("El total contado no coincide con su desglose histórico.")
         return cantidades
 
@@ -284,6 +287,7 @@ class ArqueoCaja(EvidenciaMensual):
         cantidades = self.validar_desglose()
         if cantidades is None:
             return []
+        catalogo = catalogo_registrado_por_campos(cantidades)
         return [{
             "titulo": titulo, "tipo": tipo,
             "filas": [{
@@ -291,13 +295,13 @@ class ArqueoCaja(EvidenciaMensual):
                 "tipo": tipo, "denominacion": denominacion.valor,
                 "cantidad": cantidades[denominacion.campo],
                 "subtotal": denominacion.valor * cantidades[denominacion.campo],
-            } for denominacion in DENOMINACIONES if denominacion.tipo == tipo],
+            } for denominacion in catalogo if denominacion.tipo == tipo],
         } for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
 
     @property
     def totales_denominaciones(self):
         cantidades = self.validar_desglose()
-        return ({**totales_desglose(cantidades), "diferencia": self.diferencia}
+        return ({**totales_desglose(cantidades, catalogo=catalogo_registrado_por_campos(cantidades)), "diferencia": self.diferencia}
                 if cantidades is not None else None)
 
     def __str__(self):
@@ -341,7 +345,7 @@ class DetalleDenominacionArqueo(EvidenciaMensual):
     def clean(self):
         super().clean()
         self._proteger_evidencia()
-        denominacion = POR_TIPO_VALOR.get((self.tipo, self.denominacion))
+        denominacion = (POR_TIPO_VALOR if self._state.adding else POR_TIPO_VALOR_HISTORICO).get((self.tipo, self.denominacion))
         if denominacion is None:
             raise ValidationError("La denominación no está permitida para ese tipo de efectivo.")
         if self._state.adding:

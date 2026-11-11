@@ -19,8 +19,8 @@ from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .caja_models import ArqueoCaja, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja
-from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
-from .denominaciones import DENOMINACIONES
+from .caja_services import abrir_caja, cerrar_caja, iniciar_arqueo_cierre, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
+from .denominaciones import DENOMINACIONES, DENOMINACIONES_HISTORICAS
 from .models import PagoInscripcion
 from .testing import cantidades_para_arqueo_pruebas
 
@@ -56,28 +56,28 @@ class ArqueoDenominacionesTests(TestCase):
         datos.update(cambios)
         return registrar_arqueo(**datos)
 
-    def test_calculo_exacto_trece_denominaciones_y_un_peso_en_ambos_tipos(self):
-        jornada = self.abrir("387.91")
+    def test_calculo_exacto_nueve_denominaciones(self):
+        jornada = self.abrir("386.75")
         cantidades = {denominacion.campo: 1 for denominacion in DENOMINACIONES}
         arqueo, creado = self.contar(jornada, cantidades)
         self.assertTrue(creado)
-        self.assertEqual(arqueo.total_contado, Decimal("387.91"))
-        self.assertEqual(arqueo.efectivo_esperado, Decimal("387.91"))
+        self.assertEqual(arqueo.total_contado, Decimal("386.75"))
+        self.assertEqual(arqueo.efectivo_esperado, Decimal("386.75"))
         self.assertEqual(arqueo.diferencia, Decimal("0.00"))
         detalles = DetalleDenominacionArqueo.objects.filter(arqueo=arqueo)
-        self.assertEqual(detalles.count(), 13)
+        self.assertEqual(detalles.count(), 9)
         self.assertEqual(
             sum((detalle.denominacion * detalle.cantidad for detalle in detalles), Decimal("0.00")),
             arqueo.total_contado,
         )
-        self.assertEqual(set(detalles.filter(denominacion=Decimal("1.00")).values_list("tipo", flat=True)), {"BILLETE", "MONEDA"})
+        self.assertEqual(set(detalles.filter(denominacion=Decimal("1.00")).values_list("tipo", flat=True)), {"MONEDA"})
         self.assertEqual(
             sum((detalle.denominacion * detalle.cantidad for detalle in detalles if detalle.tipo == "BILLETE"), Decimal("0.00")),
-            Decimal("386.00"),
+            Decimal("385.00"),
         )
         self.assertEqual(
             sum((detalle.denominacion * detalle.cantidad for detalle in detalles if detalle.tipo == "MONEDA"), Decimal("0.00")),
-            Decimal("1.91"),
+            Decimal("1.75"),
         )
         jornada.refresh_from_db()
         self.assertEqual(jornada.estado, "EN_ARQUEO")
@@ -93,9 +93,10 @@ class ArqueoDenominacionesTests(TestCase):
         for extra in ({"billete_500": 1}, {"total_contado": "0.00"}, {"denominacion": "200"}, {"moneda_002": 1}):
             with self.subTest(extra=extra), self.assertRaises(ValidationError):
                 self.contar(jornada, extra)
-        repetido = QueryDict("billete_1=1&billete_1=2")
+        repetido = QueryDict("billete_5=1&billete_5=2")
         with self.assertRaises(ValidationError):
             self.contar(jornada, repetido)
+        iniciar_arqueo_cierre(actor=self.caja, jornada=jornada, confirmado=True)
         self.client.force_login(self.caja)
         url = reverse("pagos:caja_arqueo", args=[jornada.pk])
         respuesta = self.client.get(url)
@@ -110,9 +111,15 @@ class ArqueoDenominacionesTests(TestCase):
         self.assertTrue(inyectado.context["form"].non_field_errors())
         self.assertFalse(ArqueoCaja.objects.exists())
         self.assertFalse(DetalleDenominacionArqueo.objects.exists())
-        vacio, _ = self.contar(jornada, {"billete_1": "", "moneda_001": None})
+        for retirada in ("billete_1", "moneda_010", "moneda_005", "moneda_001"):
+            with self.subTest(retirada=retirada), self.assertRaises(ValidationError):
+                self.contar(jornada, {retirada: 1})
+            respuesta = self.client.post(url, {"token_operacion": token, "confirmado": "on", retirada: "1"})
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertContains(respuesta, "campos no permitidos")
+        vacio, _ = self.contar(jornada, {"billete_5": "", "moneda_025": None})
         self.assertEqual(vacio.total_contado, Decimal("0.00"))
-        self.assertEqual(DetalleDenominacionArqueo.objects.filter(arqueo=vacio, cantidad=0).count(), 13)
+        self.assertEqual(DetalleDenominacionArqueo.objects.filter(arqueo=vacio, cantidad=0).count(), 9)
 
     def test_detalle_total_atomicidad_idempotencia_e_inmutabilidad(self):
         jornada = self.abrir("100.00")
@@ -142,7 +149,7 @@ class ArqueoDenominacionesTests(TestCase):
         with self.assertRaises(ValidationError):
             self.contar(jornada, {"billete_50": 2}, token_operacion=token)
         self.assertEqual(ArqueoCaja.objects.count(), 1)
-        self.assertEqual(DetalleDenominacionArqueo.objects.count(), 13)
+        self.assertEqual(DetalleDenominacionArqueo.objects.count(), 9)
         detalle = DetalleDenominacionArqueo.objects.filter(arqueo=arqueo, tipo="BILLETE", denominacion=100).get()
         detalle.cantidad = 2
         with self.assertRaises(ValidationError):
@@ -168,6 +175,9 @@ class ArqueoDenominacionesTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             duplicado = DetalleDenominacionArqueo(arqueo=arqueo, tipo="BILLETE", denominacion=100, cantidad=1)
             models.Model.save(duplicado, force_insert=True)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            invalido = DetalleDenominacionArqueo(arqueo=arqueo, tipo="BILLETE", denominacion=Decimal("0.50"), cantidad=1)
+            models.Model.save(invalido, force_insert=True)
         detalle.refresh_from_db()
         self.assertEqual(detalle.cantidad, 1)
         arqueo.refresh_from_db()
@@ -210,8 +220,44 @@ class ArqueoDenominacionesTests(TestCase):
             arqueo_revisado=segundo.identificador, solicitud=solicitud.identificador)
         self.assertEqual(cerrada.arqueo_cierre_id, segundo.pk)
         self.assertEqual(ArqueoCaja.objects.count(), 3)
-        self.assertEqual(DetalleDenominacionArqueo.objects.count(), 26)
+        self.assertEqual(DetalleDenominacionArqueo.objects.count(), 18)
         self.assertEqual(ArqueoCaja.objects.filter(pk=historico.pk).values().get(), anterior)
+
+    def test_centavos_no_representables_y_desglose_historico_intacto(self):
+        jornada = self.abrir("387.91")
+        historico = ArqueoCaja(
+            jornada=jornada, version=1, token_operacion=uuid.uuid4(), contado_por=self.caja,
+            total_contado=Decimal("387.91"), fondo_inicial=Decimal("387.91"),
+            ingresos_brutos=Decimal("0.00"), importe_reversiones=Decimal("0.00"),
+            neto_academico=Decimal("0.00"), por_conciliar=Decimal("0.00"),
+            efectivo_esperado=Decimal("387.91"), diferencia=Decimal("0.00"),
+        )
+        models.Model.save(historico, force_insert=True)
+        for denominacion in DENOMINACIONES_HISTORICAS:
+            models.Model.save(DetalleDenominacionArqueo(
+                arqueo=historico, tipo=denominacion.tipo, denominacion=denominacion.valor, cantidad=1,
+            ), force_insert=True)
+        anterior = ArqueoCaja.objects.filter(pk=historico.pk).values().get()
+        self.assertEqual(historico.validar_desglose(exigir=True)["moneda_001"], 1)
+        self.assertEqual(historico.totales_denominaciones["total"], Decimal("387.91"))
+        self.assertEqual(sum(len(grupo["filas"]) for grupo in historico.grupos_denominaciones), 13)
+        DetalleDenominacionArqueo.objects.get(arqueo=historico, tipo="BILLETE", denominacion=1).full_clean()
+        repetido, creado = self.contar(jornada, {d.campo: 1 for d in DENOMINACIONES_HISTORICAS},
+                                       token_operacion=historico.token_operacion)
+        self.assertFalse(creado)
+        self.assertEqual(repetido.pk, historico.pk)
+        with self.assertRaises(ValidationError):
+            self.contar(jornada, {"billete_200": 1, "billete_100": 1,
+                                  "billete_50": 1, "billete_20": 1,
+                                  "billete_10": 1, "billete_5": 1,
+                                  "moneda_1": 1, "moneda_050": 1, "moneda_025": 1})
+        nuevo, _ = self.contar(jornada, {d.campo: 1 for d in DENOMINACIONES},
+                               observaciones="Los Q1.16 restantes no son representables con las denominaciones actuales.")
+        self.assertEqual((nuevo.total_contado, nuevo.efectivo_esperado, nuevo.diferencia),
+                         (Decimal("386.75"), Decimal("387.91"), Decimal("-1.16")))
+        self.assertEqual(ArqueoCaja.objects.filter(pk=historico.pk).values().get(), anterior)
+        self.assertEqual(DetalleDenominacionArqueo.objects.filter(arqueo=historico).count(), 13)
+        self.assertEqual(DetalleDenominacionArqueo.objects.filter(arqueo=nuevo).count(), 9)
 
     def test_permisos_csrf_cierre_separado_y_reporte_institucional(self):
         jornada = self.abrir("25.50")
@@ -227,7 +273,7 @@ class ArqueoDenominacionesTests(TestCase):
         self.client.force_login(self.caja)
         formulario = self.client.get(url).context["form"]
         self.assertNotIn("total_contado", formulario.fields)
-        self.assertEqual(len([campo for campo in formulario.fields if campo.startswith(("billete_", "moneda_"))]), 13)
+        self.assertEqual(len([campo for campo in formulario.fields if campo.startswith(("billete_", "moneda_"))]), 9)
         seguro = Client(enforce_csrf_checks=True)
         seguro.force_login(self.caja)
         datos = {
@@ -252,7 +298,7 @@ class ArqueoDenominacionesTests(TestCase):
         cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
             arqueo_revisado=vigente.identificador, solicitud=solicitud.identificador)
         evidencia = cerrada.resumen_cierre["arqueo"]["denominaciones"]
-        self.assertEqual(len(evidencia), 13)
+        self.assertEqual(len(evidencia), 9)
         self.assertEqual(
             sum((Decimal(fila["denominacion"]) * fila["cantidad"] for fila in evidencia), Decimal("0.00")),
             Decimal("25.50"),

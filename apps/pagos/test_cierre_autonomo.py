@@ -93,7 +93,7 @@ class CierreAutonomoTests(RegistroHTTPBase):
         self.assertEqual(repetida.fecha_cierre, cerrada.fecha_cierre)
         self.assertEqual(JornadaCaja.objects.filter(pk=jornada.pk).values().get(), evidencia)
         self.assertEqual(ArqueoCaja.objects.filter(pk=primero.pk).values().get(), anterior)
-        self.assertEqual(len(cerrada.resumen_cierre["arqueo"]["denominaciones"]), 13)
+        self.assertEqual(len(cerrada.resumen_cierre["arqueo"]["denominaciones"]), 9)
         self.assertEqual(cerrada.resumen_cierre["modalidad_cierre"], "SUPERVISADO")
         with self.assertRaises(PermissionDenied): cerrar_caja(actor=self.otra_caja, jornada=jornada, confirmado=True, arqueo_revisado=ultimo.identificador)
         with self.assertRaises(ValidationError): self.abrir(fondo="0.00")

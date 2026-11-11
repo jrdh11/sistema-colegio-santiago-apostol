@@ -16,7 +16,7 @@ from .caja_models import (
     MovimientoCaja, _registro_desglose,
 )
 from .caja_control_models import AutorizacionFondoCaja, SolicitudCierreCaja
-from .denominaciones import DENOMINACIONES, normalizar_desglose, total_desglose
+from .denominaciones import DENOMINACIONES, catalogo_registrado_por_campos, normalizar_desglose, total_desglose
 from .caja_policy import es_direccion_caja, puede_abrir_caja, puede_cerrar_caja, puede_arqueo, puede_consultar_caja, puede_aprobar_cierre
 from .mensual_models import PagoMensualidad
 from .models import PagoInscripcion
@@ -416,8 +416,6 @@ def iniciar_arqueo_cierre(*, actor, jornada, confirmado):
 def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones="", confirmado, corte_revisado=None):
     if confirmado is not True:
         raise ValidationError("Confirma el conteo físico realizado en la Caja General.")
-    cantidades = normalizar_desglose(desglose)
-    contado = _importe_no_negativo(total_desglose(cantidades))
     token = _token_validado(token_operacion)
     observaciones = _texto(observaciones)
     with _transaccion_caja():
@@ -427,10 +425,16 @@ def registrar_arqueo(*, actor, jornada, desglose, token_operacion, observaciones
         if anterior is not None:
             if anterior.contado_por_id != actor.pk:
                 raise PermissionDenied
+            registrado = anterior.validar_desglose(exigir=True)
+            catalogo = catalogo_registrado_por_campos(registrado)
+            cantidades = normalizar_desglose(desglose, catalogo=catalogo)
+            contado = _importe_no_negativo(total_desglose(cantidades, catalogo=catalogo))
             if ((anterior.jornada_id, anterior.total_contado, anterior.observaciones) != (actual.pk, contado, observaciones)
-                    or anterior.validar_desglose(exigir=True) != cantidades):
+                    or registrado != cantidades):
                 raise ValidationError("La operación de conteo ya se utilizó con datos distintos.")
             return anterior, False
+        cantidades = normalizar_desglose(desglose)
+        contado = _importe_no_negativo(total_desglose(cantidades))
         if actual.estado not in (actual.Estado.ABIERTA, actual.Estado.EN_ARQUEO):
             raise ValidationError("La jornada ya está cerrada y no admite nuevos conteos.")
         if SolicitudCierreCaja.objects.filter(jornada=actual, estado="PENDIENTE").exists():

@@ -234,3 +234,34 @@ VPS no se ejecutaron en esta etapa. Las 14 pruebas focalizadas de PRE-04
 terminaron con 13 aprobadas y una omisión PostgreSQL prevista. `check`,
 `makemigrations --check --dry-run` y `git diff --check` aprobaron. No hubo
 datos reales, push ni despliegue. PRE-04.3 permanece sin commit.
+
+## CSA-PRE-04.4 — Nueve denominaciones para conteos nuevos
+
+PRE-04.3 se cerró en el commit local `ba12218`, sin push. Los formularios de
+arqueo final, control y entrega presentan ahora billetes Q200, Q100, Q50, Q20,
+Q10 y Q5; y monedas Q1, Q0.50 y Q0.25. No se añade billete Q0.50. El servidor
+rechaza las cuatro denominaciones retiradas del POST y de los servicios de
+conteo nuevos, incluso si se envían manualmente. Los subtotales de billetes,
+monedas, total, diferencia y saldo de cierre continúan en centavos exactos con
+Decimal; la vista dinámica usa enteros de centavos. Si el saldo esperado tiene
+centavos que la nueva lista no puede representar, el arqueo registra la
+diferencia exacta y exige la justificación habitual, sin redondear el saldo.
+
+Los desgloses históricos completos de trece denominaciones y los nuevos de
+nueve se reconocen por sus pares de tipo/valor o por sus claves de evidencia.
+Se conservan tal como fueron registrados y siguen visibles en reportes, controles
+y entregas. Los reenvíos con el token original pueden consultar su evidencia
+sin crear un conteo nuevo. Las restricciones SQL de detalle mantienen el
+catálogo anterior para no invalidar filas históricas; siguen rechazando tipos,
+valores y cantidades fuera de él. La prohibición de usar los cuatro valores
+retirados en altas nuevas reside en formulario, servicio y validación del
+modelo. No se modifica el esquema ni hace falta migración adicional. La
+migración `pagos.0017` continúa pendiente de aplicar a la base principal.
+
+Las pruebas sintéticas con SQLite aislada verificaron conteos de nueve filas,
+rechazo de valores retirados, evidencia histórica de trece filas, centavos no
+representables, restricciones SQL, custodia, cierre, cortes y retiros. El
+conjunto focalizado terminó con **51 pruebas: 50 aprobadas y una omisión
+exclusiva de PostgreSQL**. No se ejecutó PostgreSQL ni se accedió al VPS;
+esa compatibilidad queda pendiente de ejecución allí. No hubo pruebas
+integrales, escrituras institucionales, cambios de impresión, push o despliegue.
