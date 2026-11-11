@@ -7,4 +7,5 @@ sqlparse==0.6.0
 tzdata==2026.5
 Pillow==12.3.0
 openpyxl==3.1.5
+pypdfium2==5.14.0
 et_xmlfile==2.0.0

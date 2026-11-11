@@ -33,7 +33,7 @@
             const li = document.createElement("li"), button = document.createElement("button");
             button.type = "button"; button.className = "enrollment-button enrollment-button-secondary";
             const antecedente = item.tipo === "SIRE" && item.nivel_2026 && item.grado_2026
-              ? ` · ${item.nivel_2026} ${item.grado_2026} (2026)` : "";
+              ? ` · ${item.nivel_2026} ${item.grado_2026}${item.carrera_2026 ? ` · ${item.carrera_2026}` : ""} (2026)` : "";
             button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}${antecedente}`;
             button.disabled = !item.seleccionable;
             button.addEventListener("click", () => {

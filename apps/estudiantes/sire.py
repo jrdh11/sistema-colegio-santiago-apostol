@@ -15,9 +15,10 @@ from django.views.decorators.http import require_http_methods
 
 from apps.core.permissions import institutional_permission_required
 from .models import Estudiante, ImportacionSIRE, RegistroSIRE
+from .sire_pdf import CORRESPONDENCIA as CORRESPONDENCIA_PDF, leer_pdf_sire
 
 
-CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo", "nivel_2026", "grado_2026")
+CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo", "nivel_2026", "grado_2026", "carrera_2026", "ciclo_procedencia", "pagina_origen", "numero_origen", "codigo_fuente_pendiente")
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 3000
 SELECCION_SALT = "estudiantes.sire.seleccion.v1"
@@ -35,7 +36,7 @@ def leer_xlsx(archivo):
     from openpyxl import load_workbook
 
     if not archivo.name.lower().endswith(".xlsx") or archivo.size > MAX_BYTES or archivo.size == 0:
-        raise ValidationError("Selecciona un XLSX de hasta 5 MiB. PDF requiere extracción fiable y se revisa por separado.")
+        raise ValidationError("Selecciona un XLSX de hasta 5 MiB.")
     try:
         libro = load_workbook(archivo, read_only=True, data_only=True, keep_links=False)
         if len(libro.sheetnames) != 1:
@@ -191,18 +192,21 @@ def importar(request):
             if accion == "CARGAR" and not importacion:
                 archivo = request.FILES.get("archivo")
                 if not archivo:
-                    raise ValidationError("Selecciona un archivo XLSX.")
+                    raise ValidationError("Selecciona un archivo XLSX o PDF SIRE.")
                 contenido = archivo.read(MAX_BYTES + 1)
                 if len(contenido) > MAX_BYTES:
                     raise ValidationError("El archivo excede 5 MiB.")
                 archivo.seek(0)
-                encabezados, filas = leer_xlsx(archivo)
+                es_pdf = archivo.name.lower().endswith(".pdf")
+                encabezados, filas = (leer_pdf_sire(archivo, max_bytes=MAX_BYTES, max_filas=MAX_FILAS)
+                                      if es_pdf else leer_xlsx(archivo))
                 huella = hashlib.sha256(contenido).hexdigest()
                 if ImportacionSIRE.objects.filter(sha256=huella).exists():
                     raise ValidationError("Este archivo ya fue cargado; revisa su lote anterior.")
                 importacion = ImportacionSIRE.objects.create(nombre_archivo=archivo.name[:255],
-                    sha256=huella, encabezados=encabezados, filas=filas, creada_por=request.user)
-            elif accion == "MAPEAR" and importacion and importacion.estado == "BORRADOR":
+                    sha256=huella, encabezados=encabezados, filas=filas, creada_por=request.user,
+                    correspondencia=CORRESPONDENCIA_PDF if es_pdf else {})
+            elif accion == "MAPEAR" and importacion and importacion.estado == "BORRADOR" and not importacion.nombre_archivo.lower().endswith(".pdf"):
                 propuesta = {campo: request.POST.get(campo, "") for campo in CAMPOS}
                 correspondencia = validar_correspondencia(importacion.encabezados, propuesta)
                 models.QuerySet(model=ImportacionSIRE).filter(pk=importacion.pk).update(correspondencia=correspondencia)
@@ -219,6 +223,7 @@ def importar(request):
     muestra = evaluados[:25]
     return render(request, "estudiantes/importar_sire.html", {
         "lote": importacion, "campos": CAMPOS, "muestra": muestra, "error": error,
+        "pdf_fijo": bool(importacion and importacion.nombre_archivo.lower().endswith(".pdf")),
         "conteo_omitidos": sum(f["omitido"] for f in evaluados),
         "conteo_incidencias": sum(bool(f["incidencias"]) and not f["omitido"] for f in evaluados),
     })
@@ -245,6 +250,7 @@ def buscar_precarga(request):
         "apellidos": f.datos.get("apellidos_originales") or " ".join((f.datos.get("primer_apellido", ""), f.datos.get("segundo_apellido", ""))).strip(),
         "fecha_nacimiento": f.datos.get("fecha_nacimiento", ""), "sexo": f.datos.get("sexo", ""),
         "nivel_2026": f.datos.get("nivel_2026", ""), "grado_2026": f.datos.get("grado_2026", ""),
+        "carrera_2026": f.datos.get("carrera_2026", ""),
         "codigo": f.codigo_personal, "seleccionable": bool(f.codigo_personal and f.datos.get("fecha_nacimiento") and f.datos.get("nombres")),
         "seleccion": signing.dumps({"actor": request.user.pk, "token": token, "registro": f.pk,
             "codigo": f.codigo_personal}, salt=SELECCION_SALT) if f.codigo_personal else ""} for f in filas]
