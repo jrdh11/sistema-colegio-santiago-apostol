@@ -47,6 +47,13 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
     def abrir(self, fondo="2500.00", **extra):
         return abrir_caja(actor=self.cajero, fondo_inicial=fondo, token_operacion=uuid.uuid4(), confirmado=True, **extra)[0]
 
+    def cortar(self, jornada, *, hora=16, minuto=0, token=None):
+        instante = datetime.combine(jornada.fecha_operativa, time(hora, minuto),
+                                    tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=instante):
+            return registrar_corte(actor=self.cajero, jornada=jornada,
+                token_operacion=token or uuid.uuid4(), confirmado=True)
+
     def contar(self, jornada, monto):
         return registrar_arqueo(actor=self.cajero, jornada=jornada,
             desglose=cantidades_para_arqueo_pruebas(monto), token_operacion=uuid.uuid4(), confirmado=True)[0]
@@ -166,8 +173,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
 
     def test_corte_opcional_y_retiros_con_fondo_minimo(self):
         jornada = self.abrir()
-        corte, creado = registrar_corte(actor=self.cajero, jornada=jornada,
-            token_operacion=uuid.uuid4(), confirmado=True)
+        corte, creado = self.cortar(jornada)
         self.assertTrue(creado)
         self.assertEqual(corte.ingresos_periodo, 0)
         with self.assertRaises(ValidationError):
@@ -185,8 +191,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="500.00",
             destinatario="Banco ficticio", referencia="", motivo="Segundo depósito ficticio",
             token_operacion=uuid.uuid4(), confirmado=True)
-        segundo, _ = registrar_corte(actor=self.cajero, jornada=jornada,
-            token_operacion=uuid.uuid4(), confirmado=True)
+        segundo, _ = self.cortar(jornada, minuto=30)
         self.assertEqual((segundo.retiros_periodo, segundo.efectivo_esperado),
                          (Decimal("2000.00"), Decimal("500.00")))
         self.assertEqual(CorteCaja.objects.count(), 2)
@@ -209,6 +214,76 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertEqual(EvidenciaDepositoCaja.objects.get(pk=evidencia.pk).movimiento_id, retiro.pk)
         self.assertContains(self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk])), "Depósito comprobado")
         self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["ingresos_brutos"], 0)
+
+    def test_corte_diario_con_ingreso_y_operaciones_posteriores(self):
+        jornada = self.abrir("500.00")
+        antes = datetime.combine(jornada.fecha_operativa, time(15, 59),
+                                 tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=antes):
+            with self.assertRaisesMessage(ValidationError, "desde las 16:00"):
+                registrar_corte(actor=self.cajero, jornada=jornada,
+                    token_operacion=uuid.uuid4(), confirmado=True)
+        self.client.force_login(self.cajero)
+        hora_corte = datetime.combine(jornada.fecha_operativa, time(16, 0),
+                                     tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=hora_corte):
+            formulario = self.client.get(reverse("inscripciones:nueva"))
+            datos = self.datos(nombres="Estudiante de corte ficticio",
+                               encargado_nombre_completo="Encargada de corte ficticia")
+            datos.update(token_registro=formulario.context["form"]["token_registro"].value(),
+                         revision_cobro=formulario.context["firma_revision"],
+                         accion_registro="PAGO", modalidad_pago="TOTAL", confirmar_cobro="on")
+            self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 200)
+            pago = PagoInscripcion.objects.get()
+            self.assertEqual(MovimientoCaja.objects.filter(jornada=jornada).count(), 1)
+            previo = resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"]
+            corte, creado = self.cortar(jornada, token=uuid.uuid4())
+            self.assertTrue(creado)
+            self.assertEqual((corte.saldo_anterior, corte.ingresos_periodo, corte.retiros_periodo,
+                              corte.efectivo_esperado),
+                             (Decimal("500.00"), pago.monto, Decimal("0.00"), previo))
+            self.assertEqual(corte.registrado_por_id, self.cajero.pk)
+            self.assertEqual(timezone.localtime(corte.fecha).hour, 16)
+            self.assertEqual(len(corte.huella_movimientos), 64)
+            self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], previo)
+            with self.assertRaisesMessage(ValidationError, "No hay movimientos nuevos"):
+                self.cortar(jornada, token=uuid.uuid4())
+            self.assertFalse(self.cortar(jornada, token=corte.token_operacion)[1])
+            retiro, _ = registrar_retiro(actor=self.cajero, jornada=jornada,
+                tipo="DEPOSITO", monto="100.00", destinatario="Banco ficticio",
+                referencia="", motivo="Depósito posterior al corte", token_operacion=uuid.uuid4(),
+                confirmado=True)
+            self.assertEqual(retiro.monto, Decimal("100.00"))
+            self.assertEqual(CorteCaja.objects.count(), 1)
+            posterior, _ = self.cortar(jornada, minuto=30)
+            self.assertEqual((posterior.saldo_anterior, posterior.ingresos_periodo,
+                              posterior.retiros_periodo, posterior.efectivo_esperado),
+                             (previo, Decimal("0.00"), Decimal("100.00"), previo - Decimal("100.00")))
+            self.assertEqual(MovimientoCaja.objects.filter(jornada=jornada).count(), 2)
+            self.assertEqual(jornada.estado, "ABIERTA")
+        reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
+        self.assertContains(reporte, "Saldo anterior")
+        self.assertContains(reporte, "Depósito pendiente de comprobante")
+
+    def test_corte_sin_ingresos_es_opcional_y_no_duplicable(self):
+        jornada = self.abrir("750.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        consulta = self.client.get(url)
+        self.assertContains(consulta, "No hubo ingresos")
+        self.assertEqual(CorteCaja.objects.count(), 0)
+        corte, creado = self.cortar(jornada)
+        self.assertTrue(creado)
+        self.assertEqual((corte.saldo_anterior, corte.ingresos_periodo, corte.retiros_periodo,
+                          corte.efectivo_esperado),
+                         (Decimal("750.00"), Decimal("0.00"), Decimal("0.00"), Decimal("750.00")))
+        self.assertFalse(self.cortar(jornada, token=corte.token_operacion)[1])
+        with self.assertRaisesMessage(ValidationError, "No hay movimientos nuevos"):
+            self.cortar(jornada)
+        self.client.force_login(self.direccion)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
+        self.assertEqual(CorteCaja.objects.count(), 1)
 
     def test_solo_deposito_nuevo_y_proveedor_historico_consultable(self):
         jornada = self.abrir()
@@ -397,6 +472,6 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertContains(formulario, "Máximo disponible para retiro: Q0.00")
         self.assertContains(formulario, "Registrar retiro")
         corte_url = reverse("pagos:caja_corte", args=[jornada.pk])
-        self.assertContains(self.client.get(corte_url), "Corte de caja")
+        self.assertContains(self.client.get(corte_url), "Corte diario de caja")
         self.client.force_login(self.coordinacion)
         self.assertEqual(self.client.get(retiro_url).status_code, 403)

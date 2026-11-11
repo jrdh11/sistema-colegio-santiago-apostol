@@ -121,38 +121,67 @@ def registrar_evidencia_deposito(*, actor, movimiento, numero_boleta, fecha_depo
         return evidencia, True
 
 
+def datos_corte(jornada):
+    """Resumen de solo lectura; el POST vuelve a calcularlo bajo el mutex de Caja."""
+    actual = JornadaCaja.objects.filter(pk=getattr(jornada, "pk", jornada), caja_id=1).first()
+    if actual is None:
+        raise ValidationError("La jornada seleccionada no existe.")
+    return _datos_corte(actual)
+
+
+def _datos_corte(actual):
+    ultimo = CorteCaja.objects.filter(jornada=actual).order_by("-pk").first()
+    inicial = ultimo.movimiento_final_id if ultimo else 0
+    filas = list(MovimientoCaja.objects.filter(jornada=actual, pk__gt=inicial).order_by("pk"))
+    ingresos = sum((fila.monto for fila in filas if not fila.tipo_retiro), CERO)
+    retiros = sum((fila.monto for fila in filas if fila.tipo_retiro), CERO)
+    resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
+    actual_esperado = resumen["efectivo_esperado"]
+    return {
+        "filas": filas,
+        "puede_cortar": bool(filas or ultimo is None),
+        "inicial": inicial,
+        "final": filas[-1].pk if filas else inicial,
+        "ingresos": ingresos,
+        "retiros": retiros,
+        "saldo_anterior": actual_esperado - ingresos + retiros,
+        "saldo_actual": actual_esperado,
+    }
+
+
 def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confirmado):
     if confirmado is not True:
-        raise ValidationError("Confirma el corte opcional de caja.")
+        raise ValidationError("Confirma el registro del corte de caja.")
     token = _token_validado(token_operacion)
     observaciones = _texto(observaciones)
     with _transaccion_caja():
         actor = _actor_actual(actor, puede_abrir_caja)
         actual = _jornada_bloqueada(jornada)
+        ahora = timezone.now()
+        fecha_local = timezone.localtime(ahora)
         anterior = CorteCaja.objects.filter(token_operacion=token).first()
         if anterior:
             if anterior.jornada_id != actual.pk or anterior.registrado_por_id != actor.pk or anterior.observaciones != observaciones:
                 raise ValidationError("El token de corte ya se utilizó con otros datos.")
             return anterior, False
-        if actual.estado != JornadaCaja.Estado.ABIERTA or actual.fecha_operativa != timezone.localdate():
+        if actual.estado != JornadaCaja.Estado.ABIERTA or actual.fecha_operativa != fecha_local.date():
             raise ValidationError("El corte requiere una jornada abierta y vigente.")
+        if fecha_local.hour < 16:
+            raise ValidationError("El corte diario puede registrarse desde las 16:00, hora de Guatemala.")
         from .custodia_services import verificar_disponibilidad_operativa
         verificar_disponibilidad_operativa(actual, actor)
-        ultimo = CorteCaja.objects.filter(jornada=actual).order_by("-pk").first()
-        inicial = ultimo.movimiento_final_id if ultimo else 0
-        filas = list(MovimientoCaja.objects.filter(jornada=actual, pk__gt=inicial).order_by("pk"))
-        final = filas[-1].pk if filas else inicial
-        ingresos = sum((fila.monto for fila in filas if not fila.tipo_retiro), CERO)
-        retiros = sum((fila.monto for fila in filas if fila.tipo_retiro), CERO)
-        resumen = _resumen_actual(actual, _movimientos_completos().filter(jornada=actual))
+        datos = _datos_corte(actual)
+        filas = datos["filas"]
+        if not datos["puede_cortar"]:
+            raise ValidationError("No hay movimientos nuevos desde el último corte.")
         huella = hashlib.sha256(json.dumps([
             (fila.pk, str(fila.identificador), str(fila.monto), fila.tipo_retiro) for fila in filas
         ], separators=(",", ":")).encode()).hexdigest()
         return CorteCaja.objects.create(
-            token_operacion=token, jornada=actual, registrado_por=actor,
-            movimiento_inicial_id=inicial, movimiento_final_id=final,
-            ingresos_periodo=ingresos, retiros_periodo=retiros,
-            efectivo_esperado=resumen["efectivo_esperado"], huella_movimientos=huella,
+            token_operacion=token, jornada=actual, registrado_por=actor, fecha=ahora,
+            movimiento_inicial_id=datos["inicial"], movimiento_final_id=datos["final"],
+            ingresos_periodo=datos["ingresos"], retiros_periodo=datos["retiros"],
+            efectivo_esperado=datos["saldo_actual"], huella_movimientos=huella,
             observaciones=observaciones,
         ), True
 

@@ -32,7 +32,7 @@ from .caja_services import (
     iniciar_arqueo_cierre, registrar_arqueo, reportes_rango, resumen_jornada,
     solicitar_cierre_caja, cancelar_procedimiento_cierre, rechazar_cierre_caja, fondo_apertura_propuesto,
 )
-from .caja_control_services import registrar_corte, registrar_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
+from .caja_control_services import datos_corte, registrar_corte, registrar_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
 
 
 SESSION_TOKENS = "csa_caja_general_operaciones"
@@ -119,6 +119,7 @@ def estado(request):
         retiros = retiros.filter(recibido_por=request.user)
     operaciones_caja = list(operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor").order_by("-fecha_inicio")[:20]) if jornada else []
     entrega_pendiente = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="ENTREGA", estado__in=("BORRADOR", "PENDIENTE"), vence_en__gt=timezone.now()).only("vence_en", "iniciado_por_id", "receptor_id", "identificador").first() if jornada else None
+    corte_pendiente = datos_corte(jornada) if jornada and jornada.estado == "ABIERTA" and jornada.fecha_operativa == timezone.localdate() and puede_abrir_caja(request.user) else None
     return render(request, "pagos/caja/estado.html", _context(
         request, jornada=jornada,
         resumen=resumen_jornada(actor=request.user, jornada=jornada) if jornada else None,
@@ -135,6 +136,7 @@ def estado(request):
         cortes=cortes.order_by("-fecha")[:5],
         retiros=retiros.order_by("-fecha")[:10],
         fondo_minimo=FONDO_MINIMO,
+        corte_pendiente=corte_pendiente, hora_corte=timezone.localtime().hour >= 16,
     ))
 
 
@@ -442,10 +444,16 @@ def corte(request, pk):
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:
-                messages.success(request, "Corte opcional registrado.")
+                messages.success(request, "Corte diario registrado.")
                 return redirect("pagos:caja_estado")
+    corte_pendiente = datos_corte(jornada)
+    corte_habilitado = bool(
+        jornada.estado == JornadaCaja.Estado.ABIERTA and jornada.fecha_operativa == timezone.localdate()
+        and timezone.localtime().hour >= 16 and corte_pendiente["puede_cortar"]
+    )
     return render(request, "pagos/caja/accion.html", _context(request, jornada=jornada, form=form,
-                  titulo="Corte de caja", boton="Registrar corte", resumen=resumen_jornada(actor=request.user, jornada=jornada)))
+                  titulo="Corte diario de caja", boton="Registrar corte", corte_pendiente=corte_pendiente,
+                  corte_habilitado=corte_habilitado, resumen=resumen_jornada(actor=request.user, jornada=jornada)))
 
 
 @active_login_required

@@ -38,6 +38,10 @@ class CorteCaja(EvidenciaMensual):
     def clean(self):
         self._proteger_evidencia()
 
+    @property
+    def saldo_anterior(self):
+        return self.efectivo_esperado - self.ingresos_periodo + self.retiros_periodo
+
 
 class EvidenciaDepositoCaja(EvidenciaMensual):
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)

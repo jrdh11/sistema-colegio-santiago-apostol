@@ -205,3 +205,32 @@ sintéticos. Las doce pruebas focalizadas de Caja y concurrencia descubiertas
 terminaron con once aprobadas y una omisión PostgreSQL esperada. `check`,
 `makemigrations --check --dry-run` y `git diff --check` aprobaron. La ejecución
 PostgreSQL queda pendiente en Ubuntu; no se afirma compatibilidad empírica allí.
+
+## CSA-PRE-04.3 — Corte diario desde las 16:00
+
+Fecha: 10 de noviembre de 2026, America/Guatemala. PRE-04.2 quedó en el
+commit local `c7a6111`, sin push. El corte es manual, a partir de las 16:00
+de la fecha operativa vigente. Se usa una sola hora local capturada dentro de
+la transacción. Si no hubo ingresos, el corte no es obligatorio; puede
+registrarse un primer corte sin movimientos. Después no se admite otro corte
+del mismo período sin movimientos nuevos. Los movimientos posteriores a las
+16:00 siguen permitidos y pueden incluirse en un corte complementario de esa
+jornada. No hay cierre automático, bloqueo de cobros ni temporizador.
+
+La vista previa y el historial muestran fecha y hora, saldo anterior,
+ingresos, retiros y saldo actual. El saldo anterior se deduce de la instantánea
+inmutable del corte: saldo actual menos ingresos más retiros del período. El
+servidor vuelve a sumar los movimientos reales y fija la huella dentro del
+mutex institucional; el corte no crea movimientos ni altera Caja. Los retiros
+posteriores siguen siendo solo bancarios, con mínimo Q500 y evidencia de
+depósito separada. Los permisos del cajero y la supervisión distinta para el
+cierre de jornada permanecen. La interfaz conserva la distinción de días sin
+ingresos y de períodos ya cortados.
+
+No se requieren modelos ni migraciones adicionales para PRE-04.3. La migración
+`pagos.0017` de PRE-04.2 permanece preparada, sin aplicarse a la base
+principal. Las pruebas nuevas usan SQLite y medios aislados; PostgreSQL y el
+VPS no se ejecutaron en esta etapa. Las 14 pruebas focalizadas de PRE-04
+terminaron con 13 aprobadas y una omisión PostgreSQL prevista. `check`,
+`makemigrations --check --dry-run` y `git diff --check` aprobaron. No hubo
+datos reales, push ni despliegue. PRE-04.3 permanece sin commit.

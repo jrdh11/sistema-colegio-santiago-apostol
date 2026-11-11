@@ -170,7 +170,7 @@ class CorteCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False,
                                     widget=forms.Textarea(attrs={"rows": 2}))
-    confirmado = forms.BooleanField(label="Confirmo el corte de efectivo", required=True)
+    confirmado = forms.BooleanField(label="Confirmo el registro del corte de caja", required=True)
 
 
 class RetiroCajaForm(FormularioMensual):
