@@ -175,27 +175,22 @@ class CorteCajaForm(FormularioMensual):
 
 class RetiroCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
-    tipo = forms.ChoiceField(label="Tipo de retiro", choices=(("DEPOSITO", "Depósito bancario"), ("PROVEEDOR", "Pago a proveedor")))
     monto = forms.DecimalField(label="Monto", max_digits=10, decimal_places=2, min_value=Decimal("0.01"),
                                widget=forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}))
-    destinatario = forms.CharField(label="Banco o destinatario", max_length=200)
-    referencia = forms.CharField(label="Referencia o comprobante", max_length=120, required=False)
-    motivo = forms.CharField(label="Motivo", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+    destinatario = forms.CharField(label="Banco", max_length=200)
+    referencia = forms.CharField(label="Referencia del retiro (opcional)", max_length=120, required=False)
+    motivo = forms.CharField(label="Motivo del depósito", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
     observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False,
                                     widget=forms.Textarea(attrs={"rows": 2}))
     confirmado = forms.BooleanField(label="Confirmo la entrega física de este efectivo", required=True)
 
-    def clean(self):
-        datos = super().clean()
-        if datos.get("tipo") == "DEPOSITO" and not datos.get("referencia", "").strip():
-            self.add_error("referencia", "Indica la referencia del retiro bancario.")
-        return datos
-
-
 class EvidenciaDepositoForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
-    referencia_bancaria = forms.CharField(label="Referencia confirmada por el banco", max_length=120)
+    numero_boleta = forms.CharField(label="Número de boleta bancaria", max_length=120)
     fecha_deposito = forms.DateField(label="Fecha del depósito", widget=forms.DateInput(attrs={"type": "date"}))
+    monto_depositado = forms.DecimalField(label="Monto depositado", max_digits=10, decimal_places=2,
+                                          min_value=Decimal("0.01"), widget=forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}))
+    referencia_bancaria = forms.CharField(label="Referencia bancaria (opcional)", max_length=120, required=False)
     observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False)
     confirmado = forms.BooleanField(label="Confirmo la evidencia bancaria", required=True)
 

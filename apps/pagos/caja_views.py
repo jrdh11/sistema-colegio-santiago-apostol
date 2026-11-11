@@ -465,14 +465,14 @@ def retiro(request, pk):
             form.add_error(None, "Actualiza el formulario de retiro.")
         if form.is_valid():
             try:
-                registrar_retiro(actor=request.user, jornada=jornada, **form.cleaned_data)
+                registrar_retiro(actor=request.user, jornada=jornada, tipo="DEPOSITO", **form.cleaned_data)
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:
-                messages.success(request, "Salida física de efectivo registrada.")
+                messages.success(request, "Retiro para depósito bancario registrado.")
                 return redirect("pagos:caja_estado")
     return render(request, "pagos/caja/accion.html", _context(request, jornada=jornada, form=form,
-                  titulo="Registrar retiro", boton="Registrar retiro", resumen=resumen,
+                  titulo="Retiro para depósito bancario", boton="Registrar retiro", resumen=resumen,
                   disponible=max(resumen["efectivo_esperado"] - FONDO_MINIMO, 0)))
 
 
@@ -501,6 +501,7 @@ def deposito(request, identificador):
                 messages.success(request, "Evidencia bancaria registrada.")
                 return redirect("pagos:caja_reporte", pk=retiro_registrado.jornada_id)
     return render(request, "pagos/caja/accion.html", _context(request, jornada=retiro_registrado.jornada,
+                  retiro_registrado=retiro_registrado,
                   form=form, titulo="Registrar evidencia del depósito", boton="Confirmar evidencia"))
 
 

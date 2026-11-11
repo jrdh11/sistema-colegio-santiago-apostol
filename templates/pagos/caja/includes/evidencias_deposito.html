@@ -1,0 +1,23 @@
+{% if retiros %}
+<section class="enrollment-panel d-print-none" aria-label="Evidencia de depósitos bancarios">
+  <h3 class="section-title">Depósitos bancarios</h3>
+  <ul class="caja-incidences">
+    {% for registro in retiros %}{% if registro.tipo_retiro == 'DEPOSITO' %}
+    <li>
+      Retiro Q{{ registro.monto|floatformat:"2u" }} · {{ registro.destinatario_retiro }} ·
+      {% if registro.evidencia_deposito %}
+        Depósito comprobado ·
+        {% if registro.evidencia_deposito.numero_boleta %}Boleta {{ registro.evidencia_deposito.numero_boleta }} · Q{{ registro.evidencia_deposito.monto_depositado|floatformat:"2u" }}
+        {% else %}Referencia histórica {{ registro.evidencia_deposito.referencia_bancaria }}{% endif %}
+        · {{ registro.evidencia_deposito.fecha_deposito|date:"d/m/Y" }}
+        {% if registro.evidencia_deposito.numero_boleta and registro.evidencia_deposito.referencia_bancaria %} · {{ registro.evidencia_deposito.referencia_bancaria }}{% endif %}
+      {% else %}
+        Depósito pendiente de comprobante
+        {% if es_direccion_caja %}<a href="{% url 'pagos:caja_deposito_evidencia' registro.identificador %}">Registrar evidencia</a>
+        {% elif puede_abrir_caja and registro.recibido_por_id == request.user.pk %}<a href="{% url 'pagos:caja_deposito_evidencia' registro.identificador %}">Registrar evidencia</a>{% endif %}
+      {% endif %}
+    </li>
+    {% endif %}{% endfor %}
+  </ul>
+</section>
+{% endif %}

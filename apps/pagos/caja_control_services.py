@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepositoCaja
@@ -32,13 +32,13 @@ def registrar_retiro(*, actor, jornada, tipo, monto, destinatario, referencia, m
                     observaciones="", token_operacion, confirmado):
     if confirmado is not True:
         raise ValidationError("Confirma la salida física de efectivo.")
-    if tipo not in MovimientoCaja.TipoRetiro.values:
-        raise ValidationError("Selecciona depósito bancario o pago a proveedor.")
+    if tipo != MovimientoCaja.TipoRetiro.DEPOSITO:
+        raise ValidationError("Los nuevos retiros solo pueden destinarse a depósito bancario.")
     importe = _importe_no_negativo(monto)
     if importe <= CERO:
         raise ValidationError("El retiro debe ser mayor que cero.")
-    destinatario = _texto_corto(destinatario, "El banco o destinatario")
-    referencia = _texto_corto(referencia, "La referencia", obligatorio=(tipo == "DEPOSITO"))
+    destinatario = _texto_corto(destinatario, "El banco")
+    referencia = _texto_corto(referencia, "La referencia", obligatorio=False)
     motivo = _texto(motivo, obligatorio=True)
     observaciones = _texto(observaciones)
     token = _token_validado(token_operacion)
@@ -72,13 +72,20 @@ def registrar_retiro(*, actor, jornada, tipo, monto, destinatario, referencia, m
         ), True
 
 
-def registrar_evidencia_deposito(*, actor, movimiento, referencia_bancaria,
-                                fecha_deposito, observaciones="", token_operacion, confirmado):
+def registrar_evidencia_deposito(*, actor, movimiento, numero_boleta, fecha_deposito,
+                                monto_depositado, referencia_bancaria="", observaciones="",
+                                token_operacion, confirmado):
     if confirmado is not True:
         raise ValidationError("Confirma la evidencia bancaria.")
-    referencia_bancaria = _texto_corto(referencia_bancaria, "La referencia bancaria")
+    numero_boleta = _texto_corto(numero_boleta, "El número de boleta").upper()
+    if len(numero_boleta) > 120:
+        raise ValidationError("El número de boleta no puede superar 120 caracteres.")
+    monto_depositado = _importe_no_negativo(monto_depositado)
+    if monto_depositado <= CERO:
+        raise ValidationError("El monto depositado debe ser mayor que cero.")
+    referencia_bancaria = _texto_corto(referencia_bancaria, "La referencia bancaria", obligatorio=False)
     observaciones = _texto(observaciones)
-    if not isinstance(fecha_deposito, date) or fecha_deposito > timezone.localdate():
+    if type(fecha_deposito) is not date or fecha_deposito > timezone.localdate():
         raise ValidationError("Indica una fecha de depósito válida, no futura.")
     token = _token_validado(token_operacion)
     with _transaccion_caja():
@@ -86,20 +93,32 @@ def registrar_evidencia_deposito(*, actor, movimiento, referencia_bancaria,
         retiro = MovimientoCaja.objects.select_for_update().filter(identificador=movimiento, tipo_retiro="DEPOSITO").first()
         if retiro is None:
             raise ValidationError("El retiro bancario no existe.")
+        if monto_depositado != retiro.monto:
+            raise ValidationError("El monto depositado debe coincidir exactamente con el retiro registrado.")
         if fecha_deposito < timezone.localtime(retiro.fecha).date():
             raise ValidationError("La fecha de depósito no puede preceder la salida de caja.")
         if retiro.recibido_por_id != actor.pk and not es_direccion_caja(actor):
             raise PermissionDenied
         anterior = EvidenciaDepositoCaja.objects.filter(movimiento=retiro).first()
         if anterior:
-            if (anterior.token_operacion, anterior.referencia_bancaria, anterior.fecha_deposito,
-                anterior.observaciones) != (token, referencia_bancaria, fecha_deposito, observaciones):
+            if (anterior.token_operacion, anterior.numero_boleta, anterior.monto_depositado,
+                anterior.referencia_bancaria, anterior.fecha_deposito, anterior.observaciones) != (
+                token, numero_boleta, monto_depositado, referencia_bancaria, fecha_deposito, observaciones,
+            ):
                 raise ValidationError("El depósito ya tiene evidencia registrada.")
             return anterior, False
-        return EvidenciaDepositoCaja.objects.create(
-            token_operacion=token, movimiento=retiro, referencia_bancaria=referencia_bancaria,
-            fecha_deposito=fecha_deposito, registrado_por=actor, observaciones=observaciones,
-        ), True
+        if EvidenciaDepositoCaja.objects.filter(numero_boleta=numero_boleta).exists():
+            raise ValidationError("La boleta bancaria ya está vinculada a otro retiro.")
+        try:
+            with transaction.atomic():
+                evidencia = EvidenciaDepositoCaja.objects.create(
+                    token_operacion=token, movimiento=retiro, numero_boleta=numero_boleta,
+                    monto_depositado=monto_depositado, referencia_bancaria=referencia_bancaria,
+                    fecha_deposito=fecha_deposito, registrado_por=actor, observaciones=observaciones,
+                )
+        except IntegrityError as error:
+            raise ValidationError("La boleta o el retiro ya tiene evidencia bancaria registrada.") from error
+        return evidencia, True
 
 
 def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confirmado):

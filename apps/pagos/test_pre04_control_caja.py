@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
@@ -181,8 +182,8 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertFalse(registrar_retiro(**datos)[1])
         self.assertEqual(MovimientoCaja.objects.count(), 1)
         self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"], Decimal("1000.00"))
-        registrar_retiro(actor=self.cajero, jornada=jornada, tipo="PROVEEDOR", monto="500.00",
-            destinatario="Proveedor ficticio", referencia="", motivo="Compra ficticia",
+        registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="500.00",
+            destinatario="Banco ficticio", referencia="", motivo="Segundo depósito ficticio",
             token_operacion=uuid.uuid4(), confirmado=True)
         segundo, _ = registrar_corte(actor=self.cajero, jornada=jornada,
             token_operacion=uuid.uuid4(), confirmado=True)
@@ -194,11 +195,13 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
         self.assertContains(reporte, "Depósito pendiente de comprobante")
         evidencia_url = reverse("pagos:caja_deposito_evidencia", args=[retiro.identificador])
+        self.assertContains(reporte, evidencia_url)
         formulario = self.client.get(evidencia_url)
         self.assertEqual(formulario.status_code, 200)
         respuesta = self.client.post(evidencia_url, {
             "token_operacion": formulario.context["form"]["token_operacion"].value(),
-            "referencia_bancaria": "BANCO-1", "fecha_deposito": jornada.fecha_operativa.isoformat(),
+            "numero_boleta": "BANCO-1", "monto_depositado": "1500.00",
+            "fecha_deposito": jornada.fecha_operativa.isoformat(),
             "confirmado": "on",
         })
         self.assertEqual(respuesta.status_code, 302)
@@ -206,6 +209,87 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertEqual(EvidenciaDepositoCaja.objects.get(pk=evidencia.pk).movimiento_id, retiro.pk)
         self.assertContains(self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk])), "Depósito comprobado")
         self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["ingresos_brutos"], 0)
+
+    def test_solo_deposito_nuevo_y_proveedor_historico_consultable(self):
+        jornada = self.abrir()
+        with self.assertRaises(ValidationError):
+            registrar_retiro(actor=self.cajero, jornada=jornada, tipo="PROVEEDOR", monto="100.00",
+                destinatario="Proveedor ficticio", referencia="", motivo="Pago anterior ficticio",
+                token_operacion=uuid.uuid4(), confirmado=True)
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_retiro", args=[jornada.pk])
+        formulario = self.client.get(url).context["form"]
+        self.assertNotIn("tipo", formulario.fields)
+        respuesta = self.client.post(url, {
+            "token_operacion": formulario["token_operacion"].value(),
+            "tipo": "PROVEEDOR", "monto": "100.00", "destinatario": "Proveedor ficticio",
+            "motivo": "Intento manipulado", "confirmado": "on",
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "campos no permitidos")
+        self.assertFalse(MovimientoCaja.objects.exists())
+        models.QuerySet(model=MovimientoCaja).bulk_create([MovimientoCaja(
+            jornada=jornada, tipo_retiro="PROVEEDOR", token_retiro=uuid.uuid4(),
+            destinatario_retiro="Proveedor histórico ficticio", motivo_retiro="Pago histórico ficticio",
+            monto=Decimal("100.00"), fecha=timezone.now(), recibido_por=self.cajero,
+        )])
+        deposito, _ = registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO",
+            monto="50.00", destinatario="Banco ficticio", referencia="",
+            motivo="Depósito histórico ficticio", token_operacion=uuid.uuid4(), confirmado=True)
+        models.QuerySet(model=EvidenciaDepositoCaja).bulk_create([EvidenciaDepositoCaja(
+            token_operacion=uuid.uuid4(), movimiento=deposito, referencia_bancaria="REF-ANTERIOR",
+            fecha_deposito=jornada.fecha_operativa, registrado_por=self.cajero,
+        )])
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["retiros_proveedor"], Decimal("100.00"))
+        reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
+        self.assertContains(reporte, "Pago a proveedor")
+        self.assertContains(reporte, "Referencia histórica REF-ANTERIOR")
+
+    def test_boleta_monto_duplicados_y_permiso_de_evidencia(self):
+        jornada = self.abrir()
+        primero, _ = registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="1000.00",
+            destinatario="Banco ficticio", referencia="", motivo="Depósito ficticio",
+            token_operacion=uuid.uuid4(), confirmado=True)
+        segundo, _ = registrar_retiro(actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="500.00",
+            destinatario="Banco ficticio", referencia="", motivo="Otro depósito ficticio",
+            token_operacion=uuid.uuid4(), confirmado=True)
+        url = reverse("pagos:caja_deposito_evidencia", args=[primero.identificador])
+        self.client.force_login(self.coordinacion)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.cajero)
+        formulario = self.client.get(url).context["form"]
+        datos = {"token_operacion": formulario["token_operacion"].value(),
+                 "numero_boleta": "boleta-123", "fecha_deposito": jornada.fecha_operativa.isoformat(),
+                 "monto_depositado": "999.00", "confirmado": "on"}
+        error = self.client.post(url, datos)
+        self.assertEqual(error.status_code, 200)
+        self.assertContains(error, "debe coincidir exactamente")
+        self.assertFalse(EvidenciaDepositoCaja.objects.exists())
+        datos["monto_depositado"] = "1000.00"
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        evidencia = EvidenciaDepositoCaja.objects.get(movimiento=primero)
+        self.assertEqual((evidencia.numero_boleta, evidencia.monto_depositado),
+                         ("BOLETA-123", Decimal("1000.00")))
+        reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
+        self.assertContains(reporte, "BOLETA-123")
+        self.assertContains(reporte, "Depósito pendiente de comprobante")
+        self.assertContains(reporte, reverse("pagos:caja_deposito_evidencia", args=[segundo.identificador]))
+
+        otro_url = reverse("pagos:caja_deposito_evidencia", args=[segundo.identificador])
+        otro_formulario = self.client.get(otro_url).context["form"]
+        otros = {**datos, "token_operacion": otro_formulario["token_operacion"].value(),
+                 "monto_depositado": "500.00", "numero_boleta": "Boleta-123"}
+        duplicada = self.client.post(otro_url, otros)
+        self.assertEqual(duplicada.status_code, 200)
+        self.assertContains(duplicada, "boleta bancaria ya está vinculada")
+        self.assertEqual(EvidenciaDepositoCaja.objects.count(), 1)
+        otros["numero_boleta"] = "Boleta-456"
+        self.assertEqual(self.client.post(otro_url, otros).status_code, 302)
+        self.assertEqual(EvidenciaDepositoCaja.objects.count(), 2)
+        habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.cajero.pk,
+                                habilitada=False, tipo_cobro="INSCRIPCION")
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_cierre_supervisado_separado_y_bloqueo(self):
         jornada = self.abrir("500.00")

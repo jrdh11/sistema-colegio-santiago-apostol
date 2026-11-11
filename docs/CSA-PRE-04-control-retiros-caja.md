@@ -173,3 +173,35 @@ del test runner. No configurar `CSA_DB_NAME=test_csa_test`, que produciría otro
 prefijo. El nombre efectivo se valida en las clases antes de sus fixtures.
 La prueba PostgreSQL queda pendiente de ejecución en Ubuntu; no se atribuye un
 resultado a ese motor. No se requieren migraciones adicionales ni despliegue.
+
+## CSA-PRE-04.2 — Retiros nuevos solo para depósitos bancarios
+
+Fecha: 10 de noviembre de 2026, America/Guatemala. La corrección de apertura
+anterior quedó en el commit local `32550f7`, sin push. Esta etapa permanece sin
+commit. El formulario de retiro ya no ofrece pagos a proveedores ni exige una
+referencia bancaria antes de entregar el efectivo al banco. El servicio y la
+validación del modelo rechazan nuevos retiros `PROVEEDOR`, también ante POST
+manipulado; el fondo mínimo Q500, custodia, token y permisos no cambian. La
+categoría y las filas antiguas `PROVEEDOR` se conservan para consulta histórica.
+
+La evidencia posterior pide número de boleta, fecha y monto depositado. El
+servidor exige que el monto coincida exactamente con el retiro, normaliza la
+boleta y no admite reutilizarla ni añadir otra evidencia al mismo movimiento.
+La referencia bancaria y las observaciones son opcionales. El historial anterior
+conserva su referencia original: sus nuevos campos quedan vacíos, sin atribuirle
+una boleta ni un monto que no registró. El reporte permite completar depósitos
+pendientes aun con jornada cerrada y distingue los comprobados; los controles
+interactivos añadidos no forman parte de la impresión.
+
+La migración `pagos.0017_pre04_depositos_bancarios` agrega dos columnas
+opcionales y únicas donde corresponde. El SQL SQLite revisado conserva todas
+las columnas anteriores y reconstruye una vez la tabla de evidencias; el
+ajuste `blank/default` de referencia cambia solo el estado Django porque no
+altera la columna SQL. No se aplica la migración a SQLite principal ni a
+PostgreSQL en esta etapa. Antes de aplicarla a datos institucionales deberán
+respaldarse y cotejarse las filas existentes. La prueba en SQLite en memoria
+aplicó la migración y comprobó evidencias nuevas y registros históricos
+sintéticos. Las doce pruebas focalizadas de Caja y concurrencia descubiertas
+terminaron con once aprobadas y una omisión PostgreSQL esperada. `check`,
+`makemigrations --check --dry-run` y `git diff --check` aprobaron. La ejecución
+PostgreSQL queda pendiente en Ubuntu; no se afirma compatibilidad empírica allí.

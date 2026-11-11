@@ -43,8 +43,10 @@ class EvidenciaDepositoCaja(EvidenciaMensual):
     identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     token_operacion = models.UUIDField(unique=True, editable=False)
     movimiento = models.OneToOneField("pagos.MovimientoCaja", on_delete=models.PROTECT, related_name="evidencia_deposito")
-    referencia_bancaria = models.CharField(max_length=120, editable=False)
+    numero_boleta = models.CharField(max_length=120, null=True, blank=True, unique=True, editable=False)
+    referencia_bancaria = models.CharField(max_length=120, blank=True, default="", editable=False)
     fecha_deposito = models.DateField(editable=False)
+    monto_depositado = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, editable=False)
     registrado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     fecha_registro = models.DateTimeField(default=timezone.now, editable=False)
     observaciones = models.TextField(max_length=2000, blank=True)
@@ -54,8 +56,13 @@ class EvidenciaDepositoCaja(EvidenciaMensual):
 
     def clean(self):
         self._proteger_evidencia()
-        if self.movimiento.tipo_retiro != "DEPOSITO" or not self.referencia_bancaria.strip():
-            raise ValidationError("La evidencia corresponde a un depósito registrado y requiere referencia bancaria.")
+        if self.movimiento.tipo_retiro != "DEPOSITO":
+            raise ValidationError("La evidencia corresponde a un retiro para depósito bancario.")
+        if self._state.adding and (
+            not self.numero_boleta or self.monto_depositado is None
+            or self.monto_depositado != self.movimiento.monto
+        ):
+            raise ValidationError("La evidencia requiere boleta y monto iguales al retiro registrado.")
 
 
 class SolicitudCierreCaja(EvidenciaMensual):

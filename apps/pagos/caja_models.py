@@ -185,6 +185,8 @@ class MovimientoCaja(EvidenciaMensual):
         super().clean()
         self._proteger_evidencia()
         if self.tipo_retiro:
+            if self._state.adding and self.tipo_retiro == self.TipoRetiro.PROVEEDOR:
+                raise ValidationError("Los nuevos retiros solo pueden destinarse a depósito bancario.")
             if (self.tipo_retiro not in self.TipoRetiro.values or not self.token_retiro
                     or any((self.pago_inscripcion_id, self.pago_mensualidad_id, self.pago_evento_id))
                     or not self.destinatario_retiro.strip() or not self.motivo_retiro.strip()):

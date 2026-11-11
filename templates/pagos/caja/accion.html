@@ -4,6 +4,7 @@
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>{{ titulo }}</h2>{% if jornada %}<span class="enrollment-cycle">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }}</span>{% endif %}</div></header>
 {% if fondo_propuesto != None %}<p class="caja-notice">Último conteo cerrado: Q{{ fondo_propuesto|floatformat:"2u" }}. La excepción necesita justificación y autorización de Dirección.</p>{% endif %}
 {% if disponible != None %}<p class="caja-notice">Máximo disponible para retiro: Q{{ disponible|floatformat:"2u" }}. Permanecen al menos Q500.00.</p>{% endif %}
+{% if retiro_registrado %}<p class="caja-notice">Retiro registrado: Q{{ retiro_registrado.monto|floatformat:"2u" }}. El monto depositado debe coincidir.</p>{% endif %}
 {% if resumen and not disponible %}{% include "pagos/caja/includes/resumen.html" with datos=resumen %}{% endif %}
 <form method="post" class="enrollment-panel payment-form" data-caja-submit>{% csrf_token %}{{ form.token_operacion }}
   {% if form.non_field_errors %}<div class="enrollment-field-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
