@@ -1,12 +1,16 @@
 """Caja PRE04 con cuentas e importes ficticios en SQLite de pruebas."""
 
 import uuid
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
 from apps.inscripciones.test_http import RegistroHTTPBase
@@ -52,6 +56,87 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
             confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4(), **extra)
         return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
             solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador, **extra)
+
+    def test_apertura_post_con_fondo_trasladado_y_cambio_de_fecha(self):
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_abrir")
+        primera_forma = self.client.get(url).context["form"]
+        self.assertFalse(primera_forma.fields["fondo_inicial"].disabled)
+        respuesta = self.client.post(url, {
+            "token_operacion": primera_forma["token_operacion"].value(),
+            "fondo_inicial": "2025.00", "confirmado": "on",
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        primera = JornadaCaja.objects.get()
+        self.cerrar(primera, "2025.00")
+
+        segunda_forma = self.client.get(url).context["form"]
+        self.assertTrue(segunda_forma.fields["fondo_inicial"].disabled)
+        self.assertEqual(segunda_forma["fondo_inicial"].value(), Decimal("2025.00"))
+        datos = {"token_operacion": segunda_forma["token_operacion"].value(), "confirmado": "on"}
+        error = self.client.post(url, datos)
+        self.assertEqual(error.status_code, 200)
+        self.assertContains(error, "Confirma y justifica expresamente la apertura excepcional")
+        self.assertEqual(error.context["form"]["fondo_inicial"].value(), Decimal("2025.00"))
+        self.assertEqual(JornadaCaja.objects.count(), 1)
+        respuesta = self.client.post(url, {
+            **datos, "fondo_inicial": "1.00", "confirmar_excepcional": "on",
+            "motivo_excepcional": "Nueva jornada ficticia del mismo día",
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        segunda = JornadaCaja.objects.get(secuencia=2)
+        self.assertEqual(segunda.fondo_inicial, Decimal("2025.00"))
+        self.cerrar(segunda, "2025.00")
+
+        manana = datetime.combine(timezone.localdate() + timedelta(days=1), time(10),
+                                   tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=manana):
+            tercera_forma = self.client.get(url).context["form"]
+            self.assertTrue(tercera_forma.fields["fondo_inicial"].disabled)
+            self.assertEqual(self.client.post(url, {
+                "token_operacion": tercera_forma["token_operacion"].value(),
+                "confirmado": "on",
+            }).status_code, 302)
+        tercera = JornadaCaja.objects.get(fecha_operativa=manana.date())
+        self.assertEqual((tercera.secuencia, tercera.fondo_inicial), (1, Decimal("2025.00")))
+
+    def test_apertura_post_con_fondo_autorizado_y_permiso_individual(self):
+        primera = self.abrir("2025.00")
+        self.cerrar(primera, "2025.00")
+        with self.assertRaises(ValidationError):
+            self.abrir("2000.00", confirmar_excepcional=True,
+                       motivo_excepcional="Diferencia ficticia sin autorización")
+        autorizacion, _ = autorizar_fondo_excepcional(
+            actor=self.direccion, fondo="2000.00", motivo="Diferencia ficticia revisada",
+            token_operacion=uuid.uuid4(), confirmado=True,
+        )
+        url = reverse("pagos:caja_abrir")
+        self.client.force_login(self.direccion)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
+        self.client.force_login(self.cajero)
+        forma = self.client.get(url).context["form"]
+        self.assertTrue(forma.fields["fondo_inicial"].disabled)
+        datos = {
+            "token_operacion": forma["token_operacion"].value(),
+            "fondo_inicial": "1.00", "confirmado": "on",
+            "confirmar_excepcional": "on", "motivo_excepcional": "Nueva jornada ficticia autorizada",
+        }
+        rechazo = self.client.post(url, {**datos, "autorizacion_fondo": str(uuid.uuid4())})
+        self.assertEqual(rechazo.status_code, 200)
+        self.assertContains(rechazo, "Escoja una opción válida")
+        self.assertEqual(JornadaCaja.objects.count(), 1)
+        respuesta = self.client.post(url, {
+            **datos,
+            "autorizacion_fondo": str(autorizacion.identificador),
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        segunda = JornadaCaja.objects.get(secuencia=2)
+        self.assertEqual(segunda.fondo_inicial, Decimal("2000.00"))
+        self.assertEqual(segunda.autorizacion_fondo.pk, autorizacion.pk)
+        habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.cajero.pk,
+                                habilitada=False, tipo_cobro="INSCRIPCION")
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_fondo_trasladado_y_excepcion_auditada(self):
         primera = self.abrir()

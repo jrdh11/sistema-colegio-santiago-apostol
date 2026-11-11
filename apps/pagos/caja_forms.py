@@ -28,7 +28,9 @@ class AperturaCajaForm(FormularioMensual):
     )
 
     def __init__(self, *args, propuesto=None, autorizaciones=(), **kwargs):
-        super().__init__(*args, **kwargs)
+        # Configurar los campos antes de que el estilizador consulte form.errors
+        # y dispare la validación de un POST ligado.
+        forms.Form.__init__(self, *args, **kwargs)
         if propuesto is not None:
             self.fields["fondo_inicial"].disabled = True
             self.fields["fondo_inicial"].initial = propuesto
@@ -36,6 +38,7 @@ class AperturaCajaForm(FormularioMensual):
             (str(registro.identificador), f"Q{registro.fondo_autorizado:.2f} · {registro.motivo[:60]}")
             for registro in autorizaciones
         ]
+        _estilizar(self)
 
     def clean(self):
         datos = super().clean()
