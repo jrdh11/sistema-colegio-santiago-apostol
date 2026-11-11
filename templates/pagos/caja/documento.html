@@ -1,0 +1,44 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ titulo }} · {{ jornada.fecha_operativa|date:"d/m/Y" }}</title>
+  <link rel="stylesheet" href="{% static 'pagos/css/caja_documento.css' %}">
+</head>
+<body>
+  <div class="actions"><a href="{% url 'pagos:caja_reporte' jornada.pk %}">Volver al reporte</a><button type="button" onclick="window.print()">Imprimir</button></div>
+  <main class="documento">
+    <header class="membrete">
+      {% if identidad.logo_url %}<img src="{{ identidad.logo_url }}" alt="" class="logo">{% endif %}
+      <div><div class="colegio">{{ identidad.nombre|default:"Colegio Santiago Apóstol" }}</div><div class="subtitulo">Caja General · Control interno de efectivo</div></div>
+    </header>
+    <h1>{{ titulo }}</h1>
+    <div class="meta"><span><b>Fecha:</b> {{ fecha_documento|date:"d/m/Y H:i" }}</span><span><b>Jornada:</b> {{ jornada.fecha_operativa|date:"d/m/Y" }} · {{ jornada.secuencia }}</span></div>
+    <div class="referencia">Referencia: {{ referencia }}</div>
+    <section aria-label="Resumen financiero" class="saldos">
+      <div><span>Saldo anterior</span><strong>Q{{ saldo_anterior|floatformat:"2u" }}</strong></div>
+      <div><span>Ingresos</span><strong>Q{{ ingresos|floatformat:"2u" }}</strong></div>
+      <div><span>Egresos / retiros bancarios</span><strong>− Q{{ retiros|floatformat:"2u" }}</strong></div>
+      <div class="final"><span>Saldo final esperado</span><strong>Q{{ saldo_final|floatformat:"2u" }}</strong></div>
+    </section>
+    <section class="conteo" aria-label="Conteo físico">
+      <h2>Efectivo contado</h2>
+      {% if grupos_denominaciones %}
+      <div class="grupos">
+        {% for grupo in grupos_denominaciones %}
+        <table><thead><tr><th colspan="3">{{ grupo.titulo }}</th></tr><tr><th>Valor</th><th>Cant.</th><th>Subtotal</th></tr></thead><tbody>
+          {% for fila in grupo.filas %}<tr><td>{{ fila.etiqueta }}</td><td>{{ fila.cantidad }}</td><td>Q{{ fila.subtotal|floatformat:"2u" }}</td></tr>{% endfor %}
+        </tbody></table>
+        {% endfor %}
+      </div>
+      <div class="resultado"><span>Total contado</span><strong>Q{{ total_contado|floatformat:"2u" }}</strong></div>
+      <div class="resultado{% if diferencia %} diferencia{% endif %}"><span>Diferencia frente al saldo esperado</span><strong>Q{{ diferencia|floatformat:"2u" }}</strong></div>
+      {% else %}<p class="historico">Sin desglose físico registrado en este documento histórico.{% if total_contado != None %} Total contado: Q{{ total_contado|floatformat:"2u" }}. Diferencia: Q{{ diferencia|floatformat:"2u" }}.{% endif %}</p>{% endif %}
+    </section>
+    {% if diferencia and observaciones %}<p class="observaciones"><b>Justificación:</b> {{ observaciones|truncatechars:300 }}{% if observaciones|length > 300 %} (texto completo en el reporte digital){% endif %}</p>{% endif %}
+    <div class="firmas"><div><div class="linea"></div><b>{{ responsable.get_full_name|default:responsable.username }}</b><span>Responsable del conteo</span></div><div><div class="linea"></div>{% if supervisor %}<b>{{ supervisor.get_full_name|default:supervisor.username }}</b>{% else %}<b>Visto bueno</b>{% endif %}<span>Firma de supervisión</span></div></div>
+  </main>
+</body>
+</html>

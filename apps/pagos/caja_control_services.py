@@ -12,6 +12,7 @@ from django.utils import timezone
 from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepositoCaja
 from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_policy import es_direccion_caja, puede_abrir_caja
+from .denominaciones import normalizar_desglose, total_desglose
 from .caja_services import (
     CERO, _actor_actual, _id_jornada, _importe_no_negativo, _jornada_bloqueada,
     _movimientos_completos, _resumen_actual, _texto, _transaccion_caja,
@@ -149,7 +150,7 @@ def _datos_corte(actual):
     }
 
 
-def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confirmado):
+def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confirmado, desglose=None):
     if confirmado is not True:
         raise ValidationError("Confirma el registro del corte de caja.")
     token = _token_validado(token_operacion)
@@ -163,7 +164,16 @@ def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confir
         if anterior:
             if anterior.jornada_id != actual.pk or anterior.registrado_por_id != actor.pk or anterior.observaciones != observaciones:
                 raise ValidationError("El token de corte ya se utilizó con otros datos.")
+            if anterior.desglose is None:
+                if desglose is not None:
+                    raise ValidationError("El corte histórico no tiene un conteo físico registrado.")
+            elif normalizar_desglose(desglose) != anterior.desglose:
+                raise ValidationError("El token de corte ya se utilizó con otro conteo.")
             return anterior, False
+        if desglose is None:
+            raise ValidationError("Registra el conteo físico por denominaciones para el corte.")
+        cantidades = normalizar_desglose(desglose)
+        contado = total_desglose(cantidades)
         if actual.estado != JornadaCaja.Estado.ABIERTA or actual.fecha_operativa != fecha_local.date():
             raise ValidationError("El corte requiere una jornada abierta y vigente.")
         if fecha_local.hour < 16:
@@ -174,6 +184,9 @@ def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confir
         filas = datos["filas"]
         if not datos["puede_cortar"]:
             raise ValidationError("No hay movimientos nuevos desde el último corte.")
+        diferencia = contado - datos["saldo_actual"]
+        if diferencia and not observaciones:
+            raise ValidationError("Justifica la diferencia entre el efectivo contado y el esperado.")
         huella = hashlib.sha256(json.dumps([
             (fila.pk, str(fila.identificador), str(fila.monto), fila.tipo_retiro) for fila in filas
         ], separators=(",", ":")).encode()).hexdigest()
@@ -182,6 +195,7 @@ def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confir
             movimiento_inicial_id=datos["inicial"], movimiento_final_id=datos["final"],
             ingresos_periodo=datos["ingresos"], retiros_periodo=datos["retiros"],
             efectivo_esperado=datos["saldo_actual"], huella_movimientos=huella,
+            desglose=cantidades, total_contado=contado, diferencia=diferencia,
             observaciones=observaciones,
         ), True
 

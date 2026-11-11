@@ -166,9 +166,8 @@ class CancelarCierreForm(FormularioMensual):
     confirmado = forms.BooleanField(label="Confirmo la cancelación del arqueo final", required=True)
 
 
-class CorteCajaForm(FormularioMensual):
-    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
-    observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False,
+class CorteCajaForm(ArqueoCajaForm):
+    observaciones = forms.CharField(label="Observaciones del corte", max_length=2000, required=False,
                                     widget=forms.Textarea(attrs={"rows": 2}))
     confirmado = forms.BooleanField(label="Confirmo el registro del corte de caja", required=True)
 

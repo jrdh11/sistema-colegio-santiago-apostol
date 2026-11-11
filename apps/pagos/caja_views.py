@@ -432,21 +432,26 @@ def corte(request, pk):
     if not puede_abrir_caja(request.user):
         raise PermissionDenied
     jornada = _jornada(request, pk)
+    corte_pendiente = datos_corte(jornada)
     form = CorteCajaForm(request.POST if request.method == "POST" else None,
-                         initial={"token_operacion": _emitir_token(request, "CORTE", jornada)} if request.method == "GET" else None)
+                         initial={"token_operacion": _emitir_token(request, "CORTE", jornada)} if request.method == "GET" else None,
+                         esperado=corte_pendiente["saldo_actual"])
     if request.method == "POST":
         _validar_envio(request, form)
         if not _token_valido(request, request.POST.get("token_operacion"), "CORTE", jornada):
             form.add_error(None, "Actualiza el formulario de corte.")
         if form.is_valid():
             try:
-                registrar_corte(actor=request.user, jornada=jornada, **form.cleaned_data)
+                registrar_corte(actor=request.user, jornada=jornada,
+                    token_operacion=form.cleaned_data["token_operacion"],
+                    observaciones=form.cleaned_data["observaciones"],
+                    confirmado=form.cleaned_data["confirmado"],
+                    desglose=form.cleaned_data["desglose"])
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:
                 messages.success(request, "Corte diario registrado.")
                 return redirect("pagos:caja_estado")
-    corte_pendiente = datos_corte(jornada)
     corte_habilitado = bool(
         jornada.estado == JornadaCaja.Estado.ABIERTA and jornada.fecha_operativa == timezone.localdate()
         and timezone.localtime().hour >= 16 and corte_pendiente["puede_cortar"]
@@ -574,6 +579,51 @@ def reporte(request, pk):
         custodia_inicial=EventoCustodiaCaja.objects.filter(jornada=jornada, tipo="INICIALIZACION").select_related("responsable", "registrado_por").first() if es_direccion_caja(request.user) else None,
         cortes=cortes, retiros=retiros, solicitudes_cierre=solicitudes,
     ))
+
+
+@active_login_required
+@never_cache
+@require_GET
+def imprimir_corte(request, pk, identificador):
+    _exigir_consulta(request.user)
+    jornada = _jornada(request, pk)
+    corte = get_object_or_404(CorteCaja.objects.select_related("registrado_por"), jornada=jornada,
+                              identificador=identificador)
+    if not (es_direccion_caja(request.user) or puede_aprobar_cierre(request.user)
+            or corte.registrado_por_id == request.user.pk):
+        raise PermissionDenied
+    return render(request, "pagos/caja/documento.html", {
+        "titulo": "Corte de Caja General", "jornada": jornada,
+        "fecha_documento": corte.fecha, "referencia": corte.identificador,
+        "saldo_anterior": corte.saldo_anterior, "ingresos": corte.ingresos_periodo,
+        "retiros": corte.retiros_periodo, "saldo_final": corte.efectivo_esperado,
+        "total_contado": corte.total_contado, "diferencia": corte.diferencia,
+        "grupos_denominaciones": corte.grupos_denominaciones,
+        "responsable": corte.registrado_por, "supervisor": None,
+        "observaciones": corte.observaciones,
+    })
+
+
+@active_login_required
+@never_cache
+@require_GET
+def imprimir_cierre(request, pk):
+    _exigir_consulta(request.user)
+    jornada = _jornada(request, pk)
+    if jornada.estado != JornadaCaja.Estado.CERRADA or not jornada.arqueo_cierre_id:
+        raise PermissionDenied
+    arqueo = ArqueoCaja.objects.select_related("contado_por").prefetch_related("denominaciones").get(
+        pk=jornada.arqueo_cierre_id)
+    return render(request, "pagos/caja/documento.html", {
+        "titulo": "Cierre de Caja General", "jornada": jornada,
+        "fecha_documento": jornada.fecha_cierre, "referencia": jornada.identificador,
+        "saldo_anterior": arqueo.fondo_inicial, "ingresos": arqueo.ingresos_brutos,
+        "retiros": arqueo.retiros_total, "saldo_final": arqueo.efectivo_esperado,
+        "total_contado": arqueo.total_contado, "diferencia": arqueo.diferencia,
+        "grupos_denominaciones": arqueo.grupos_denominaciones,
+        "responsable": arqueo.contado_por, "supervisor": jornada.cerrada_por,
+        "observaciones": arqueo.observaciones,
+    })
 
 
 @active_login_required

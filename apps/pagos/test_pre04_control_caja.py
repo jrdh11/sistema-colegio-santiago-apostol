@@ -18,7 +18,7 @@ from apps.inscripciones.test_http import RegistroHTTPBase
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepositoCaja, SolicitudCierreCaja
-from .caja_control_services import autorizar_fondo_excepcional, registrar_corte, registrar_evidencia_deposito, registrar_retiro
+from .caja_control_services import autorizar_fondo_excepcional, datos_corte, registrar_corte, registrar_evidencia_deposito, registrar_retiro
 from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_policy import puede_aprobar_cierre
 from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, cancelar_procedimiento_cierre
@@ -47,12 +47,15 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
     def abrir(self, fondo="2500.00", **extra):
         return abrir_caja(actor=self.cajero, fondo_inicial=fondo, token_operacion=uuid.uuid4(), confirmado=True, **extra)[0]
 
-    def cortar(self, jornada, *, hora=16, minuto=0, token=None):
+    def cortar(self, jornada, *, hora=16, minuto=0, token=None, contado=None, observaciones=""):
         instante = datetime.combine(jornada.fecha_operativa, time(hora, minuto),
                                     tzinfo=ZoneInfo("America/Guatemala"))
         with patch("django.utils.timezone.now", return_value=instante):
+            esperado = datos_corte(jornada)["saldo_actual"]
             return registrar_corte(actor=self.cajero, jornada=jornada,
-                token_operacion=token or uuid.uuid4(), confirmado=True)
+                token_operacion=token or uuid.uuid4(), confirmado=True,
+                desglose=cantidades_para_arqueo_pruebas(contado if contado is not None else esperado),
+                observaciones=observaciones)
 
     def contar(self, jornada, monto):
         return registrar_arqueo(actor=self.cajero, jornada=jornada,
@@ -222,7 +225,8 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         with patch("django.utils.timezone.now", return_value=antes):
             with self.assertRaisesMessage(ValidationError, "desde las 16:00"):
                 registrar_corte(actor=self.cajero, jornada=jornada,
-                    token_operacion=uuid.uuid4(), confirmado=True)
+                    token_operacion=uuid.uuid4(), confirmado=True,
+                    desglose=cantidades_para_arqueo_pruebas("500.00"))
         self.client.force_login(self.cajero)
         hora_corte = datetime.combine(jornada.fecha_operativa, time(16, 0),
                                      tzinfo=ZoneInfo("America/Guatemala"))
@@ -284,6 +288,68 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
         self.assertEqual(CorteCaja.objects.count(), 1)
+
+    def test_documentos_impresos_con_conteo_diferencia_y_cierre_supervisado(self):
+        jornada = self.abrir("2500.00")
+        corte, _ = self.cortar(jornada, contado="2499.75", observaciones="Faltante físico verificado")
+        self.assertEqual(corte.total_contado, Decimal("2499.75"))
+        self.assertEqual(corte.diferencia, Decimal("-0.25"))
+        self.assertEqual(sum(len(grupo["filas"]) for grupo in corte.grupos_denominaciones), 9)
+        self.client.force_login(self.cajero)
+        corte_url = reverse("pagos:caja_imprimir_corte", args=[jornada.pk, corte.identificador])
+        respuesta = self.client.get(corte_url)
+        self.assertContains(respuesta, "Corte de Caja General")
+        self.assertContains(respuesta, "2499.75")
+        self.assertContains(respuesta, "Faltante físico verificado")
+        self.assertContains(respuesta, "Firma de supervisión")
+        self.assertNotContains(respuesta, "Aprobado electrónicamente")
+        self.assertEqual(respuesta["Cache-Control"].split(",")[0], "max-age=0")
+        self.assertEqual(self.client.post(corte_url).status_code, 405)
+        self.assertEqual(CorteCaja.objects.count(), 1)
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.get(corte_url).status_code, 403)
+        self.client.force_login(self.cajero)
+        self.cerrar(jornada, "2500.00")
+        jornada.refresh_from_db()
+        cierre_url = reverse("pagos:caja_imprimir_cierre", args=[jornada.pk])
+        cierre = self.client.get(cierre_url)
+        self.assertContains(cierre, "Cierre de Caja General")
+        self.assertContains(cierre, self.direccion.username)
+        self.assertContains(cierre, "2500.00")
+        self.assertEqual(jornada.arqueo_cierre.contado_por_id, self.cajero.pk)
+
+    def test_corte_historico_sin_conteo_no_toma_arqueo_posterior(self):
+        jornada = self.abrir("500.00")
+        historico = models.QuerySet(model=CorteCaja).bulk_create([CorteCaja(
+            jornada=jornada, registrado_por=self.cajero, token_operacion=uuid.uuid4(),
+            ingresos_periodo=Decimal("0.00"), retiros_periodo=Decimal("0.00"),
+            efectivo_esperado=Decimal("500.00"), huella_movimientos="0" * 64,
+        )])[0]
+        self.cerrar(jornada, "500.00")
+        self.client.force_login(self.cajero)
+        pagina = self.client.get(reverse("pagos:caja_imprimir_corte", args=[jornada.pk, historico.identificador]))
+        self.assertContains(pagina, "Sin desglose físico registrado")
+        self.assertNotContains(pagina, "Cantidad")
+        self.assertEqual(CorteCaja.objects.get(pk=historico.pk).desglose, None)
+
+    def test_formulario_de_corte_guarda_nueve_denominaciones_y_rechaza_diferencia_sin_motivo(self):
+        jornada = self.abrir("500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        hora = datetime.combine(jornada.fecha_operativa, time(16, 0), tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=hora):
+            formulario = self.client.get(url).context["form"]
+            self.assertEqual(len([campo for campo in formulario.fields if campo.startswith(("billete_", "moneda_"))]), 9)
+            datos = {"token_operacion": str(formulario["token_operacion"].value()),
+                     "billete_200": "2", "billete_100": "1", "confirmado": "on"}
+            error = self.client.post(url, {**datos, "moneda_025": "1"})
+            self.assertContains(error, "Justifica la diferencia")
+            self.assertFalse(CorteCaja.objects.exists())
+            respuesta = self.client.post(url, datos)
+            self.assertEqual(respuesta.status_code, 302)
+        corte = CorteCaja.objects.get()
+        self.assertEqual((corte.total_contado, corte.diferencia), (Decimal("500.00"), Decimal("0.00")))
+        self.assertEqual(len(corte.desglose), 9)
 
     def test_solo_deposito_nuevo_y_proveedor_historico_consultable(self):
         jornada = self.abrir()

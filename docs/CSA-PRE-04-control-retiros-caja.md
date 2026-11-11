@@ -265,3 +265,53 @@ conjunto focalizado terminó con **51 pruebas: 50 aprobadas y una omisión
 exclusiva de PostgreSQL**. No se ejecutó PostgreSQL ni se accedió al VPS;
 esa compatibilidad queda pendiente de ejecución allí. No hubo pruebas
 integrales, escrituras institucionales, cambios de impresión, push o despliegue.
+
+## CSA-PRE-04.5 — Documentos de corte y cierre
+
+La simplificación de nueve denominaciones de PRE-04.4 se revisó y se confirmó
+por separado en el commit local `fb34c68`. No se publicó. El corte anterior
+registraba movimientos, saldos y huella, pero carecía de conteo físico. La
+migración preparada `pagos.0018_pre04_corte_conteo`, dependiente de la 0017
+todavía pendiente en SQLite principal, agrega desglose, total contado y
+diferencia opcionales a `CorteCaja`. Las filas históricas quedan con esos campos
+nulos; no se deduce un conteo de su saldo ni de arqueos posteriores. Se revisó
+el SQL: agrega columnas y reconstruye la tabla en SQLite copiando las filas
+anteriores; no contiene una migración de datos ni cambia pagos o movimientos.
+No se aplicó ninguna migración a la base principal.
+Un ensayo `0017 → 0018` sobre SQLite en memoria conservó una fila de corte
+ficticia, dejó nulos sus nuevos campos y terminó con integridad `ok` y cero
+claves foráneas huérfanas.
+
+El formulario nuevo de corte reutiliza las nueve casillas de billetes y
+monedas del arqueo. El servicio registra el conteo y la diferencia bajo el
+mutex de Caja, junto a la huella y los saldos del período; una diferencia exige
+observaciones. El corte no genera movimiento, retiro ni cierre. Los importes
+impresos proceden de la evidencia inmutable del corte. Para el cierre se utiliza
+el arqueo vinculado al cierre y sus importes históricos. La diferencia aparece
+separada del saldo esperado, sin dar por conciliado un faltante o sobrante.
+Las justificaciones extensas se abrevian expresamente en papel y permanecen
+íntegras en el reporte digital.
+
+Las rutas GET privadas de impresión requieren permiso de consulta y acceso a
+la evidencia. El documento carta vertical muestra membrete, saldo anterior,
+ingresos, retiros bancarios, saldo esperado, conteo por denominación y dos
+espacios de firma física. En cierre se identifica al supervisor registrado;
+en corte el visto bueno queda como espacio de firma sin afirmar una aprobación
+electrónica. Si un documento anterior carece de desglose, se indica
+explícitamente. El logotipo usa la ruta institucional autorizada; los recibos
+de matrícula y mensualidad no se modifican.
+
+Chrome local generó PDF de corte, cierre supervisado y un corte de Q6,000,000.25
+contados frente a Q6,000,000.00 esperados, con nombre largo y diferencia
+visible. Los tres PDF fueron carta vertical de **612 × 792 puntos y una sola
+página**. Se renderizaron e inspeccionaron visualmente: nueve denominaciones,
+importes completos, firmas y contenido sin cortes ni superposiciones. Se usaron
+datos y logotipo ficticios; los archivos HTML, PDF y PNG se guardaron solo en
+`tmp/csapre04/visual-print/`, excluido de Git. La impresión real requiere
+desactivar los encabezados y pies automáticos del navegador.
+
+Las 15 pruebas focalizadas de Caja General aprobaron sobre SQLite en memoria
+y medios aislados; incluyen captura por formulario, saldos de ingresos y
+retiros, diferencia, cierre supervisado, permiso de impresión e historial. No se
+ejecutó suite integral, despliegue, push ni operación sobre Caja institucional.
+PRE-04.5 queda sin commit para revisión.

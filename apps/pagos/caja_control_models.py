@@ -9,6 +9,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from .denominaciones import catalogo_registrado_por_campos, normalizar_desglose, total_desglose
 from .mensual_models import EvidenciaMensual
 
 
@@ -23,6 +24,9 @@ class CorteCaja(EvidenciaMensual):
     ingresos_periodo = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     retiros_periodo = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
     efectivo_esperado = models.DecimalField(max_digits=14, decimal_places=2, editable=False)
+    desglose = models.JSONField(null=True, blank=True, editable=False)
+    total_contado = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
+    diferencia = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
     huella_movimientos = models.CharField(max_length=64, editable=False)
     observaciones = models.TextField(max_length=2000, blank=True)
 
@@ -33,14 +37,40 @@ class CorteCaja(EvidenciaMensual):
             condition=Q(ingresos_periodo__gte=0, retiros_periodo__gte=0, efectivo_esperado__gte=0,
                         movimiento_final_id__gte=F("movimiento_inicial_id")),
             name="caja_corte_importes_validos",
+        ), models.CheckConstraint(
+            condition=Q(desglose__isnull=True, total_contado__isnull=True, diferencia__isnull=True)
+            | Q(desglose__isnull=False, total_contado__isnull=False, diferencia__isnull=False, total_contado__gte=0,
+                diferencia=F("total_contado") - F("efectivo_esperado")),
+            name="caja_corte_conteo_coherente",
         )]
 
     def clean(self):
         self._proteger_evidencia()
+        if self._state.adding:
+            if self.desglose is None or self.total_contado is None or self.diferencia is None:
+                raise ValidationError("El corte nuevo requiere un conteo físico completo.")
+            cantidades = normalizar_desglose(self.desglose)
+            if self.desglose != cantidades or total_desglose(cantidades) != self.total_contado or self.diferencia != self.total_contado - self.efectivo_esperado:
+                raise ValidationError("El conteo del corte debe coincidir con sus denominaciones y saldo.")
+            if self.diferencia and not (self.observaciones or "").strip():
+                raise ValidationError("Justifica la diferencia del corte.")
 
     @property
     def saldo_anterior(self):
         return self.efectivo_esperado - self.ingresos_periodo + self.retiros_periodo
+
+    @property
+    def grupos_denominaciones(self):
+        if self.desglose is None:
+            return []
+        catalogo = catalogo_registrado_por_campos(self.desglose)
+        cantidades = normalizar_desglose(self.desglose, catalogo=catalogo)
+        if total_desglose(cantidades, catalogo=catalogo) != self.total_contado:
+            raise ValidationError("El conteo histórico del corte no coincide con su desglose.")
+        return [{"titulo": titulo, "tipo": tipo, "filas": [
+            {"etiqueta": d.etiqueta, "cantidad": cantidades[d.campo], "subtotal": d.valor * cantidades[d.campo]}
+            for d in catalogo if d.tipo == tipo
+        ]} for tipo, titulo in (("BILLETE", "Billetes"), ("MONEDA", "Monedas"))]
 
 
 class EvidenciaDepositoCaja(EvidenciaMensual):
