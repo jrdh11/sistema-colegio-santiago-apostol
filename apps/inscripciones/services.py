@@ -51,7 +51,9 @@ def _registrar_expediente(*, actor, datos, token_registro):
             oferta = OfertaAcademica.objects.disponibles().select_for_update(of=("self",)).filter(pk=oferta_id).first()
             if oferta is None:
                 raise ValidationError({"oferta": "Selecciona una oferta disponible del ciclo escolar."})
-            tarifa = TarifaAcademica.objects.select_for_update().filter(oferta=oferta, activo=True).first()
+            tarifa = TarifaAcademica.objects.select_for_update(of=("self",)).filter(
+                oferta=oferta, activo=True,
+            ).order_by("pk").first()
             if tarifa is None:
                 raise ValidationError({"oferta": "La oferta no tiene una tarifa vigente."})
             expediente = datos.get("estudiante_existente")

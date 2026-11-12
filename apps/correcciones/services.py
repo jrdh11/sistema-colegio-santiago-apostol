@@ -92,7 +92,9 @@ def _oferta_y_tarifa(oferta_id, inscripcion):
     ).first()
     if oferta is None:
         raise ValidationError("La oferta no está disponible para el ciclo de la inscripción.")
-    tarifa = TarifaAcademica.objects.select_for_update().filter(oferta=oferta, activo=True).first()
+    tarifa = TarifaAcademica.objects.select_for_update(of=("self",)).filter(
+        oferta=oferta, activo=True,
+    ).order_by("pk").first()
     if tarifa is None:
         raise ValidationError("La oferta debe tener una tarifa vigente.")
     return oferta, tarifa

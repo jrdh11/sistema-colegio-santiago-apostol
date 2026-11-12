@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db import transaction
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
 
 from apps.academico.models import OfertaAcademica
 from apps.core.role_catalog import DIRECTION, SECRETARIAT
@@ -21,6 +22,16 @@ from .test_http import RegistroHTTPBase
 
 
 class BloqueoOfertaPostgreSQLTests(RegistroHTTPBase):
+    def _comprobar_bloqueo_tarifa(self, consultas):
+        tarifas = [fila["sql"] for fila in consultas
+                   if 'FROM "academico_tarifaacademica"' in fila["sql"]
+                   and 'ORDER BY "academico_tarifaacademica"."id" ASC' in fila["sql"]]
+        self.assertTrue(tarifas, "No se consultó la tarifa vigente con orden propio.")
+        for sql in tarifas:
+            self.assertNotIn(" JOIN ", sql)
+            if connection.vendor == "postgresql":
+                self.assertIn('FOR UPDATE OF "academico_tarifaacademica"', sql)
+
     @classmethod
     def setUpClass(cls):
         verificar_base_aislada_pruebas()
@@ -60,19 +71,23 @@ class BloqueoOfertaPostgreSQLTests(RegistroHTTPBase):
                 datos = formulario.cleaned_data
                 _, firma = revisar_recepcion(actor=self.cajero, datos=datos,
                                              token=datos["token_registro"], meses=())
-                inscripcion, pago, creada = registrar_inscripcion_con_pago(
-                    actor=self.cajero, datos=datos, token_registro=datos["token_registro"],
-                    confirmado=True, meses=(), revision=firma,
-                )
+                with CaptureQueriesContext(connection) as consultas_registro:
+                    inscripcion, pago, creada = registrar_inscripcion_con_pago(
+                        actor=self.cajero, datos=datos, token_registro=datos["token_registro"],
+                        confirmado=True, meses=(), revision=firma,
+                    )
+                self._comprobar_bloqueo_tarifa(consultas_registro)
                 self.assertTrue(creada)
                 self.assertEqual(inscripcion.oferta_id, oferta.pk)
                 self.assertEqual(inscripcion.estado, "INSCRITO")
                 self.assertEqual(pago.saldo_restante, 0)
                 # La corrección académica consulta la misma relación opcional.
-                with transaction.atomic():
-                    bloqueada, tarifa = _oferta_y_tarifa(
-                        oferta.pk, SimpleNamespace(ciclo_escolar_id=oferta.ciclo_escolar_id),
-                    )
+                with CaptureQueriesContext(connection) as consultas_correccion:
+                    with transaction.atomic():
+                        bloqueada, tarifa = _oferta_y_tarifa(
+                            oferta.pk, SimpleNamespace(ciclo_escolar_id=oferta.ciclo_escolar_id),
+                        )
+                self._comprobar_bloqueo_tarifa(consultas_correccion)
                 self.assertEqual(bloqueada.pk, oferta.pk)
                 self.assertEqual(tarifa.pk, inscripcion.tarifa_id)
         self.assertEqual(PagoInscripcion.objects.count(), 2)
