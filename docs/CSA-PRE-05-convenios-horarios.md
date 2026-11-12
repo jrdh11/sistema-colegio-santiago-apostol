@@ -196,6 +196,36 @@ La impresión física no se ensayó; los PDF se abrieron y renderizaron con
 PDFium. La evidencia JSON está en `tmp/csapre05/qa/verificacion-pdf.json` y
 `tmp/csapre05/qa/fuentes-pdf.json`, excluida de Git.
 
+## CSA-PRE-05.2 — Membrete institucional completo
+
+Los cuatro Word originales ya contenían «Colegio Santiago Apóstol» en un
+cuadro gráfico duplicado para DrawingML y VML. En Preprimaria, Primaria y
+Básico está en `word/document.xml`; en Diversificado, en `word/header1.xml`.
+La sustitución de Modern No. 20 por otra fuente en LibreOffice podía recortar
+el nombre dentro del cuadro, aunque el texto fuente estaba completo.
+
+Se generó `assets/convenios/membrete-modern20.png` con la fuente Modern No. 20
+instalada en Windows, fondo transparente, azul original `#000066` y 600 ppp.
+En cada modelo, la imagen reemplaza únicamente el cuadro de texto del nombre
+dentro del mismo grupo gráfico. Se actualizó también la alternativa VML con
+una imagen, sin cuadro de texto superpuesto. Permanecen el escudo, la línea
+amarilla, las dimensiones y la posición del grupo. No se distribuye el TTF.
+El cotejo de los paquetes Word confirmó que los únicos cambios internos son
+el elemento del nombre, su relación de imagen y el PNG incorporado; todos los
+demás componentes y textos contractuales, incluida la cláusula SÉPTIMA, son
+idénticos a los anteriores.
+
+Con `preparar_docx()` y `convertir_pdf()` reales se generaron ocho convenios
+ficticios: cuatro con nombres normales y cuatro con nombres largos. Los ocho
+PDF tienen exactamente dos páginas de 612 × 936 puntos. Se renderizaron e
+inspeccionaron sus dieciséis páginas: el nombre completo se ve con escudo y
+línea alineados, sin duplicados, recortes ni desplazamiento de tablas, títulos
+o firmas. En Diversificado el encabezado aparece completo también en el
+segundo folio. Los datos, horarios, tarifas y diez cláusulas se verificaron;
+la SÉPTIMA conserva su texto. Evidencia excluida de Git en
+`tmp/csapre05/qa/` (PDF y PNG). La conversión se comprobó en Windows con
+LibreOffice local; no se accedió al VPS ni se aplicaron migraciones.
+
 ## Corrección de paginación — 11/11/2026
 
 La cláusula QUINTA de Primaria y Básico no tiene un párrafo independiente:
