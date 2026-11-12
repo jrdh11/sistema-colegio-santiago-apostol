@@ -17,7 +17,7 @@ from apps.academico.horarios import guardar_horario, horario_vigente
 from apps.academico.models import CambioHorarioAcademico, HORARIOS_INICIALES_2027, TarifaAcademica
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
 from apps.estudiantes.models import Encargado
-from apps.pagos.testing import asegurar_jornada_pruebas
+from apps.pagos.testing import asegurar_caja_general_pruebas, asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .convenios import emitir_convenio, registrar_cui_existente
@@ -30,6 +30,7 @@ class ConveniosYHorariosFicticiosTests(RegistroHTTPBase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
+        asegurar_caja_general_pruebas()
         usuarios = get_user_model()
         cls.direccion = usuarios.objects.create_user(username="pre05_direccion_ficticia")
         cls.direccion.groups.add(Group.objects.get(name=DIRECTION))
