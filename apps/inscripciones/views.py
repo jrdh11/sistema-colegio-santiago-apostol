@@ -11,6 +11,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from apps.core.context import dashboard_context
@@ -45,10 +46,12 @@ TOKEN_LIFETIME = 2 * 60 * 60
 def _context(request, **extra):
     from .traslados import puede_verificar
     from apps.academico.tarifas import autoridad
+    from apps.academico.horarios import puede_configurar as puede_configurar_horarios
     return {
         'puede_verificar_traslado':puede_verificar(request.user),
         'puede_importar_sire':has_institutional_permission(request.user, "usuarios.autorizar_correcciones_inscripcion"),
         'puede_configurar_tarifas':autoridad(request.user),
+        'puede_configurar_horarios':puede_configurar_horarios(request.user),
         **dashboard_context(request), "modulo_actual": "inscripciones", "school_year": "Según la oferta académica",
         "puede_consultar": has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
         "puede_registrar": has_institutional_permission(request.user, "usuarios.registrar_preinscripciones"),
@@ -182,6 +185,7 @@ def _registro_pago_redirect(request, registro, pago, creada, credenciales=None):
 
 @institutional_permission_required("usuarios.registrar_preinscripciones")
 @never_cache
+@sensitive_post_parameters("encargado_cui")
 @require_http_methods(("GET", "POST"))
 def nueva(request):
     estudiante = None
@@ -292,6 +296,7 @@ def ficha(request, pk):
     from apps.documentacion.services import resumen_documentacion
     documentos = resumen_documentacion(actor=request.user, inscripcion=registro) if puede_consultar_documentacion(request.user) else None
     from .retiros import puede_retirar
+    from .convenios import puede_consultar_convenio
     from apps.estudiantes.models import FamiliaEstudiante
     from apps.usuarios.models import CuentaEstudiante, CuentaEncargado
     puede_ver_pagos = puede_consultar_pagos(request.user)
@@ -301,6 +306,7 @@ def ficha(request, pk):
         fotografia_disponible=registro.estudiante.fotografia_disponible,
         resumen_documentos=documentos,
         puede_retirar=registro.estado == "INSCRITO" and puede_retirar(request.user),
+        puede_consultar_convenio=registro.ciclo_escolar.anio == 2027 and puede_consultar_convenio(request.user),
         relacion_principal=_principal(registro.estudiante),
         cuenta_estudiante=CuentaEstudiante.objects.select_related("usuario").filter(estudiante=registro.estudiante).first(),
         cuenta_encargado=CuentaEncargado.objects.select_related("usuario").filter(encargado=registro.estudiante.encargado_principal.encargado).first() if registro.estudiante.encargado_principal else None,

@@ -1,0 +1,18 @@
+{% extends "inscripciones/base.html" %}
+{% block title %}Convenio escolar{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver a la ficha</a><h2>Convenio escolar {{ inscripcion.ciclo_escolar.anio }}</h2></div></header>
+<section class="enrollment-panel">
+  <p><strong>Estudiante:</strong> {{ inscripcion.estudiante.nombre_completo }}</p>
+  <p><strong>Encargado:</strong> {{ encargado.nombre_completo|default:"Pendiente" }}</p>
+  <p><strong>Nivel y grado:</strong> {{ inscripcion.oferta.nivel.nombre }} · {{ inscripcion.oferta.grado.nombre }}{% if inscripcion.oferta.carrera %} · {{ inscripcion.oferta.carrera.nombre }}{% endif %}</p>
+  {% if emitido %}
+    <p>Emitido el {{ emitido.emitido_en|date:"d/m/Y H:i" }}. La reimpresión conserva el documento y horario originales.</p>
+    <a class="enrollment-button enrollment-button-primary" href="{% url 'inscripciones:convenio_pdf' emitido.identificador %}" target="_blank" rel="noopener">Abrir PDF para imprimir</a>
+  {% else %}
+    {% if error %}<p class="alert alert-warning" role="alert">{{ error }}</p>{% endif %}
+    {% if encargado and not encargado.cui and puede_completar_cui %}<p><a href="{% url 'inscripciones:convenio_cui' inscripcion.pk %}">Registrar CUI verificado del encargado</a></p>{% endif %}
+    {% if not error %}<form method="post">{% csrf_token %}<button class="enrollment-button enrollment-button-primary" type="submit">Generar convenio PDF</button></form>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

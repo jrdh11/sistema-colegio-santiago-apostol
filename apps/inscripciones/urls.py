@@ -9,10 +9,16 @@ from . import retiros
 from apps.estudiantes import sire
 from . import familias
 from apps.academico.tarifas import configurar as configurar_tarifas
+from apps.academico.horarios import configurar as configurar_horarios
+from . import convenios
 
 app_name = "inscripciones"
 
 urlpatterns = [
+    path("horarios/2027/", configurar_horarios, name="horarios"),
+    path("convenios/<uuid:identificador>/pdf/", convenios.convenio_pdf, name="convenio_pdf"),
+    path("<int:pk>/convenio/cui/", convenios.completar_cui, name="convenio_cui"),
+    path("<int:pk>/convenio/", convenios.convenio, name="convenio"),
     path("<int:pk>/familia/", familias.asignar_estudiante, name="asignar_familia"),
     path("familias/<uuid:identificador>/encargados/", familias.vincular_encargado, name="vincular_familia"),
     path("sire/importar/", sire.importar, name="importar_sire"),

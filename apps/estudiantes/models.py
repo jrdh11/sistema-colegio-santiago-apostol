@@ -13,6 +13,7 @@ from .fotografias import preparar_fotografia, validar_fotografia
 from .storage import FotografiasPrivadasStorage, ruta_fotografia
 
 telefono_guatemala = RegexValidator(r"^[0-9]{8}$", "Introduce un teléfono de Guatemala de ocho dígitos.")
+cui_guatemala = RegexValidator(r"^[0-9]{13}$", "Introduce un CUI de trece dígitos.")
 
 
 def normalizar_nombre(valor):
@@ -160,6 +161,7 @@ class Encargado(ExpedienteValidado):
     apellidos = models.CharField(max_length=120, blank=True)
     primer_apellido = models.CharField(max_length=120, blank=True)
     segundo_apellido = models.CharField(max_length=120, blank=True)
+    cui = models.CharField("CUI", max_length=13, null=True, blank=True, unique=True, validators=[cui_guatemala])
     telefono = models.CharField("teléfono", max_length=8, validators=[telefono_guatemala])
     telefono_alternativo = models.CharField("teléfono alternativo", max_length=8, blank=True, validators=[telefono_guatemala])
     creado_en = models.DateTimeField(auto_now_add=True)
@@ -170,10 +172,11 @@ class Encargado(ExpedienteValidado):
     def clean(self):
         super().clean()
         self._validar_datos_corregibles()
-        self.proteger_datos(("nombre_completo", "nombres", "apellidos", "primer_apellido", "segundo_apellido", "telefono", "telefono_alternativo"))
+        self.proteger_datos(("nombre_completo", "nombres", "apellidos", "primer_apellido", "segundo_apellido", "cui", "telefono", "telefono_alternativo"))
 
     def _validar_datos_corregibles(self):
         self.nombres, self.apellidos = normalizar_nombre(self.nombres), normalizar_nombre(self.apellidos)
+        self.cui = (self.cui or "").strip() or None
         if not self.nombre_completo:
             if not self.nombres or not self.apellidos:
                 raise ValidationError("Introduce el nombre completo del encargado.")

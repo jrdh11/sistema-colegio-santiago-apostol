@@ -1,0 +1,12 @@
+{% extends "inscripciones/base.html" %}
+{% block title %}CUI del encargado{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:convenio' inscripcion.pk %}">Volver al convenio</a><h2>Registrar CUI verificado</h2></div></header>
+<section class="enrollment-panel">
+  <p>{{ encargado.nombre_completo }} · {{ inscripcion.estudiante.nombre_completo }}</p>
+  <form method="post">{% csrf_token %}
+    <div class="enrollment-field"><label for="{{ form.cui.id_for_label }}">{{ form.cui.label }}</label>{{ form.cui }}{% for error in form.cui.errors %}<p class="enrollment-field-error" role="alert">{{ error }}</p>{% endfor %}</div>
+    <button class="enrollment-button enrollment-button-primary" type="submit">Registrar CUI</button>
+  </form>
+</section>
+{% endblock %}

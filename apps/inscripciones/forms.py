@@ -72,6 +72,9 @@ class PreinscripcionForm(CapturaBecaForm):
     encargado_apellidos = forms.CharField(max_length=120, required=False, widget=forms.HiddenInput)
     encargado_telefono = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono del encargado", error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
     encargado_telefono_alternativo = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono alternativo", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8}))
+    encargado_cui = forms.RegexField(r"[0-9]{13}\Z", label="CUI del encargado para el convenio", required=False,
+        error_messages={"invalid": "Introduce trece dígitos o deja el CUI pendiente."},
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 13, "autocomplete": "off"}))
     parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), *EstudianteEncargado.Parentesco.choices))
     familia = forms.ModelChoiceField(label="Familia", queryset=Familia.objects.none(), required=False,
         empty_label="Crear familia independiente")
@@ -251,8 +254,10 @@ class PreinscripcionForm(CapturaBecaForm):
                 self.add_error("encargado_seleccion", "El expediente existente conserva su encargado principal.")
             else:
                 try:
-                    validar_encargado(actor=self.actor, seleccion=datos["encargado_seleccion"],
+                    contacto = validar_encargado(actor=self.actor, seleccion=datos["encargado_seleccion"],
                                       token_registro=datos.get("token_registro"), datos=datos)
+                    if datos.get("encargado_cui") and datos["encargado_cui"] != (contacto.cui or ""):
+                        self.add_error("encargado_cui", "El encargado existente no se modifica al seleccionarlo; registra el CUI mediante la ficha autorizada.")
                 except ValidationError as error:
                     _model_errors(self, error)
         if datos.get("sire_seleccion") and not self.estudiante:
@@ -274,6 +279,8 @@ class PreinscripcionForm(CapturaBecaForm):
             except ValidationError as error:
                 _model_errors(self, error)
         if self.estudiante:
+            if datos.get("encargado_cui"):
+                self.add_error("encargado_cui", "El CUI de un encargado existente se registra en su ficha autorizada.")
             if datos.get("estudiante_existente") != self.estudiante.numero_expediente:
                 self.add_error(None, "El expediente seleccionado no coincide con la solicitud.")
             if not has_institutional_permission(self.actor, "usuarios.consultar_inscripciones"):
@@ -312,11 +319,11 @@ class PreinscripcionForm(CapturaBecaForm):
             except ValidationError as error:
                 _model_errors(self, error)
         if all(name in datos for name in ("encargado_nombres", "encargado_apellidos", "encargado_telefono")):
-            encargado = Encargado(nombre_completo=datos.get("encargado_nombre_completo", ""), nombres=datos["encargado_nombres"], apellidos=datos["encargado_apellidos"], primer_apellido=datos.get("encargado_primer_apellido", ""), segundo_apellido=datos.get("encargado_segundo_apellido", ""), telefono=datos["encargado_telefono"], telefono_alternativo=datos.get("encargado_telefono_alternativo", ""))
+            encargado = Encargado(nombre_completo=datos.get("encargado_nombre_completo", ""), nombres=datos["encargado_nombres"], apellidos=datos["encargado_apellidos"], primer_apellido=datos.get("encargado_primer_apellido", ""), segundo_apellido=datos.get("encargado_segundo_apellido", ""), telefono=datos["encargado_telefono"], telefono_alternativo=datos.get("encargado_telefono_alternativo", ""), cui=datos.get("encargado_cui"))
             try:
                 encargado.full_clean()
             except ValidationError as error:
-                _model_errors(self, error, {"nombres": "encargado_nombres", "apellidos": "encargado_apellidos", "telefono": "encargado_telefono", "telefono_alternativo": "encargado_telefono_alternativo"})
+                _model_errors(self, error, {"nombres": "encargado_nombres", "apellidos": "encargado_apellidos", "telefono": "encargado_telefono", "telefono_alternativo": "encargado_telefono_alternativo", "cui": "encargado_cui"})
         return datos
 
 

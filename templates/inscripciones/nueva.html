@@ -8,6 +8,7 @@
   {% if puede_consultar and not estudiante_existente %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:buscar_estudiantes' %}">Buscar expediente existente</a>{% endif %}
   {% if puede_verificar_traslado %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:verificar_traslado' %}" target="_blank" rel="noopener">Verificar traslado sin matrícula</a>{% endif %}
   {% if puede_importar_sire %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:importar_sire' %}">Precarga SIRE 2026</a>{% endif %}
+  {% if puede_configurar_horarios %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:horarios' %}">Horarios académicos</a>{% endif %}
 </header>
 {% include "inscripciones/includes/aviso_caja.html" %}
 {% if form.errors %}
@@ -97,6 +98,7 @@
       <div class="dependent-field" data-other-relationship>{% include "inscripciones/includes/campo.html" with field=form.especificacion_parentesco %}</div>
       {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono %}
       {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono_alternativo %}
+      {% include "inscripciones/includes/campo.html" with field=form.encargado_cui %}
     </div>
     {% endif %}
   </fieldset>

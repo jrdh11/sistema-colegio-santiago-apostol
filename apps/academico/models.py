@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
+from datetime import time
 
 
 class ModeloValidado(models.Model):
@@ -128,6 +129,53 @@ class NivelEducativo(CatalogoBase):
         self.proteger_campos(("codigo", "requiere_carrera"), "ofertas")
         if self.pk and not self.requiere_carrera and self.carreras.exists():
             raise ValidationError({"requiere_carrera": "El nivel ya tiene carreras registradas."})
+
+
+HORARIOS_INICIALES_2027 = {
+    "preprimaria": (time(7, 50), time(12, 0)),
+    "primaria": (time(7, 20), time(12, 10)),
+    "basico": (time(7, 20), time(12, 20)),
+    "diversificado": (time(13, 30), time(18, 0)),
+}
+
+
+class HorarioAcademico(models.Model):
+    ciclo = models.ForeignKey(CicloEscolar, on_delete=models.PROTECT, related_name="horarios")
+    nivel = models.ForeignKey(NivelEducativo, on_delete=models.PROTECT, related_name="horarios")
+    entrada = models.TimeField()
+    salida = models.TimeField()
+    version = models.PositiveIntegerField(default=1)
+    actualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("ciclo", "nivel"), name="acad_horario_ciclo_nivel_unico"),
+            models.CheckConstraint(condition=Q(salida__gt=F("entrada")), name="acad_horario_orden_valido"),
+        ]
+
+    def clean(self):
+        if self.entrada and self.salida and self.salida <= self.entrada:
+            raise ValidationError({"salida": "La hora de salida debe ser posterior a la entrada."})
+
+
+class CambioHorarioAcademico(models.Model):
+    horario = models.ForeignKey(HorarioAcademico, on_delete=models.PROTECT, related_name="cambios")
+    anterior_entrada = models.TimeField()
+    anterior_salida = models.TimeField()
+    nueva_entrada = models.TimeField()
+    nueva_salida = models.TimeField()
+    motivo = models.CharField(max_length=500)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    registrado_en = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValidationError("El historial de horarios es inmutable.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("El historial de horarios no se elimina.")
 
 
 class Carrera(CatalogoBase):

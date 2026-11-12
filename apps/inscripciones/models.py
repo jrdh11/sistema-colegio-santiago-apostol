@@ -213,3 +213,4 @@ class Inscripcion(models.Model):
 
 from .traslado_models import VerificacionTraslado
 from .retiro_models import RetiroInscripcion
+from .convenios_models import ConvenioEscolar

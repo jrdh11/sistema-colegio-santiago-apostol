@@ -1,0 +1,20 @@
+{% extends "inscripciones/base.html" %}
+{% block title %}Horarios académicos{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Horarios académicos {{ ciclo.anio }}</h2></div></header>
+{% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+{% for fila in filas %}
+<section class="enrollment-panel">
+  <h3 class="section-title">{{ fila.nivel.nombre }}</h3>
+  <form method="post">{% csrf_token %}{{ fila.form.nivel }}{{ fila.form.version }}
+    <div class="enrollment-form-grid">
+      <div class="enrollment-field"><label for="entrada-{{ fila.nivel.pk }}">Entrada</label><input type="time" id="entrada-{{ fila.nivel.pk }}" name="entrada" value="{{ fila.form.initial.entrada|time:'H:i' }}" required></div>
+      <div class="enrollment-field"><label for="salida-{{ fila.nivel.pk }}">Salida</label><input type="time" id="salida-{{ fila.nivel.pk }}" name="salida" value="{{ fila.form.initial.salida|time:'H:i' }}" required></div>
+      <div class="enrollment-field"><label for="motivo-{{ fila.nivel.pk }}">Motivo del cambio</label><input class="form-control" id="motivo-{{ fila.nivel.pk }}" name="motivo" maxlength="500" required></div>
+    </div>
+    <button class="enrollment-button enrollment-button-primary" type="submit">Guardar horario</button>
+  </form>
+  {% if fila.cambios %}<details><summary>Historial de cambios</summary><ul>{% for cambio in fila.cambios %}<li>{{ cambio.registrado_en|date:"d/m/Y H:i" }} · {{ cambio.anterior_entrada|time:"H:i" }}–{{ cambio.anterior_salida|time:"H:i" }} → {{ cambio.nueva_entrada|time:"H:i" }}–{{ cambio.nueva_salida|time:"H:i" }} · {{ cambio.actor.username }} · {{ cambio.motivo }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+{% empty %}<p>Configure primero los niveles académicos del ciclo.</p>{% endfor %}
+{% endblock %}

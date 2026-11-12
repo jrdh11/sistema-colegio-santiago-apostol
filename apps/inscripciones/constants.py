@@ -8,5 +8,5 @@ STUDENT_FIELDS = (
 GUARDIAN_FIELDS = (
     "encargado_nombre_completo",
     "encargado_nombres", "encargado_primer_apellido", "encargado_segundo_apellido", "encargado_apellidos", "encargado_telefono",
-    "encargado_telefono_alternativo", "parentesco", "especificacion_parentesco",
+    "encargado_telefono_alternativo", "encargado_cui", "parentesco", "especificacion_parentesco",
 )
