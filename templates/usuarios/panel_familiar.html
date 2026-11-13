@@ -1,13 +1,54 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Mi panel{% endblock %}
+{% block body_class %}family-panel-body{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'usuarios/css/panel_familiar.css' %}?v=csa-family-01">{% endblock %}
 {% block layout %}
-<main id="main-content" class="container py-4">
-  <h1>{% if contexto == "ESTUDIANTE" %}Panel del estudiante{% else %}Panel de Padre/Encargado{% endif %}</h1>
-  <p>{{ request.user.get_full_name|default:request.user.username }}</p>
-  {% if puede_volver_docente %}<form method="post" action="{% url 'usuarios:cambiar_contexto' %}">{% csrf_token %}<input type="hidden" name="contexto" value="DOCENTE"><button type="submit" class="btn btn-primary">Volver a Docente</button></form>{% endif %}
-  <h2>Expedientes vinculados</h2>
-  <ul>{% for estudiante in estudiantes %}<li><a href="{% url 'usuarios:detalle_familiar' estudiante.numero_expediente %}">{{ estudiante.nombre_completo }}</a></li>{% empty %}<li>Sin expedientes vinculados.</li>{% endfor %}</ul>
-  <p><a href="{% url 'usuarios:mi_password' %}">Cambiar contraseña</a></p>
-  <form method="post" action="{% url 'usuarios:logout' %}">{% csrf_token %}<button type="submit" class="btn btn-outline-secondary">Cerrar sesión</button></form>
+<header class="family-header">
+  <div class="container family-header-inner">
+    <div class="family-brand">{% include "includes/brand.html" %}</div>
+    <nav class="family-account-actions" aria-label="Opciones de cuenta">
+      <a href="{% url 'usuarios:mi_password' %}" class="family-account-link">Cambiar contraseña</a>
+      <form method="post" action="{% url 'usuarios:logout' %}" class="m-0">
+        {% csrf_token %}
+        <button type="submit" class="family-logout">Cerrar sesión</button>
+      </form>
+    </nav>
+  </div>
+</header>
+
+<main id="main-content" class="container family-main" tabindex="-1">
+  {% include "includes/messages.html" %}
+  <section class="family-welcome" aria-labelledby="family-welcome-title">
+    <p class="family-eyebrow">Mi espacio</p>
+    <h1 id="family-welcome-title">Hola, {{ request.user.get_full_name|default:request.user.username }}</h1>
+    <p class="family-access-type">Acceso de {% if contexto == "ESTUDIANTE" %}estudiante{% else %}encargado{% endif %}</p>
+    {% if puede_volver_docente %}
+      <form method="post" action="{% url 'usuarios:cambiar_contexto' %}" class="family-context-form">
+        {% csrf_token %}
+        <input type="hidden" name="contexto" value="DOCENTE">
+        <button type="submit" class="btn family-context-button">Volver a Docente</button>
+      </form>
+    {% endif %}
+  </section>
+
+  <section class="family-records" aria-labelledby="family-records-title">
+    <h2 id="family-records-title">Expedientes vinculados</h2>
+    {% if estudiantes %}
+      <div class="row row-cols-1 row-cols-md-2 g-3">
+        {% for estudiante in estudiantes %}
+          <div class="col">
+            <article class="family-record-card h-100">
+              <p class="family-record-label">Estudiante</p>
+              <h3>{{ estudiante.nombre_completo }}</h3>
+              <a class="btn family-record-button" href="{% url 'usuarios:detalle_familiar' estudiante.numero_expediente %}">Ver expediente</a>
+            </article>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="family-empty">Sin expedientes vinculados.</p>
+    {% endif %}
+  </section>
 </main>
 {% endblock %}

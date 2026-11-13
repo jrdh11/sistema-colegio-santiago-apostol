@@ -1,0 +1,232 @@
+.family-panel-body {
+  background: #f5f7fb;
+}
+
+.family-header {
+  background: var(--csa-midnight);
+  color: var(--csa-white);
+}
+
+.family-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 5.5rem;
+  padding-top: .875rem;
+  padding-bottom: .875rem;
+}
+
+.family-brand,
+.family-brand .institution-brand {
+  min-width: 0;
+}
+
+.family-brand .institution-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .875rem;
+}
+
+.family-brand .institution-brand::after {
+  display: none;
+}
+
+.family-brand .institution-brand-logo {
+  width: 3rem;
+  height: 3.5rem;
+  object-fit: contain;
+}
+
+.family-brand .institution-name {
+  color: var(--csa-white);
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.family-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem 1rem;
+}
+
+.family-account-link,
+.family-logout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: .5rem .75rem;
+  color: var(--csa-white);
+  font-size: .875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.family-account-link:hover,
+.family-logout:hover {
+  color: var(--csa-yellow);
+}
+
+.family-logout {
+  border: 1px solid rgba(255, 255, 255, .48);
+  border-radius: .5rem;
+  background: transparent;
+}
+
+.family-header :focus-visible {
+  outline-color: var(--csa-yellow);
+}
+
+.family-main {
+  max-width: 72rem;
+  padding-top: clamp(1.5rem, 4vw, 3rem);
+  padding-bottom: 3rem;
+}
+
+.family-welcome,
+.family-record-card,
+.family-empty {
+  background: var(--csa-white);
+  border: 1px solid var(--csa-border);
+  border-radius: .875rem;
+  box-shadow: 0 10px 28px rgba(16, 30, 59, .055);
+}
+
+.family-welcome {
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  border-top: 4px solid var(--csa-yellow);
+}
+
+.family-eyebrow,
+.family-record-label {
+  margin: 0 0 .625rem;
+  color: #59677c;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.family-welcome h1 {
+  margin: 0;
+  color: var(--csa-midnight);
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.family-access-type {
+  display: inline-block;
+  margin: 1rem 0 0;
+  padding: .35rem .75rem;
+  border-radius: 100rem;
+  background: #eaf0fb;
+  color: var(--csa-midnight);
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.family-context-form {
+  margin-top: 1.25rem;
+}
+
+.family-context-button {
+  min-height: 2.75rem;
+  border: 1px solid var(--csa-midnight);
+  color: var(--csa-midnight);
+  font-weight: 600;
+}
+
+.family-context-button:hover {
+  background: var(--csa-midnight);
+  color: var(--csa-white);
+}
+
+.family-records {
+  margin-top: clamp(2rem, 4vw, 2.75rem);
+}
+
+.family-records h2 {
+  margin: 0 0 1.125rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.family-record-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 1.5rem;
+}
+
+.family-record-card h3 {
+  margin: 0 0 1.75rem;
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.family-record-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  margin-top: auto;
+  padding: .6rem 1rem;
+  border: 1px solid var(--csa-midnight);
+  background: var(--csa-midnight);
+  color: var(--csa-white);
+  font-weight: 600;
+}
+
+.family-record-button:hover {
+  border-color: #263c68;
+  background: #263c68;
+  color: var(--csa-white);
+}
+
+.family-context-button:focus-visible,
+.family-record-button:focus-visible {
+  outline: 3px solid var(--csa-yellow);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.family-empty {
+  margin: 0;
+  padding: 1.5rem;
+  color: var(--csa-muted);
+}
+
+@media (max-width: 575.98px) {
+  .family-header-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: .75rem;
+  }
+
+  .family-account-actions {
+    justify-content: flex-start;
+  }
+
+  .family-brand .institution-brand-logo {
+    width: 2.5rem;
+    height: 3rem;
+  }
+
+  .family-record-card {
+    padding: 1.25rem;
+  }
+
+  .family-record-button {
+    width: 100%;
+  }
+}
