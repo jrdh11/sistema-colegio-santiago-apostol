@@ -77,7 +77,7 @@ def actualizar(*, actor, revision, motivo, confirmado):
             if anterior.actor_id != actor.pk or anterior.motivo != motivo.strip():
                 raise ValidationError('Esta confirmación ya se utilizó con otro motivo.')
             return anterior
-        list(OfertaAcademica.objects.select_for_update().filter(pk__in=[r['oferta'] for r in previo['filas']]))
+        list(OfertaAcademica.objects.select_for_update(of=('self',)).filter(pk__in=[r['oferta'] for r in previo['filas']]))
         if previo['filas'] != vista_previa():
             raise ValidationError('Las tarifas u ofertas cambiaron. Revisa los valores actuales antes de confirmar.')
         cambios = []
