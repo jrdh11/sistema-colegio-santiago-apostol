@@ -30,6 +30,11 @@ def _respuesta(request, datos, contexto, formato):
         return respuesta
     contexto.update(datos=datos)
     if formato == "imprimir":
+        if contexto.get("estado_cuenta"):
+            from .estado_cuenta_presentacion import datos_impresion
+
+            return render(request, "pagos/reportes/estado_cuenta_imprimir.html",
+                          {**contexto, **datos_impresion(datos)})
         return render(request, "pagos/reportes/imprimir.html", contexto)
     secciones = []
     for indice, seccion in enumerate(datos["secciones"]):

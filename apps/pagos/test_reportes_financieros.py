@@ -110,6 +110,35 @@ class ReportesFinancierosTests(RegistroHTTPBase):
         self.assertEqual(antes, (Mensualidad.objects.count(), MovimientoCaja.objects.count(), list(Inscripcion.objects.values())))
         self.assertEqual(pre.estado, "PREINSCRITO")
 
+    def test_estado_cuenta_imprimible_con_diez_meses_y_saldos_vigentes(self):
+        registro = self.registrar(nombres="Estudiante de prueba imprimible")
+        self.pago(registro, "250.00")
+        self.mes(registro, mes=1)
+        self.client.force_login(self.direccion)
+        respuesta = self.client.get(reverse("pagos:estado_cuenta_imprimir", args=[registro.pk]))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTemplateUsed(respuesta, "pagos/reportes/estado_cuenta_imprimir.html")
+        self.assertEqual(len(respuesta.context["meses_familiares"]), 10)
+        self.assertEqual(respuesta.context["meses_familiares"][0]["estado"], "Pagada")
+        self.assertEqual(respuesta.context["meses_familiares"][-1]["mes"], "Octubre")
+        resumen = dict(respuesta.context["resumen_familiar"])
+        self.assertEqual(resumen["Monto pagado"], Decimal("390.00"))
+        self.assertEqual(resumen["Saldo de inscripción"], Decimal("0.00"))
+        self.assertEqual(resumen["Total pendiente"], resumen["Mensualidades pendientes"] + resumen["Mora pendiente"])
+        self.assertContains(respuesta, "Cuota")
+        self.assertContains(respuesta, "Monto pagado")
+        self.assertNotContains(respuesta, "No constituye factura fiscal")
+        self.assertNotContains(respuesta, "Histórico sin clasificación")
+        self.assertNotContains(respuesta, "Tarifa oficial")
+
+        for mes in (2, 3, 4):
+            self.mes(registro, mes=mes)
+        extenso = self.client.get(reverse("pagos:estado_cuenta_imprimir", args=[registro.pk]))
+        self.assertEqual(len(extenso.context["meses_familiares"]), 10)
+        self.assertIsNone(extenso.context["pagos_breves"])
+        self.assertContains(extenso, "El historial completo de pagos está disponible en el sistema y en Excel.")
+
     def test_mensualidades_parciales_anticipadas_periodo_local_y_no_habilitadas(self):
         registro = self.registrar()
         self.pago(registro, "1.00")

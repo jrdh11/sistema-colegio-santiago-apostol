@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from .mensual_models import MESES, PagoMensualidad
+from .mensual_services import resumenes_inscripcion
 from .models import PagoInscripcion
 
 
@@ -52,3 +53,60 @@ def filas_resumen(datos):
                               "clase": "pagado" if pendiente == 0 else "pendiente",
                               "monto": mora, "saldo": pendiente, "detalle": ""})
     return filas
+
+
+def datos_impresion(datos):
+    """Formato familiar de solo lectura, sin modificar los saldos del informe."""
+    resumen = dict(datos["resumen"])
+    secciones = {seccion["titulo"]: seccion for seccion in datos["secciones"]}
+    saldo_inscripcion = resumen.get("Saldo de inscripción")
+    saldo_meses = resumen.get("Saldo de mensualidades habilitadas")
+    mora = resumen.get("Mora registrada pendiente")
+    total = None if saldo_inscripcion is None or saldo_meses is None or mora is None else (
+        saldo_inscripcion + saldo_meses + mora
+    )
+
+    meses = None
+    monto_pagado = None
+    if "Mensualidades y suspensiones" in secciones:
+        meses = []
+        filas_mensuales = resumenes_inscripcion(datos["inscripcion"])
+        if resumen.get("Abonado vigente") is not None:
+            monto_pagado = resumen["Abonado vigente"] + sum(
+                (fila["total_pagado"] + fila.get("mora_pagada", Decimal("0.00")) for fila in filas_mensuales),
+                Decimal("0.00"),
+            )
+        for fila in filas_mensuales:
+            cuenta = fila["mensualidad"]
+            if cuenta is None:
+                meses.append({"mes": fila["nombre_mes"], "cuota": None, "pagado": None,
+                              "saldo": None, "estado": "Sin cuota registrada"})
+                continue
+            if not fila["habilitada"] and not fila.get("suspendida"):
+                meses.append({"mes": fila["nombre_mes"], "cuota": None, "pagado": None,
+                              "saldo": None, "estado": "No exigible"})
+                continue
+            estado = fila["estado_vencimiento"] if fila["cargo"] else fila["estado_financiero"].capitalize()
+            meses.append({
+                "mes": fila["nombre_mes"],
+                "cuota": Decimal("0.00") if fila.get("suspendida") else fila["importe"],
+                "pagado": fila["total_pagado"], "saldo": fila["saldo"], "estado": estado,
+            })
+
+    historial = secciones.get("Historial financiero", {}).get("filas", [])
+    return {
+        "resumen_familiar": [
+            ("Inscripción", resumen.get("Tarifa de inscripción")),
+            ("Monto pagado", monto_pagado),
+            ("Saldo de inscripción", saldo_inscripcion),
+            ("Mensualidades pendientes", saldo_meses),
+            ("Mora pendiente", mora),
+            ("Total pendiente", total),
+        ],
+        "meses_familiares": meses,
+        "pagos_breves": [
+            {"fecha": fila[0], "concepto": "Reversión administrativa" if fila[4] == "Reversión administrativa" else fila[2],
+             "monto": fila[5], "estado": fila[6]}
+            for fila in historial
+        ] if len(historial) <= 4 else None,
+    }

@@ -1,0 +1,248 @@
+.account-print-body {
+  background: #f3f5f9;
+}
+
+.account-print {
+  max-width: 216mm;
+  margin: 1.5rem auto;
+  color: #101e3b;
+}
+
+.account-print-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: .75rem;
+  font-size: .875rem;
+}
+
+.account-print-actions button {
+  padding: .5rem 1rem;
+  border: 0;
+  border-radius: .35rem;
+  background: #101e3b;
+  color: #fff;
+}
+
+.account-sheet {
+  min-width: 0;
+  padding: 10mm;
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(16, 30, 59, .12);
+  font-size: 10pt;
+  line-height: 1.3;
+}
+
+.account-sheet .institution-document-heading {
+  gap: 1mm;
+  margin: 0 0 4mm;
+  padding: 0 0 3mm;
+  border-bottom: 1px solid #101e3b;
+}
+
+.account-sheet .institution-document-logo {
+  width: auto;
+  max-width: 30mm;
+  max-height: 14mm;
+}
+
+.account-sheet .institution-document-heading .institution-document-name {
+  font-size: 13pt;
+}
+
+.account-sheet .institution-document-subtitle {
+  margin: 0;
+  font-size: 10pt;
+}
+
+.account-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 3mm;
+  margin-bottom: 5mm;
+}
+
+.account-meta p {
+  margin: 0;
+  min-width: 0;
+}
+
+.account-meta span,
+.account-meta strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.account-meta span {
+  color: #526079;
+  font-size: 8pt;
+}
+
+.account-sheet h2 {
+  margin: 0 0 2mm;
+  font-size: 10pt;
+  font-weight: 700;
+}
+
+.account-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2mm;
+  margin: 0 0 5mm;
+}
+
+.account-summary > div {
+  min-width: 0;
+  padding: 2mm 2.5mm;
+  border: 1px solid #d7deea;
+  break-inside: avoid;
+}
+
+.account-summary dt {
+  color: #526079;
+  font-size: 8pt;
+}
+
+.account-summary dd {
+  margin: .5mm 0 0;
+  font-size: 10pt;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.account-summary .account-total {
+  border-color: #101e3b;
+  background: #fff9dc;
+}
+
+.account-sheet table {
+  width: 100%;
+  margin: 0 0 5mm;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 9pt;
+}
+
+.account-sheet th,
+.account-sheet td {
+  padding: 1.5mm 1.8mm;
+  border-bottom: 1px solid #d7deea;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.account-sheet thead th {
+  border-bottom: 1px solid #101e3b;
+  font-weight: 700;
+}
+
+.account-sheet tbody tr {
+  break-inside: avoid;
+}
+
+.account-months th:nth-child(1) { width: 18%; }
+.account-months th:nth-child(2),
+.account-months th:nth-child(3),
+.account-months th:nth-child(4) { width: 17%; }
+.account-months th:nth-child(5) { width: 31%; }
+
+.account-history table {
+  margin-bottom: 0;
+  font-size: 8.5pt;
+}
+
+.account-history th:nth-child(1) { width: 20%; }
+.account-history th:nth-child(2) { width: 31%; }
+.account-history th:nth-child(3) { width: 20%; }
+.account-history th:nth-child(4) { width: 29%; }
+
+.account-note {
+  margin: 0;
+  color: #526079;
+  font-size: 9pt;
+}
+
+@media (max-width: 600px) {
+  .account-print {
+    margin: 0;
+  }
+
+  .account-print-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: .75rem;
+  }
+
+  .account-sheet {
+    padding: .75rem;
+    box-shadow: none;
+  }
+
+  .account-meta {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .account-meta p:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .account-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .account-sheet table {
+    font-size: 8pt;
+  }
+
+  .account-sheet th,
+  .account-sheet td {
+    padding: 1.5mm 1mm;
+  }
+}
+
+@page {
+  size: letter portrait;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body,
+  .account-print-body {
+    background: #fff !important;
+  }
+
+  .skip-link,
+  .account-print-actions {
+    display: none !important;
+  }
+
+  .account-print {
+    max-width: none;
+    margin: 0;
+  }
+
+  .account-sheet {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .account-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .account-sheet table {
+    font-size: 9pt;
+  }
+
+  .account-history table {
+    font-size: 8.5pt;
+  }
+
+  .account-sheet th,
+  .account-sheet td {
+    padding: 1.5mm 1.8mm;
+  }
+}

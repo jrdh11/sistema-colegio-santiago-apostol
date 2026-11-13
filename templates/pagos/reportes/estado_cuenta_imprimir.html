@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static finanzas %}
+{% block title %}Estado de cuenta · Impresión{% endblock %}
+{% block body_class %}account-print-body{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'pagos/css/estado-cuenta-imprimir.css' %}">{% endblock %}
+{% block layout %}
+<main id="main-content" class="account-print" tabindex="-1">
+  <div class="account-print-actions">
+    <a href="{% url 'pagos:estado_cuenta' inscripcion.pk %}">Volver al estado de cuenta</a>
+    <button type="button" id="finance-print-button">Imprimir</button>
+  </div>
+  <article class="account-sheet" aria-labelledby="account-title">
+    {% include "includes/encabezado_institucional.html" with subtitulo="Estado de cuenta" %}
+    <h1 id="account-title" class="visually-hidden">Estado de cuenta individual</h1>
+    <div class="account-meta">
+      <p><span>Estudiante</span><strong>{{ inscripcion.estudiante.nombre_completo }}</strong></p>
+      <p><span>Ciclo escolar</span><strong>{{ inscripcion.ciclo_escolar.anio }}</strong></p>
+      <p><span>Emitido</span><strong>{{ generado|date:"d/m/Y" }}</strong></p>
+    </div>
+
+    <section aria-labelledby="account-summary-title">
+      <h2 id="account-summary-title">Resumen financiero</h2>
+      <dl class="account-summary">
+        {% for etiqueta, valor in resumen_familiar %}
+          <div{% if forloop.last %} class="account-total"{% endif %}>
+            <dt>{{ etiqueta }}</dt>
+            <dd>{{ valor|valor_financiero|default_if_none:"—" }}</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </section>
+
+    <section aria-labelledby="account-months-title">
+      <h2 id="account-months-title">Mensualidades · enero a octubre</h2>
+      {% if meses_familiares != None %}
+        <table class="account-months">
+          <thead><tr><th scope="col">Mes</th><th scope="col">Cuota</th><th scope="col">Pagado</th><th scope="col">Saldo</th><th scope="col">Estado</th></tr></thead>
+          <tbody>
+            {% for mes in meses_familiares %}
+              <tr>
+                <th scope="row">{{ mes.mes }}</th>
+                <td>{{ mes.cuota|valor_financiero|default_if_none:"—" }}</td>
+                <td>{{ mes.pagado|valor_financiero|default_if_none:"—" }}</td>
+                <td>{{ mes.saldo|valor_financiero|default_if_none:"—" }}</td>
+                <td>{{ mes.estado }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="account-note">Las mensualidades no están disponibles con este acceso.</p>
+      {% endif %}
+    </section>
+
+    <section class="account-history" aria-labelledby="account-history-title">
+      <h2 id="account-history-title">Pagos recientes</h2>
+      {% if pagos_breves == None %}
+        <p class="account-note">El historial completo de pagos está disponible en el sistema y en Excel.</p>
+      {% elif pagos_breves %}
+        <table>
+          <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Monto</th><th scope="col">Condición</th></tr></thead>
+          <tbody>{% for pago in pagos_breves %}<tr><td>{{ pago.fecha }}</td><td>{{ pago.concepto }}</td><td>{{ pago.monto|valor_financiero }}</td><td>{{ pago.estado }}</td></tr>{% endfor %}</tbody>
+        </table>
+      {% else %}
+        <p class="account-note">Sin pagos registrados.</p>
+      {% endif %}
+    </section>
+  </article>
+</main>
+<script src="{% static 'pagos/js/reportes-financieros.js' %}" defer></script>
+{% endblock %}
