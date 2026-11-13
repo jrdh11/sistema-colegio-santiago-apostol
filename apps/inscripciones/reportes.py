@@ -81,14 +81,21 @@ def consulta_reporte(*, actor, filtros):
     listas = ListaDocumental.objects.filter(inscripcion_id=OuterRef("pk"), vigente=True, configurada=True, documentos__isnull=False)
     # Cast usa igualdad de texto: el lookup JSON de SQLite intentaría decodificar
     # los literales NUEVO/CONTINUA de la expresión exterior como documentos JSON.
-    coincidentes = listas.annotate(_condicion_aplicada=Cast(KeyTextTransform("condicion", "snapshot_configuracion"), CharField())).filter(
-        snapshot_configuracion__ciclo_escolar_id=OuterRef("ciclo_escolar_id"),
-        snapshot_configuracion__oferta_id=OuterRef("oferta_id"),
-        snapshot_configuracion__nivel_id=OuterRef("oferta__nivel_id"),
-        snapshot_configuracion__grado_id=OuterRef("oferta__grado_id"),
+    coincidentes = listas.annotate(
+        _condicion_aplicada=Cast(KeyTextTransform("condicion", "snapshot_configuracion"), CharField()),
+        _id_ciclo_escolar_id=Cast(KeyTextTransform("ciclo_escolar_id", "snapshot_configuracion"), CharField()),
+        _id_oferta_id=Cast(KeyTextTransform("oferta_id", "snapshot_configuracion"), CharField()),
+        _id_nivel_id=Cast(KeyTextTransform("nivel_id", "snapshot_configuracion"), CharField()),
+        _id_grado_id=Cast(KeyTextTransform("grado_id", "snapshot_configuracion"), CharField()),
+        _id_carrera_id=Cast(KeyTextTransform("carrera_id", "snapshot_configuracion"), CharField()),
+    ).filter(
+        _id_ciclo_escolar_id=Cast(OuterRef("ciclo_escolar_id"), CharField()),
+        _id_oferta_id=Cast(OuterRef("oferta_id"), CharField()),
+        _id_nivel_id=Cast(OuterRef("oferta__nivel_id"), CharField()),
+        _id_grado_id=Cast(OuterRef("oferta__grado_id"), CharField()),
         _condicion_aplicada=OuterRef("_condicion_documental"),
     ).filter(
-        Q(snapshot_configuracion__carrera_id=OuterRef("oferta__carrera_id"))
+        Q(_id_carrera_id=Cast(OuterRef("oferta__carrera_id"), CharField()))
         | (Q(inscripcion__oferta__carrera_id__isnull=True) & (
             Q(snapshot_configuracion__carrera_id=None) | Q(snapshot_configuracion__carrera_id__isnull=True)
         ))
