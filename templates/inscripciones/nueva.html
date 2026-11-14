@@ -29,7 +29,7 @@
 {% endif %}
 <form method="post" action="{% url 'inscripciones:nueva' %}{% if estudiante_existente %}?estudiante={{ estudiante_existente.numero_expediente }}{% endif %}" enctype="multipart/form-data" class="preenrollment-form" data-preenrollment-form data-local-today="{{ local_today }}" data-code-known="{{ estudiante_existente.codigo_personal|yesno:'true,false' }}" data-documentation-url="{% url 'inscripciones:documentacion_previa' %}">
   {% csrf_token %}
-  {{ form.token_registro }}{{ form.estudiante_existente }}{{ form.encargado_seleccion }}{{ form.sire_seleccion }}
+  {{ form.token_registro }}{{ form.estudiante_existente }}{{ form.encargado_seleccion }}{{ form.encargado_nombre_completo }}{{ form.sire_seleccion }}
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">1</span><span class="section-label">Datos del estudiante</span></legend>
     {% if estudiante_existente %}
     <div class="existing-record-heading"><strong>{{ estudiante_existente.nombre_completo }}</strong><span class="enrollment-reference">{{ estudiante_existente.codigo_expediente }}</span></div>

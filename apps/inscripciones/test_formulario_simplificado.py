@@ -1,4 +1,6 @@
 """Cuatro escenarios de captura unificada sin alterar identidades compartidas."""
+import re
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
@@ -60,6 +62,30 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
                      encargado_segundo_apellido=contacto["segundo_apellido"],
                      encargado_telefono=contacto["telefono"],
                      encargado_telefono_alternativo=contacto["telefono_alternativo"])
+
+    def test_autocompletado_encargado_tiene_campo_oculto_y_familia(self):
+        inscripcion = self.guardar(self.nuevo())
+        encargado = inscripcion.estudiante.encargado_principal.encargado
+        familia = FamiliaEstudiante.objects.get(estudiante=inscripcion.estudiante).familia
+
+        formulario = self.client.get(reverse("inscripciones:nueva"))
+        html = formulario.content.decode()
+        campos = re.findall(r'<input\b[^>]*\bname="encargado_nombre_completo"[^>]*>', html)
+        self.assertEqual(len(campos), 1)
+        self.assertIn('type="hidden"', campos[0])
+        self.assertContains(formulario, 'data-guardian-results')
+        self.assertContains(formulario, 'data-guardian-status')
+        self.assertIsNone(formulario.context["form"]["parentesco"].value())
+
+        datos = self.nuevo(nombres="Estudiante distinto")
+        contacto = self.buscar(datos).json()["resultados"][0]
+        self.assertEqual(contacto["nombre_completo"], encargado.nombre_completo)
+        self.assertEqual(contacto["primer_apellido"], encargado.primer_apellido)
+        self.assertEqual(contacto["segundo_apellido"], encargado.segundo_apellido)
+        self.assertEqual(contacto["telefono"], encargado.telefono)
+        self.assertEqual(contacto["telefono_alternativo"], encargado.telefono_alternativo)
+        self.assertEqual(contacto["familias"][0]["id"], familia.pk)
+        self.assertIn(inscripcion.estudiante.nombre_completo, contacto["familias"][0]["nombre"])
 
     def test_un_envio_entrega_credenciales_y_doble_clic_no_duplica_cobro(self):
         datos = self.nuevo(nombres="Inscripción de un solo envío")
