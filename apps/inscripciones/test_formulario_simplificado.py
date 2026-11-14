@@ -6,7 +6,11 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.core.role_catalog import DIRECTION, SECRETARIAT
-from apps.estudiantes.models import Encargado, EstudianteEncargado
+from apps.estudiantes.models import Encargado, EstudianteEncargado, FamiliaEncargado, FamiliaEstudiante
+from apps.pagos.caja_models import MovimientoCaja
+from apps.pagos.models import PagoInscripcion
+from apps.pagos.recepcion import firmar_tarifas_mostradas
+from apps.pagos.recepcion_models import RecepcionInscripcion
 from apps.correcciones.services import crear_solicitud, aprobar_solicitud
 from .models import Inscripcion
 from .test_http import RegistroHTTPBase
@@ -56,6 +60,27 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
                      encargado_segundo_apellido=contacto["segundo_apellido"],
                      encargado_telefono=contacto["telefono"],
                      encargado_telefono_alternativo=contacto["telefono_alternativo"])
+
+    def test_un_envio_entrega_credenciales_y_doble_clic_no_duplica_cobro(self):
+        datos = self.nuevo(nombres="Inscripción de un solo envío")
+        datos.update(accion_registro="PAGO", confirmar_cobro="on",
+                     revision_cobro=firmar_tarifas_mostradas(
+                         actor=self.registrador, token=datos["token_registro"]))
+
+        primera = self.client.post(reverse("inscripciones:nueva"), datos)
+        self.assertEqual(primera.status_code, 200)
+        self.assertContains(primera, "data-initial-delivery")
+        self.assertIn("no-store", primera["Cache-Control"])
+        self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count(),
+                          MovimientoCaja.objects.count(), RecepcionInscripcion.objects.count()),
+                         (1, 1, 1, 1))
+
+        segundo_clic = self.client.post(reverse("inscripciones:nueva"), datos)
+        self.assertEqual(segundo_clic.status_code, 302)
+        self.assertNotIn(b"data-initial-delivery", segundo_clic.content)
+        self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count(),
+                          MovimientoCaja.objects.count(), RecepcionInscripcion.objects.count()),
+                         (1, 1, 1, 1))
 
     def test_telefono_visible_opcional_persistente_y_validado(self):
         respuesta = self.client.get(reverse("inscripciones:nueva"))
@@ -128,6 +153,60 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         self.assertNotContains(html, 'id="guardian-query"')
         self.assertContains(html, 'name="encargado_nombres"')
         self.assertContains(html, 'aria-label="Ir arriba"')
+
+    def test_cui_y_familias_de_encargado_compartido_sin_cobros_duplicados(self):
+        cui = "1234567890123"
+        sin_cui = self.nuevo(nombres="Solicitud incompleta ficticia", encargado_cui="")
+        rechazada = self.client.post(reverse("inscripciones:nueva"), sin_cui)
+        self.assertIn("encargado_cui", rechazada.context["form"].errors)
+        self.assertFalse(Inscripcion.objects.exists())
+        primera = self.guardar(self.nuevo(nombres="Primera alumna ficticia", encargado_cui=cui))
+        encargado = primera.estudiante.encargado_principal.encargado
+        familia = FamiliaEstudiante.objects.get(estudiante=primera.estudiante).familia
+
+        datos = self.nuevo(nombres="Segundo alumno ficticio", encargado_cui="", parentesco="HERMANO")
+        encontrado = self.buscar(datos).json()["resultados"][0]
+        self.assertTrue(encontrado["cui_registrado"])
+        self.assertNotIn("cui", encontrado)
+        self.assertNotIn(cui, str(encontrado))
+        self.assertEqual(encontrado["familias"][0]["id"], familia.pk)
+        self.assertIn(primera.estudiante.nombre_completo, encontrado["familias"][0]["nombre"])
+        self.seleccionar(datos, encontrado)
+        datos["familia"] = str(familia.pk)
+        respuesta = self.post_integrado(datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(Inscripcion.objects.count(), 2)
+        segunda = Inscripcion.objects.latest("pk")
+        self.assertEqual(FamiliaEstudiante.objects.get(estudiante=segunda.estudiante).familia_id, familia.pk)
+
+        datos_otra = self.nuevo(nombres="Tercera alumna ficticia", encargado_cui="", parentesco="PRIMO")
+        self.seleccionar(datos_otra, self.buscar(datos_otra).json()["resultados"][0])
+        respuesta = self.post_integrado(datos_otra)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(Inscripcion.objects.count(), 3)
+        tercera = Inscripcion.objects.latest("pk")
+        self.assertNotEqual(FamiliaEstudiante.objects.get(estudiante=tercera.estudiante).familia_id, familia.pk)
+        self.assertEqual(FamiliaEncargado.objects.filter(encargado=encargado).count(), 2)
+        self.assertEqual(Encargado.objects.count(), 1)
+        self.assertEqual(Encargado.objects.get(pk=encargado.pk).cui, cui)
+        self.assertEqual(MovimientoCaja.objects.count(), 3)
+        self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos_otra).status_code, 302)
+        self.assertEqual((Inscripcion.objects.count(), MovimientoCaja.objects.count()), (3, 3))
+
+        duplicado = self.nuevo(nombres="Cuarto alumno ficticio", encargado_cui=cui)
+        error = self.client.post(reverse("inscripciones:nueva"), duplicado)
+        self.assertIn("encargado_cui", error.context["form"].errors)
+        self.assertEqual((Encargado.objects.count(), MovimientoCaja.objects.count()), (1, 3))
+
+        # Simula únicamente en la base aislada un contacto histórico sin CUI.
+        Encargado.objects.filter(pk=encargado.pk).update(cui=None)
+        historico = self.nuevo(nombres="Quinto alumno ficticio", encargado_cui="")
+        encontrado = self.buscar(historico).json()["resultados"][0]
+        self.assertFalse(encontrado["cui_registrado"])
+        self.seleccionar(historico, encontrado)
+        rechazada = self.client.post(reverse("inscripciones:nueva"), historico)
+        self.assertIn("procedimiento autorizado", str(rechazada.context["form"].errors))
+        self.assertEqual((Inscripcion.objects.count(), MovimientoCaja.objects.count()), (3, 3))
 
     def test_identidad_seleccion_invalida_y_relaciones_conservadas(self):
         previo = self.registrar()  # Entrada anterior: conserva nombres y apellidos originales.

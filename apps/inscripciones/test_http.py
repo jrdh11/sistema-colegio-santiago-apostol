@@ -5,6 +5,7 @@ from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+import uuid
 
 from PIL import Image
 
@@ -94,6 +95,7 @@ class RegistroHTTPBase(TestCase):
             "encargado_primer_apellido": "Encargada HTTP",
             "encargado_telefono": "55551234",
             "encargado_telefono_alternativo": "",
+            "encargado_cui": f"{uuid.uuid4().int % 10**13:013d}",
             "parentesco": "MADRE",
             "especificacion_parentesco": "",
             "estudia_en_colegio": "on",

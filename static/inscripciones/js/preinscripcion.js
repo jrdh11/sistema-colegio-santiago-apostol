@@ -78,7 +78,7 @@
   const offer = field("oferta"), journey = field("jornada"), level = field("nivel"), career = field("carrera"), grade = field("grado");
   let offers;
   try { offers = source ? JSON.parse(source.textContent) : []; } catch { offers = []; }
-  const paymentMode = field("modalidad_pago"), initialAmount = field("monto_pago"), paymentConfirmation = field("confirmar_cobro");
+  const paymentMode = field("modalidad_pago"), initialAmount = field("monto_pago");
   const paymentRemaining = document.getElementById("initial-payment-remaining"), paymentTotal = document.getElementById("initial-payment-total");
   const cents = raw => {
     if (!/^\d+(?:\.\d{1,2})?$/.test(String(raw || ""))) return null;
@@ -191,10 +191,12 @@
   updateInitialPayment();
 
   const submits = [...form.querySelectorAll("[data-registration-submit]")];
+  const submissionStatus = form.querySelector("[data-registration-status]");
   submits.forEach(submit => {
     submit.dataset.originalLabel = submit.textContent;
     submit.addEventListener("click", () => {
       const withPayment = submit.value === "PAGO";
+      const paymentConfirmation = field("confirmar_cobro");
       if (paymentConfirmation) paymentConfirmation.required = withPayment;
       if (initialAmount) initialAmount.required = withPayment && paymentMode.value === "PARCIAL";
     });
@@ -203,14 +205,20 @@
     if (!form.checkValidity()) return;
     if (form.dataset.submitting === "true") { event.preventDefault(); return; }
     form.dataset.submitting = "true";
+    if (submissionStatus) submissionStatus.textContent = "Procesando inscripción…";
     const submit = event.submitter || submits[0];
     const action = document.createElement("input");
     action.type = "hidden"; action.name = "accion_registro"; action.value = submit ? submit.value : "PAGO";
     action.dataset.submittedAction = "true"; form.append(action);
-    submits.forEach(button => { button.disabled = true; if (button === submit) button.textContent = "Guardando…"; });
+    submits.forEach(button => { button.disabled = true; if (button === submit) button.textContent = "Procesando inscripción…"; });
   });
+  form.addEventListener("invalid", event => {
+    if (submissionStatus) submissionStatus.textContent = "Revisa el campo señalado antes de inscribir.";
+    if (event.target.getClientRects().length) setTimeout(() => event.target.scrollIntoView({block: "center"}), 0);
+  }, true);
   window.addEventListener("pageshow", () => {
     form.dataset.submitting = "false";
+    if (submissionStatus) submissionStatus.textContent = "";
     form.querySelectorAll("[data-submitted-action]").forEach(input => input.remove());
     submits.forEach(submit => { submit.disabled = false; submit.textContent = submit.dataset.originalLabel; });
   });

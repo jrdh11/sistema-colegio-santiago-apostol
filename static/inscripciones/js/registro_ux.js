@@ -69,9 +69,16 @@
     const shared = search.querySelector("[data-guardian-shared]");
     const selection = field("encargado_seleccion");
     const family = field("familia");
+    const familyStatus = form.querySelector("[data-guardian-family-status]");
+    const cui = field("encargado_cui");
+    const cuiWrap = form.querySelector("[data-guardian-cui]");
+    const cuiStatus = form.querySelector("[data-guardian-cui-status]");
     const fullName = field("encargado_nombre_completo");
     const surnameFields = [field("encargado_primer_apellido"), field("encargado_segundo_apellido")];
-    const resetFamilies = () => { if (family) family.replaceChildren(new Option("Crear familia independiente", "")); };
+    const resetFamilies = () => {
+      if (family) family.replaceChildren(new Option("Crear familia independiente", ""));
+      if (familyStatus) familyStatus.textContent = "";
+    };
     const phones = ["telefono", "telefono_alternativo"];
     let page = 1, query = "", generation = 0, timer;
     input.setAttribute("aria-controls", "guardian-results");
@@ -80,6 +87,8 @@
     const lock = selected => {
       phones.forEach(name => { field(`encargado_${name}`).readOnly = selected; });
       surnameFields.forEach(item => { item.readOnly = selected; });
+      if (cui) cui.required = !selected;
+      if (cuiWrap) cuiWrap.hidden = selected && !cuiWrap.querySelector(".enrollment-field-error");
       clear.hidden = shared.hidden = !selected;
     };
     const invalidate = () => {
@@ -89,12 +98,18 @@
         selection.value = ""; lock(false);
         phones.forEach(name => { field(`encargado_${name}`).value = ""; });
         surnameFields.forEach(item => { item.value = ""; });
+        if (cui) cui.value = "";
+        if (cuiStatus) cuiStatus.textContent = "";
         fullName.value = "";
         status.textContent = "Selección anterior descartada. Selecciona otra persona o completa los datos de un encargado nuevo.";
       }
     };
     lock(Boolean(selection.value));
-    if (selection.value) status.textContent = "Encargado registrado seleccionado. Revisa la relación con este estudiante.";
+    if (selection.value) {
+      status.textContent = "Encargado registrado seleccionado. Revisa la relación con este estudiante.";
+      if (cuiStatus) cuiStatus.textContent = "No ingreses de nuevo el CUI; si falta en el registro, el formulario indicará el procedimiento autorizado.";
+      if (familyStatus) familyStatus.textContent = family.options.length > 1 ? "Elige una familia vinculada o crea una independiente." : "No hay familias vinculadas; se creará una independiente.";
+    }
     const find = async (more = false) => {
       if (!more) { page = 1; query = input.value.trim().slice(0, 100); }
       const request = ++generation;
@@ -118,9 +133,12 @@
             field("encargado_primer_apellido").value = contact.primer_apellido;
             field("encargado_segundo_apellido").value = contact.segundo_apellido;
             phones.forEach(name => { field(`encargado_${name}`).value = contact[name]; field(`encargado_${name}`).dispatchEvent(new Event("input")); });
+            if (cui) cui.value = "";
             selection.value = contact.seleccion; lock(true);
             resetFamilies();
             if (family) contact.familias.forEach(item => family.add(new Option(item.nombre, item.id)));
+            if (familyStatus) familyStatus.textContent = contact.familias.length ? `Hay ${contact.familias.length} familia(s) vinculada(s). Elige una o crea una independiente.` : "No hay familias vinculadas; se creará una independiente.";
+            if (cuiStatus) cuiStatus.textContent = contact.cui_registrado ? "Se utilizará el CUI registrado; no lo ingreses nuevamente." : "Este encargado no tiene CUI. Debe completarse mediante el procedimiento autorizado antes de inscribir.";
             field("parentesco").value = ""; field("especificacion_parentesco").value = "";
             field("parentesco").dispatchEvent(new Event("change"));
             resetResults();
@@ -239,6 +257,8 @@
     cancel();
     if (!form.checkValidity() || event.defaultPrevented) return;
     event.preventDefault();
+    const submissionStatus = form.querySelector("[data-registration-status]");
+    let finished = false;
     const reset = () => {
       form.dataset.submitting = "false";
       form.querySelectorAll("[data-submitted-action]").forEach(item => item.remove());
@@ -246,13 +266,26 @@
     };
     try {
       const response = await fetch(form.action, {method: "POST", body: new FormData(form), credentials: "same-origin", cache: "no-store"});
-      if (response.redirected) { window.location.assign(response.url); return; }
+      if (!response.ok) throw new Error();
+      if (response.redirected) { finished = true; window.location.assign(response.url); return; }
       const html = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (html.querySelector("[data-initial-delivery]")) {
+        // La primera respuesta privada contiene claves de entrega única; nunca se vuelve a solicitar por GET.
+        document.replaceChild(document.adoptNode(html.documentElement), document.documentElement);
+        document.querySelectorAll("script[src]").forEach(original => {
+          const script = document.createElement("script");
+          script.src = original.src;
+          original.replaceWith(script);
+        });
+        finished = true;
+        return;
+      }
       const errors = html.querySelector("#form-errors");
       const review = html.querySelector('#integrated-review');
       if (!errors && !review?.querySelector('[name=revision_cobro]')) throw new Error();
       document.querySelector("#form-errors")?.remove(); if(errors) form.before(errors);
       if (review) form.querySelector('#integrated-review')?.replaceWith(review);
+      form.querySelector('[name=confirmar_cobro]')?.setAttribute('required', '');
       const confirmation = html.querySelector(".enrollment-confirmation");
       if (confirmation && !form.querySelector(".enrollment-confirmation")) {
         form.querySelector(".enrollment-submit-row").before(confirmation);
@@ -263,9 +296,15 @@
       });
       const notice = html.querySelector("#registration-cash-notice");
       if (notice) document.querySelector("#registration-cash-notice")?.replaceWith(notice);
-      status.textContent = errors ? "Revisa los errores. La fotografía seleccionada se conserva en este formulario." : "Comprueba el total y confirma el efectivo completo.";
-      if(errors) errors.focus();
-    } catch { status.textContent = "No se pudo confirmar el resultado. Conservamos tus datos y fotografía; reintenta la misma solicitud para evitar duplicados."; }
-    finally { reset(); form.dispatchEvent(new Event('csa:review')); }
+      const message = errors ? "Revisa los errores. La fotografía seleccionada se conserva en este formulario." : "Comprueba el total actualizado y confirma el efectivo completo.";
+      status.textContent = message;
+      if (submissionStatus) submissionStatus.textContent = message;
+      (errors || form.querySelector('#integrated-review'))?.focus();
+    } catch {
+      const message = "No se pudo confirmar el resultado. Conservamos tus datos y fotografía; reintenta la misma solicitud para evitar duplicados.";
+      status.textContent = message;
+      if (submissionStatus) { submissionStatus.textContent = message; submissionStatus.focus(); }
+    }
+    finally { if (!finished) { reset(); form.dispatchEvent(new Event('csa:review')); } }
   });
 })();

@@ -126,8 +126,12 @@ class ConveniosYHorariosFicticiosTests(RegistroHTTPBase):
                 entrada=time(8, 10), salida=time(12), motivo="Intento", version=version)
 
     def test_cui_compartido_no_se_inventa_y_convenio_se_reimprime_inmutable(self):
-        inscripcion = self._inscribir(cui="")
+        inscripcion = self._inscribir()
         encargado = inscripcion.estudiante.encargado_principal.encargado
+
+        # Representa en la base aislada un expediente anterior sin CUI.
+        Encargado.objects.filter(pk=encargado.pk).update(cui=None)
+        encargado.refresh_from_db()
         self.assertIsNone(encargado.cui)
         with self.assertRaises(ValidationError):
             emitir_convenio(actor=self.cajero, inscripcion_id=inscripcion.pk)

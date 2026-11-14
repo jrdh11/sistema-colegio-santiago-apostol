@@ -38,6 +38,7 @@ def _model_errors(form, error, mapping=None):
 from apps.pagos.beca_forms import CapturaBecaForm
 
 class PreinscripcionForm(CapturaBecaForm):
+    exigir_cui_nuevo = False
     nombres = forms.CharField(label="Nombres", max_length=120)
     apellidos = forms.CharField(label="Apellidos", max_length=120, required=False, widget=forms.HiddenInput)
     primer_apellido = forms.CharField(label="Primer apellido", max_length=120, required=False)
@@ -72,8 +73,8 @@ class PreinscripcionForm(CapturaBecaForm):
     encargado_apellidos = forms.CharField(max_length=120, required=False, widget=forms.HiddenInput)
     encargado_telefono = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono del encargado", error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))
     encargado_telefono_alternativo = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono alternativo", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8}))
-    encargado_cui = forms.RegexField(r"[0-9]{13}\Z", label="CUI del encargado para el convenio", required=False,
-        error_messages={"invalid": "Introduce trece dígitos o deja el CUI pendiente."},
+    encargado_cui = forms.RegexField(r"[0-9]{13}\Z", label="CUI del encargado", required=False,
+        error_messages={"invalid": "Introduce trece dígitos."},
         widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 13, "autocomplete": "off"}))
     parentesco = forms.ChoiceField(label="Relación con el estudiante", choices=(("", "Selecciona"), *EstudianteEncargado.Parentesco.choices))
     familia = forms.ModelChoiceField(label="Familia", queryset=Familia.objects.none(), required=False,
@@ -98,13 +99,14 @@ class PreinscripcionForm(CapturaBecaForm):
         self.fields["encargado_nombres"].required = not self.estudiante
         self.fields["encargado_primer_apellido"].required = not self.estudiante and not self.data.get("encargado_seleccion")
         seleccion = self.data.get("encargado_seleccion") if self.is_bound else ""
+        self.fields["encargado_cui"].required = self.exigir_cui_nuevo and not self.estudiante and not seleccion
         if seleccion:
             from django.core import signing
             try:
                 firmado = signing.loads(seleccion, salt="inscripciones.encargado.seleccion.v1", max_age=7200)
                 self.fields["familia"].queryset = Familia.objects.filter(
                     encargados__encargado_id=firmado["encargado"]
-                ) if firmado["actor"] == actor.pk else Familia.objects.none()
+                ) if firmado["actor"] == actor.pk and firmado["registro"] == str(self.data.get("token_registro")) else Familia.objects.none()
             except (signing.BadSignature, KeyError, TypeError):
                 self.fields["familia"].queryset = Familia.objects.none()
         else:
@@ -256,8 +258,10 @@ class PreinscripcionForm(CapturaBecaForm):
                 try:
                     contacto = validar_encargado(actor=self.actor, seleccion=datos["encargado_seleccion"],
                                       token_registro=datos.get("token_registro"), datos=datos)
-                    if datos.get("encargado_cui") and datos["encargado_cui"] != (contacto.cui or ""):
-                        self.add_error("encargado_cui", "El encargado existente no se modifica al seleccionarlo; registra el CUI mediante la ficha autorizada.")
+                    # El CUI del contacto compartido procede siempre del registro validado.
+                    datos["encargado_cui"] = None
+                    if self.exigir_cui_nuevo and not contacto.cui:
+                        self.add_error("encargado_seleccion", "Este encargado no tiene CUI registrado. Debe completarse mediante el procedimiento autorizado antes de inscribir.")
                 except ValidationError as error:
                     _model_errors(self, error)
         if datos.get("sire_seleccion") and not self.estudiante:
@@ -318,7 +322,7 @@ class PreinscripcionForm(CapturaBecaForm):
                 estudiante.full_clean()
             except ValidationError as error:
                 _model_errors(self, error)
-        if all(name in datos for name in ("encargado_nombres", "encargado_apellidos", "encargado_telefono")):
+        if not datos.get("encargado_seleccion") and all(name in datos for name in ("encargado_nombres", "encargado_apellidos", "encargado_telefono")):
             encargado = Encargado(nombre_completo=datos.get("encargado_nombre_completo", ""), nombres=datos["encargado_nombres"], apellidos=datos["encargado_apellidos"], primer_apellido=datos.get("encargado_primer_apellido", ""), segundo_apellido=datos.get("encargado_segundo_apellido", ""), telefono=datos["encargado_telefono"], telefono_alternativo=datos.get("encargado_telefono_alternativo", ""), cui=datos.get("encargado_cui"))
             try:
                 encargado.full_clean()
@@ -345,6 +349,7 @@ class FiltrosInscripcionForm(forms.Form):
 
 
 class InscripcionPagoForm(PreinscripcionForm):
+    exigir_cui_nuevo = True
     from apps.pagos.mensual_models import MESES
     primer_ingreso_escolar = forms.BooleanField(label='Es su primer ingreso a un establecimiento educativo', required=False)
     es_traslado = forms.BooleanField(label='Es traslado', required=False)

@@ -94,11 +94,11 @@
     {% include "inscripciones/includes/buscar_encargado.html" %}
     <div class="enrollment-form-grid">
       {% include "inscripciones/includes/campo.html" with field=form.parentesco %}
-      {% include "inscripciones/includes/campo.html" with field=form.familia %}
+      <div>{% include "inscripciones/includes/campo.html" with field=form.familia %}<p class="field-help" data-guardian-family-status role="status"></p></div>
       <div class="dependent-field" data-other-relationship>{% include "inscripciones/includes/campo.html" with field=form.especificacion_parentesco %}</div>
       {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono %}
       {% include "inscripciones/includes/campo.html" with field=form.encargado_telefono_alternativo %}
-      {% include "inscripciones/includes/campo.html" with field=form.encargado_cui %}
+      <div><div data-guardian-cui>{% include "inscripciones/includes/campo.html" with field=form.encargado_cui %}</div><p class="field-help" data-guardian-cui-status role="status"></p></div>
     </div>
     {% endif %}
   </fieldset>
@@ -135,7 +135,7 @@
   </div>
 </section>{% endif %}
   {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
-  <div class="enrollment-submit-row"><div class="enrollment-actions">{% if puede_cobrar %}<button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-primary" data-registration-submit>Inscribir</button>{% endif %}</div></div>
+  <div class="enrollment-submit-row"><div class="enrollment-actions">{% if puede_cobrar %}<button type="submit" name="accion_registro" value="PAGO" class="enrollment-button enrollment-button-primary" data-registration-submit>Inscribir</button>{% endif %}</div><p class="field-help" data-registration-status role="status" aria-live="polite" tabindex="-1"></p></div>
 </form>
 {{ ofertas_data|json_script:"academic-offers-data" }}
 {% endblock %}

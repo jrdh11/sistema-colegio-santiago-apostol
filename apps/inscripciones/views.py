@@ -369,13 +369,14 @@ def buscar_encargados(request):
         normalizada = ''.join(c for c in unicodedata.normalize('NFD', palabra.lower()) if not unicodedata.combining(c))
         contactos = contactos.filter(Q(nombre_busqueda__contains=normalizada) | Q(telefono__icontains=palabra) | Q(telefono_alternativo__icontains=palabra))
     filas = list(contactos.order_by("nombre_completo", "pk")[(page-1)*10:page*10+1])
-    familias = FamiliaEncargado.objects.filter(encargado_id__in=[e.pk for e in filas[:10]]).select_related("familia").prefetch_related("familia__estudiantes__estudiante")
+    familias = FamiliaEncargado.objects.filter(encargado_id__in=[e.pk for e in filas[:10]]).select_related("familia").prefetch_related("familia__estudiantes__estudiante").order_by("familia_id")
     por_encargado = {}
     for vinculo in familias:
         integrantes = [m.estudiante.nombre_completo for m in vinculo.familia.estudiantes.all()][:3]
-        nombre = str(vinculo.familia) + (" · " + ", ".join(integrantes) if integrantes else "")
+        nombre = (", ".join(integrantes) + " · " if integrantes else "") + str(vinculo.familia)
         por_encargado.setdefault(vinculo.encargado_id, []).append({"id": vinculo.familia_id, "nombre": nombre})
     return JsonResponse({"resultados": [{**{c: getattr(e, c) for c in CAMPOS}, "referencia": e.pk,
+                         "cui_registrado": bool(e.cui),
                          "familias": por_encargado.get(e.pk, []),
                          "seleccion": seleccion_encargado(request.user, e, token)} for e in filas[:10]],
                          "siguiente": len(filas) > 10, "pagina": page})

@@ -86,7 +86,11 @@ def _registrar_expediente(*, actor, datos, token_registro):
                     from .encargados import validar_encargado
                     encargado = validar_encargado(actor=actor, seleccion=datos["encargado_seleccion"],
                                                    token_registro=token_registro, datos=datos)
+                    if not encargado.cui:
+                        raise ValidationError({"encargado_seleccion": "Este encargado no tiene CUI registrado. Debe completarse mediante el procedimiento autorizado antes de inscribir."})
                 else:
+                    if not datos.get("encargado_cui"):
+                        raise ValidationError({"encargado_cui": "Introduce el CUI del encargado antes de inscribir."})
                     encargado = Encargado.objects.create(
                         nombre_completo=datos.get("encargado_nombre_completo", ""),
                         nombres=datos.get("encargado_nombres", ""), apellidos=datos.get("encargado_apellidos", ""),
