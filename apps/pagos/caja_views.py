@@ -199,6 +199,7 @@ def abrir(request):
     return render(request, "pagos/caja/apertura.html", _context(
         request, form=form, jornada_activa=activa, fecha_local=hoy, cerrada_hoy=cerrada_hoy,
         apertura_excepcional=cerrada_hoy, cerrada_anterior=cerrada_anterior, fondo_propuesto=fondo_propuesto,
+        autorizaciones=autorizaciones,
     ))
 
 
@@ -528,7 +529,14 @@ def retiro(request, pk):
             form.add_error(None, "Actualiza el formulario de retiro.")
         if form.is_valid():
             try:
-                registrar_retiro(actor=request.user, jornada=jornada, tipo="DEPOSITO", **form.cleaned_data)
+                registrar_retiro(
+                    actor=request.user, jornada=jornada, tipo="DEPOSITO",
+                    monto=form.cleaned_data["monto"], destinatario=form.cleaned_data["destinatario"],
+                    referencia="", motivo="Retiro bancario independiente",
+                    observaciones=form.cleaned_data["observaciones"],
+                    token_operacion=form.cleaned_data["token_operacion"],
+                    confirmado=form.cleaned_data["confirmado"],
+                )
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:

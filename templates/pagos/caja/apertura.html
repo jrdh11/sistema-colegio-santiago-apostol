@@ -2,5 +2,28 @@
 {% block title %}Abrir Caja General{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Abrir Caja General</h2><span class="enrollment-cycle">{{ fecha_local|date:"d/m/Y" }}</span></div></header>
-{% if jornada_activa %}<p class="caja-notice">Ya existe una jornada abierta o en arqueo.</p><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Ver jornada actual</a>{% else %}{% include "pagos/mensualidades/includes/errores.html" %}<form method="post" class="enrollment-panel payment-form" data-caja-submit>{% csrf_token %}{{ form.token_operacion }}{% if cerrada_anterior %}<p>Fondo trasladado del conteo cerrado el {{ cerrada_anterior.fecha_cierre|date:"d/m/Y H:i" }}. No se registra como ingreso nuevo.</p>{% endif %}{% include "inscripciones/includes/campo.html" with field=form.fondo_inicial %}{% if cerrada_anterior %}{% include "inscripciones/includes/campo.html" with field=form.autorizacion_fondo %}{% endif %}{% if apertura_excepcional %}<div class="caja-form-section"><label class="enrollment-check" for="{{ form.confirmar_excepcional.id_for_label }}">{{ form.confirmar_excepcional }}<span>Confirmo una nueva jornada en esta misma fecha.</span></label>{% if form.confirmar_excepcional.errors %}<div class="enrollment-field-error" id="confirmar_excepcional-errors">{{ form.confirmar_excepcional.errors }}</div>{% endif %}{% include "inscripciones/includes/campo.html" with field=form.motivo_excepcional %}</div>{% endif %}<label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>Confirmo el fondo inicial y la apertura.</span></label>{% if form.confirmado.errors %}<div class="enrollment-field-error" id="confirmado-errors">{{ form.confirmado.errors }}</div>{% endif %}<div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Abrir caja</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Cancelar</a></div></form>{% endif %}
+{% if jornada_activa %}
+<p class="caja-notice">Ya existe una jornada abierta o en arqueo.</p>
+<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Ver jornada actual</a>
+{% else %}
+{% include "pagos/mensualidades/includes/errores.html" %}
+<form method="post" class="enrollment-panel payment-form" data-caja-submit>
+  {% csrf_token %}{{ form.token_operacion }}
+  {% if cerrada_anterior %}<p class="caja-notice">Fondo trasladado: <strong>Q{{ fondo_propuesto|floatformat:"2u" }}</strong>, según el conteo de la jornada {{ cerrada_anterior.fecha_operativa|date:"d/m/Y" }} cerrada el {{ cerrada_anterior.fecha_cierre|date:"d/m/Y H:i" }}. No se registra como ingreso nuevo.</p>{% endif %}
+  {% include "inscripciones/includes/campo.html" with field=form.fondo_inicial %}
+  {% if autorizaciones %}<details class="caja-form-section"{% if form.autorizacion_fondo.value %} open{% endif %}>
+    <summary>Usar un fondo excepcional autorizado</summary>
+    <p class="field-help">Selecciona esta opción solo si Dirección autorizó un fondo distinto del trasladado.</p>
+    {% include "inscripciones/includes/campo.html" with field=form.autorizacion_fondo %}
+  </details>{% endif %}
+  {% if apertura_excepcional %}<div class="caja-form-section">
+    <label class="enrollment-check" for="{{ form.confirmar_excepcional.id_for_label }}">{{ form.confirmar_excepcional }}<span>Confirmo una nueva jornada en esta misma fecha.</span></label>
+    {% if form.confirmar_excepcional.errors %}<div class="enrollment-field-error" id="confirmar_excepcional-errors">{{ form.confirmar_excepcional.errors }}</div>{% endif %}
+    {% include "inscripciones/includes/campo.html" with field=form.motivo_excepcional %}
+  </div>{% endif %}
+  <label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>Confirmo el fondo inicial y la apertura.</span></label>
+  {% if form.confirmado.errors %}<div class="enrollment-field-error" id="confirmado-errors">{{ form.confirmado.errors }}</div>{% endif %}
+  <div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Abrir caja</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_estado' %}">Cancelar</a></div>
+</form>
+{% endif %}
 {% endblock %}

@@ -84,6 +84,10 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         segunda_forma = self.client.get(url).context["form"]
         self.assertTrue(segunda_forma.fields["fondo_inicial"].disabled)
         self.assertEqual(segunda_forma["fondo_inicial"].value(), Decimal("2025.00"))
+        pagina = self.client.get(url)
+        self.assertContains(pagina, "Fondo trasladado:")
+        self.assertContains(pagina, "Q2025.00")
+        self.assertNotContains(pagina, "Fondo excepcional autorizado")
         datos = {"token_operacion": segunda_forma["token_operacion"].value(), "confirmado": "on"}
         error = self.client.post(url, datos)
         self.assertEqual(error.status_code, 200)
@@ -128,6 +132,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.client.force_login(self.cajero)
         forma = self.client.get(url).context["form"]
         self.assertTrue(forma.fields["fondo_inicial"].disabled)
+        self.assertContains(self.client.get(url), "Usar un fondo excepcional autorizado")
         datos = {
             "token_operacion": forma["token_operacion"].value(),
             "fondo_inicial": "1.00", "confirmado": "on",
@@ -271,6 +276,43 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertIn(str(corte.identificador), retiro.motivo_retiro)
         self.assertEqual(datos_corte(jornada)["saldo_actual"], Decimal("500.00"))
         self.assertEqual(EvidenciaDepositoCaja.objects.count(), 0)
+        resumen = resumen_jornada(actor=self.direccion, jornada=jornada)
+        self.assertEqual((resumen["retiros_total"], resumen["efectivo_esperado"]),
+                         (Decimal("2000.00"), Decimal("500.00")))
+        reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
+        self.assertContains(reporte, "Depósito pendiente de comprobante")
+        self.assertContains(reporte, "Saldo actual Q2500.00")
+
+    def test_retiro_independiente_pide_solo_datos_operativos_y_conserva_limite(self):
+        jornada = self.abrir("2500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_retiro", args=[jornada.pk])
+        consulta = self.client.get(url)
+        form = consulta.context["form"]
+        self.assertEqual(set(form.fields), {
+            "token_operacion", "monto", "destinatario", "observaciones", "confirmado",
+        })
+        self.assertContains(consulta, "Entidad financiera")
+        self.assertNotContains(consulta, "Motivo del depósito")
+        datos = {
+            "token_operacion": form["token_operacion"].value(), "monto": "1500.00",
+            "destinatario": "Banco ficticio", "observaciones": "Depósito de prueba",
+            "confirmado": "on",
+        }
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        retiro = MovimientoCaja.objects.get()
+        self.assertEqual((retiro.referencia_retiro, retiro.motivo_retiro),
+                         ("", "Retiro bancario independiente"))
+        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"],
+                         Decimal("1000.00"))
+        limite = self.client.get(url).context["form"]
+        rechazo = self.client.post(url, {
+            **datos, "token_operacion": limite["token_operacion"].value(), "monto": "500.01",
+        })
+        self.assertEqual(rechazo.status_code, 200)
+        self.assertContains(rechazo, "deben permanecer Q500.00")
+        self.assertEqual(MovimientoCaja.objects.count(), 1)
 
     def test_corte_integrado_revierte_si_retiro_vulnera_fondo(self):
         jornada = self.abrir("2500.00")
@@ -622,7 +664,8 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         jornada = self.abrir("500.00")
         self.client.force_login(self.cajero)
         respuesta = self.client.get(reverse("pagos:caja_revision", args=[jornada.pk]))
-        self.assertContains(respuesta, "Realizar Arqueo")
+        self.assertContains(respuesta, "Realizar arqueo de cierre")
+        self.assertContains(respuesta, reverse("pagos:caja_arqueo", args=[jornada.pk]))
         retiro_url = reverse("pagos:caja_retiro", args=[jornada.pk])
         formulario = self.client.get(retiro_url)
         self.assertContains(formulario, "Máximo disponible para retiro: Q0.00")

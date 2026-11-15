@@ -19,7 +19,7 @@ def campo_importe(etiqueta):
 class AperturaCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     fondo_inicial = campo_importe("Fondo inicial en efectivo")
-    autorizacion_fondo = forms.ChoiceField(label="Excepción autorizada", choices=(), required=False)
+    autorizacion_fondo = forms.ChoiceField(label="Fondo excepcional autorizado", choices=(), required=False)
     confirmado = forms.BooleanField(label="Confirmo el fondo inicial y la apertura", required=True)
     confirmar_excepcional = forms.BooleanField(label="Confirmo una nueva jornada en esta misma fecha", required=False)
     motivo_excepcional = forms.CharField(
@@ -34,7 +34,7 @@ class AperturaCajaForm(FormularioMensual):
         if propuesto is not None:
             self.fields["fondo_inicial"].disabled = True
             self.fields["fondo_inicial"].initial = propuesto
-        self.fields["autorizacion_fondo"].choices = [("", "Fondo trasladado")] + [
+        self.fields["autorizacion_fondo"].choices = [("", "Seleccionar autorización")] + [
             (str(registro.identificador), f"Q{registro.fondo_autorizado:.2f} · {registro.motivo[:60]}")
             for registro in autorizaciones
         ]
@@ -243,11 +243,9 @@ class CorteCajaForm(ArqueoCajaForm):
 
 class RetiroCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
-    monto = forms.DecimalField(label="Monto", max_digits=10, decimal_places=2, min_value=Decimal("0.01"),
+    monto = forms.DecimalField(label="Monto del retiro", max_digits=10, decimal_places=2, min_value=Decimal("0.01"),
                                widget=forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}))
-    destinatario = forms.CharField(label="Banco", max_length=200)
-    referencia = forms.CharField(label="Referencia del retiro (opcional)", max_length=120, required=False)
-    motivo = forms.CharField(label="Motivo del depósito", max_length=2000, widget=forms.Textarea(attrs={"rows": 2}))
+    destinatario = forms.CharField(label="Entidad financiera", max_length=200)
     observaciones = forms.CharField(label="Observaciones", max_length=2000, required=False,
                                     widget=forms.Textarea(attrs={"rows": 2}))
     confirmado = forms.BooleanField(label="Confirmo la entrega física de este efectivo", required=True)
