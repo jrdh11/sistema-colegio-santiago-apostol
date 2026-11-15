@@ -27,32 +27,58 @@
 
   const query=form.querySelector('[name=q]');
   let timer, generation=0, controller;
-  const load=async(url)=>{
-    const current=++generation;controller?.abort();controller=new AbortController();
-    const records=document.getElementById('registros');records.setAttribute('aria-busy','true');
-    try{
-      const response=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-      const html=new DOMParser().parseFromString(await response.text(),'text/html');
-      if(current!==generation)return;
-      if(!response.ok||response.redirected||!html.getElementById('registros'))throw new Error();
-      records.replaceWith(html.getElementById('registros'));
-      document.querySelector('.enrollment-summary')?.replaceWith(html.querySelector('.enrollment-summary'));
-      history.replaceState(null,'',url);
-    }catch(error){
-      if(error.name!=='AbortError'&&current===generation){
-        let notice=document.getElementById('search-status');
-        if(!notice){notice=document.createElement('p');notice.id='search-status';notice.setAttribute('role','status');records.prepend(notice);}
-        notice.textContent='No se pudo actualizar. Puedes utilizar Buscar.';
-      }
-    }finally{if(current===generation)document.getElementById('registros').removeAttribute('aria-busy');}
+  const url=()=>{
+    const target=new URL(form.action,location.href);
+    target.search=new URLSearchParams(new FormData(form)).toString();
+    if(!query.value.trim())target.searchParams.delete('q');
+    return target;
   };
-  const url=()=>form.action+'?'+new URLSearchParams(new FormData(form));
-  const schedule=()=>{++generation;controller?.abort();clearTimeout(timer);timer=setTimeout(()=>load(url()),300);};
-  query.addEventListener('input',schedule);
-  form.addEventListener('change',schedule);
-  form.addEventListener('submit',event=>{event.preventDefault();clearTimeout(timer);load(url());});
+  const notice=(message,role)=>{
+    const records=document.getElementById('registros');
+    const title=document.createElement('h3');
+    title.id='records-title';title.className='section-title';title.textContent='Estudiantes registrados';
+    const detail=document.createElement('p');
+    detail.id='search-status';detail.className='enrollment-empty';
+    detail.setAttribute('role',role);detail.textContent=message;
+    records.replaceChildren(title,detail);
+    const summary=document.querySelector('.enrollment-summary');
+    if(summary)summary.textContent=message;
+  };
+  const load=async(target,current)=>{
+    controller=new AbortController();
+    try{
+      const response=await fetch(target,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+      if(!response.ok||response.redirected)throw new Error('search_failed');
+      const html=new DOMParser().parseFromString(await response.text(),'text/html');
+      const updated=html.getElementById('registros');
+      const summary=html.querySelector('.enrollment-summary');
+      if(!updated||!summary)throw new Error('missing_results');
+      if(current!==generation)return;
+      document.getElementById('registros').replaceWith(updated);
+      document.querySelector('.enrollment-summary').replaceWith(summary);
+    }catch(error){
+      if(current===generation&&error.name!=='AbortError'){
+        notice('No se pudo actualizar. Utiliza Buscar para cargar esta consulta.','alert');
+      }
+    }finally{
+      if(current===generation)document.getElementById('registros')?.removeAttribute('aria-busy');
+    }
+  };
+  const schedule=(target,delay)=>{
+    const current=++generation;
+    clearTimeout(timer);controller?.abort();
+    history.replaceState(null,'',target);
+    notice('Buscando estudiantes…','status');
+    document.getElementById('registros').setAttribute('aria-busy','true');
+    timer=setTimeout(()=>load(target,current),delay);
+  };
+  query.addEventListener('input',()=>schedule(url(),300));
+  form.addEventListener('change',()=>schedule(url(),300));
+  form.addEventListener('submit',()=>{clearTimeout(timer);controller?.abort();});
   document.addEventListener('click',event=>{
     const link=event.target.closest('#registros .enrollment-pagination a');
-    if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();clearTimeout(timer);load(link.href);}
+    if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
+      event.preventDefault();schedule(new URL(link.href,location.href),0);
+    }
   });
 })();

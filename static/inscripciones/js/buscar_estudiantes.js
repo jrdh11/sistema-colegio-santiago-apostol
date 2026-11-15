@@ -9,13 +9,20 @@
   let timer;
   let controller;
   let generation = 0;
-  const buscar = async (query, current) => {
-    controller = new AbortController();
+  const mostrarEstado = message => {
     const results = document.getElementById("student-search-results");
-    const url = new URL(form.action, window.location.href);
-    url.searchParams.set("q", query);
-    results.setAttribute("aria-busy", "true");
-    status.textContent = "Buscando expedientes…";
+    const title = document.createElement("h3");
+    title.id = "search-results-title";
+    title.className = "section-title";
+    title.textContent = "Expedientes";
+    const detail = document.createElement("p");
+    detail.className = "enrollment-empty";
+    detail.textContent = message;
+    results.replaceChildren(title, detail);
+    return results;
+  };
+  const buscar = async (url, current) => {
+    controller = new AbortController();
     try {
       const response = await fetch(url, {
         credentials: "same-origin", cache: "no-store", signal: controller.signal,
@@ -25,11 +32,11 @@
       const updated = page.getElementById("student-search-results");
       if (!updated) throw new Error("missing_results");
       if (current !== generation) return;
-      results.replaceWith(updated);
-      window.history.replaceState(null, "", url);
+      document.getElementById("student-search-results").replaceWith(updated);
       status.textContent = "Resultados actualizados.";
     } catch (error) {
       if (current !== generation || error.name === "AbortError") return;
+      mostrarEstado("No se pudieron cargar los expedientes de esta consulta.");
       status.textContent = "No se pudo actualizar. Usa el botón Buscar.";
     } finally {
       if (current === generation) {
@@ -42,6 +49,12 @@
     window.clearTimeout(timer);
     controller?.abort();
     const current = ++generation;
-    timer = window.setTimeout(() => buscar(input.value.trim(), current), 300);
+    const url = new URL(form.action, window.location.href);
+    if (input.value.trim()) url.searchParams.set("q", input.value.trim());
+    else url.searchParams.delete("q");
+    window.history.replaceState(null, "", url);
+    mostrarEstado("Buscando expedientes…").setAttribute("aria-busy", "true");
+    status.textContent = "Buscando expedientes…";
+    timer = window.setTimeout(() => buscar(url, current), 300);
   });
 })();

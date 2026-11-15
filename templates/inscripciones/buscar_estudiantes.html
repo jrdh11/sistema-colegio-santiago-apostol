@@ -1,7 +1,7 @@
 {% extends "inscripciones/base.html" %}
 {% load static %}
 {% block title %}Buscar expediente{% endblock %}
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/buscar_estudiantes.js' %}" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/buscar_estudiantes.js' %}?v=csarev04c1" defer></script>{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading">
   <div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Buscar expediente</h2></div>
