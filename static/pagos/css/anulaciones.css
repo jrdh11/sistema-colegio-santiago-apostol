@@ -4,8 +4,12 @@
 .annulment-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .annulment-filter .form-label { margin: 0; }
 .annulment-filter .form-select { flex: 0 1 16rem; width: auto; }
-.annulment-resolution-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
-.annulment-resolution-grid > section { min-width: 0; }
+.annulment-resolution-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
+.annulment-resolution-grid > * { min-width: 0; }
+.resolution-rejection summary { cursor: pointer; list-style: none; }
+.resolution-rejection summary::-webkit-details-marker { display: none; }
+.resolution-rejection form { margin-top: 1rem; }
+.resolution-rejection summary:focus-visible { outline: 3px solid var(--csa-midnight); outline-offset: 3px; }
 .annulment-status-banner { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem; border: 1px solid var(--csa-border); border-left: 3px solid var(--csa-yellow); border-radius: var(--csa-radius-small); padding: 1rem; margin-bottom: 1.5rem; color: var(--csa-midnight); }
 .annulment-status-banner > span { color: var(--csa-muted); font-size: .875rem; }
 .payment-reversal-row { background: var(--csa-surface-muted); }

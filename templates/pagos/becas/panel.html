@@ -1,5 +1,5 @@
 {% extends "pagos/mensualidades/base.html" %}
-{% block enrollment_content %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver a la ficha</a>
+{% block enrollment_content %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>
 {% include "pagos/becas/ficha.html" %}
 {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
 {% for beca in becas %}<section class="enrollment-panel"><h3>{{ beca.get_tipo_display }} · {{ beca.get_estado_display }}</h3>

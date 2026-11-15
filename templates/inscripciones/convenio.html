@@ -1,7 +1,7 @@
 {% extends "inscripciones/base.html" %}
 {% block title %}Convenio escolar{% endblock %}
 {% block enrollment_content %}
-<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver a la ficha</a><h2>Convenio escolar {{ inscripcion.ciclo_escolar.anio }}</h2></div></header>
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><h2>Convenio escolar {{ inscripcion.ciclo_escolar.anio }}</h2></div></header>
 <section class="enrollment-panel">
   <p><strong>Estudiante:</strong> {{ inscripcion.estudiante.nombre_completo }}</p>
   <p><strong>Encargado:</strong> {{ encargado.nombre_completo|default:"Pendiente" }}</p>

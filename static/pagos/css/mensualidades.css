@@ -17,9 +17,9 @@
 .monthly-filter .form-label { margin: 0; }
 .monthly-filter .form-select { flex: 0 1 16rem; width: auto; }
 .monthly-request-data { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--csa-border); }
-.monthly-resolution-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.monthly-resolution-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
 .monthly-form-single { grid-template-columns: minmax(0, 1fr); }
-.monthly-resolution-grid > section { min-width: 0; }
+.monthly-resolution-grid > * { min-width: 0; }
 @media (max-width: 991.98px) {
   .monthly-resolution-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }

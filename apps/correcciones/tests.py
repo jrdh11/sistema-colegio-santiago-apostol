@@ -153,6 +153,19 @@ class CorreccionesInstitucionalesTests(RegistroHTTPBase):
         self.assertEqual(rechazada.estado, "RECHAZADA")
         self.assertEqual(rechazada.observaciones_resolucion, "Motivo de rechazo ficticio")
 
+    def test_motivo_de_rechazo_se_muestra_al_elegir_rechazar_y_reabre_con_error(self):
+        solicitud = self.solicitar(self.registrar())
+        self.client.force_login(self.coordinacion)
+        detalle = reverse("correcciones:detalle", args=[solicitud.identificador])
+        inicial = self.client.get(detalle)
+        self.assertContains(inicial, '<details class="enrollment-panel correction-rejection"')
+        self.assertNotContains(inicial, '<details class="enrollment-panel correction-rejection" open>')
+        error = self.client.post(reverse("correcciones:rechazar", args=[solicitud.identificador]), {"observaciones": ""})
+        self.assertContains(error, '<details class="enrollment-panel correction-rejection" open>')
+        self.assertContains(error, "Indica el motivo del rechazo")
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, "PENDIENTE")
+
     def test_fallo_en_aplicacion_revierte_datos_resolucion_y_notificacion(self):
         registro = self.registrar()
         solicitud = self.solicitar(registro)

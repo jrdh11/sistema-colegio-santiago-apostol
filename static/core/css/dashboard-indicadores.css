@@ -3,3 +3,19 @@
 @media(max-width:767px){.dash-grid-four,.dash-grid-three{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-cash-details{grid-template-columns:minmax(0,1fr)}.dash-distributions{grid-template-columns:minmax(0,1fr)}.dash-heading h2{font-size:1.25rem}.dash-card{padding:.7rem}.dash-card dt{font-size:.78rem}.dash-card dd{font-size:1.35rem}}
 @media(max-width:359px){.dash-card{padding:.6rem}.dash-card dd{font-size:1.15rem}.dash-links{display:grid;grid-template-columns:minmax(0,1fr)}}
 .dash-card dt,.dash-heading h2,.dash-section h3,.dash-cycle label{overflow-wrap:anywhere}
+
+/* Resumen compacto: conserva los indicadores autorizados y los avisos. */
+.dash-notification{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1rem;margin-bottom:1rem;padding:.7rem .9rem;border-left:4px solid #F8D447;background:#fff9dc;color:#101E3B;border-radius:.25rem}
+.dash-notification a{color:#101E3B;font-weight:600}
+.institution-dashboard .dash-heading{margin-bottom:1rem}
+.institution-dashboard .dash-section{margin-bottom:1rem}
+.dash-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.dash-overview .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dash-overview .dash-card{padding:.7rem .8rem}
+.dash-overview .dash-card dt{min-height:0}
+.dash-overview .dash-card dd{font-size:1.45rem}
+.institution-dashboard .dash-cash{padding:.8rem}
+.institution-dashboard .dash-cash-details{margin-top:.55rem}
+.institution-dashboard .dash-links a{min-height:44px}
+@media(max-width:991.98px){.dash-overview{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:359px){.dash-overview .dash-grid{grid-template-columns:minmax(0,1fr)}}

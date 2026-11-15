@@ -24,8 +24,12 @@
 .correction-change dl > div { min-width: 0; }
 .correction-change dt { color: var(--csa-muted); font-size: .8125rem; font-weight: 400; margin-bottom: .375rem; }
 .correction-change dd { color: var(--csa-midnight); font-size: .9375rem; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
-.correction-resolutions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.correction-resolutions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
 .correction-resolution-button { margin-top: 1rem; }
+.correction-rejection summary { cursor: pointer; list-style: none; }
+.correction-rejection summary::-webkit-details-marker { display: none; }
+.correction-rejection form { margin-top: 1rem; }
+.correction-rejection summary:focus-visible { outline: 3px solid var(--csa-midnight); outline-offset: 3px; }
 .correction-notifications { list-style: none; margin: 0; padding: 0; }
 .correction-notifications li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding: 1.25rem 0; border-bottom: 1px solid var(--csa-border); }
 .correction-notifications li:last-child { border-bottom: 0; }

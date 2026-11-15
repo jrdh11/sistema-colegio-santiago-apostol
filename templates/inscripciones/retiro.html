@@ -1,6 +1,6 @@
 {% extends 'inscripciones/base.html' %}
 {% block enrollment_content %}
-<section class="enrollment-panel"><a href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver a la ficha</a>
+<section class="enrollment-panel"><a href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>
 <h2>Retirar estudiante</h2><p>{{ inscripcion.estudiante.nombre_completo }} · Ciclo {{ inscripcion.ciclo_escolar }}</p>
 <p>El mes del retiro conserva su obligación. Los meses posteriores se suspenden. Pagos anticipados y mora registrada se conservan para revisión; no se devuelve efectivo.</p>
 {% if inscripcion.estado == 'INSCRITO' %}<form method="post">{% csrf_token %}{{ form.as_p }}<button class="enrollment-button enrollment-button-primary" type="submit">Confirmar retiro</button></form>{% else %}<p>Esta matrícula no admite un nuevo retiro.</p>{% endif %}

@@ -1,7 +1,7 @@
 {% extends "documentacion/base.html" %}
 {% block title %}Documentación de {{ inscripcion.estudiante.nombre_completo }}{% endblock %}
 {% block document_content %}
-<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver a la ficha</a><h2>Documentación física</h2><span class="enrollment-reference">{{ inscripcion.estudiante.nombre_completo }} · Ciclo {{ inscripcion.ciclo_escolar.anio }}</span></div>{% if resumen.configurada %}<span class="enrollment-status{% if resumen.completa %} enrollment-status-enrolled{% endif %}">{% if resumen.completa %}Documentación completa{% else %}Documentación pendiente{% endif %}</span>{% endif %}</header>
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><h2>Documentación física</h2><span class="enrollment-reference">{{ inscripcion.estudiante.nombre_completo }} · Ciclo {{ inscripcion.ciclo_escolar.anio }}</span></div>{% if resumen.configurada %}<span class="enrollment-status{% if resumen.completa %} enrollment-status-enrolled{% endif %}">{% if resumen.completa %}Documentación completa{% else %}Documentación pendiente{% endif %}</span>{% endif %}</header>
 {% if inscripcion.ciclo_escolar.anio == 2027 %}<p class="field-help">{{ aviso_catalogo_2027 }}</p>{% endif %}
 <p class="field-help">{{ aviso_entrega_posterior }}</p>
 {% if resumen.mensaje %}<p class="document-notice" role="status">{{ resumen.mensaje }}</p>{% endif %}

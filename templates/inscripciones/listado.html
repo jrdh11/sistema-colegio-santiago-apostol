@@ -62,7 +62,7 @@
         <td data-label="Grado / carrera">{{ registro.oferta.grado.nombre }}{% if registro.oferta.carrera %}<span class="table-secondary-text">{{ registro.oferta.carrera.nombre }}</span>{% endif %}</td>
         <td data-label="Registro">{{ registro.fecha_registro|date:"d/m/Y" }}</td>
         <td data-label="Estado"><span class="enrollment-status{% if registro.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ registro.get_estado_display }}</span></td>
-        <td class="table-action" data-label="Acción"><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' registro.pk %}">Ver ficha<span class="visually-hidden"> de {{ registro.estudiante.nombre_completo }}</span></a></td>
+        <td class="table-action" data-label="Acción"><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' registro.pk %}">Ver expediente<span class="visually-hidden"> de {{ registro.estudiante.nombre_completo }}</span></a></td>
       </tr>
     {% endfor %}</tbody>
   </table>
