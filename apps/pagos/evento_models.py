@@ -24,7 +24,8 @@ class Evento(EvidenciaEvento):
     alcance = models.CharField(max_length=10, choices=(("GENERAL","General"),("OFERTAS","Grados seleccionados")))
     ofertas = models.ManyToManyField("academico.OfertaAcademica", blank=True)
     voluntaria = models.BooleanField(default=True)
-    fundamento = models.CharField(max_length=1000, help_text="Referencia de la revisión institucional de procedencia normativa del aporte; no basta su nombre.")
+    # Campo histórico: se conserva para no perder referencias de eventos anteriores.
+    fundamento = models.CharField(max_length=1000, blank=True, default="")
     observaciones = models.TextField(max_length=2000, blank=True)
     creado_por = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
     fecha = models.DateTimeField(auto_now_add=True)
@@ -35,8 +36,8 @@ class Evento(EvidenciaEvento):
         constraints=[models.CheckConstraint(condition=Q(voluntaria=True,monto__gt=0),name="evento_voluntario_positivo")]
     def clean(self):
         super().clean();self._proteger_evidencia()
-        if not self.voluntaria or not self.fundamento.strip():
-            raise ValidationError("Solo se admiten aportes voluntarios con procedencia institucional revisada.")
+        if not self.voluntaria:
+            raise ValidationError("Solo se admiten aportes voluntarios.")
         if self.monto is not None and self.monto<=0: raise ValidationError("Indica un importe positivo.")
         if self.fecha_evento and self.fecha_evento.year!=self.ciclo.anio: raise ValidationError("La fecha del evento debe corresponder al ciclo.")
         if self.fecha_limite and self.fecha_limite.year!=self.ciclo.anio: raise ValidationError("El plazo debe corresponder al ciclo.")

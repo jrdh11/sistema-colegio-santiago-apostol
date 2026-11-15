@@ -14,7 +14,7 @@ from .caja_services import _transaccion_caja, _actor_actual, jornada_para_cobro,
 from .services import importe_validado, _token_validado
 from .mensual_services import _texto
 
-CAMPOS=("nombre","descripcion","ciclo","fecha_evento","fecha_limite","monto","modalidad","alcance","voluntaria","fundamento","observaciones")
+CAMPOS=("nombre","descripcion","ciclo","fecha_evento","fecha_limite","monto","modalidad","alcance","voluntaria","observaciones")
 
 def actualizar(obj,**campos):
     models.QuerySet(model=type(obj)).filter(pk=obj.pk).update(**campos);obj.refresh_from_db()
