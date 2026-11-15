@@ -293,7 +293,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
             primer_apellido="Reutilizable", apellidos_pendientes_revision=False,
             fecha_nacimiento=date(2021, 2, 3), sexo="HOMBRE", direccion="Dirección histórica ficticia",
         )
-        encargado = Encargado.objects.create(nombres="Contacto histórico ficticio", apellidos="Prueba", primer_apellido="Prueba", telefono="55556666")
+        encargado = Encargado.objects.create(nombres="Contacto histórico ficticio", apellidos="Prueba", primer_apellido="Prueba", telefono="55556666", cui="1234567890123")
         EstudianteEncargado.objects.create(estudiante=alumno, encargado=encargado, parentesco="PADRE", principal=True)
         ciclo_anterior = CicloEscolar.objects.create(anio=2026, activo=True)
         oferta_anterior = OfertaAcademica.objects.create(
@@ -315,6 +315,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         self.assertEqual(Inscripcion.objects.count(), 2)
         self.assertEqual(Estudiante.objects.count(), 1)
         self.assertEqual(Encargado.objects.count(), 1)
+        self.assertEqual(Encargado.objects.get(pk=encargado.pk).cui, "1234567890123")
         self.assertEqual(Inscripcion.objects.values().get(pk=anterior.pk), before)
         self.assertTrue(Inscripcion.objects.filter(estudiante=alumno, ciclo_escolar__anio=2027).exists())
 
@@ -430,6 +431,11 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
         registro = self.registrar(codigo_personal="TEST-LOOKUP-001")
         response = self.client.get(reverse("inscripciones:buscar_estudiantes"), {"q": "TEST-LOOKUP-001"})
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-student-search')
+        self.assertContains(response, 'id="student-search-results"')
+        self.assertContains(response, 'inscripciones/js/buscar_estudiantes.js')
+        self.assertContains(response, 'name="q"')
+        self.assertContains(response, 'type="submit"')
         self.assertContains(response, str(registro.estudiante.numero_expediente))
         self.assertNotContains(response, "55551234")
         self.assertNotContains(response, "Dirección ficticia exclusiva de pruebas")

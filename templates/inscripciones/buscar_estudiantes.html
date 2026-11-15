@@ -1,5 +1,7 @@
 {% extends "inscripciones/base.html" %}
+{% load static %}
 {% block title %}Buscar expediente{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/buscar_estudiantes.js' %}" defer></script>{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading">
   <div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Buscar expediente</h2></div>
@@ -7,12 +9,13 @@
 </header>
 <section class="enrollment-panel" aria-labelledby="search-title">
   <h3 id="search-title" class="section-title">Estudiante existente</h3>
-  <form method="get" action="{% url 'inscripciones:buscar_estudiantes' %}" class="enrollment-search-existing">
+  <form method="get" action="{% url 'inscripciones:buscar_estudiantes' %}" class="enrollment-search-existing" data-student-search>
     <div class="enrollment-field"><label class="form-label" for="existing-search">Nombre, apellido, código personal o expediente</label><input type="search" class="form-control" name="q" id="existing-search" value="{{ q }}" maxlength="150" required></div>
     <button class="enrollment-button enrollment-button-primary" type="submit">Buscar</button>
   </form>
+  <p class="small text-muted mt-2 mb-0" data-student-search-status role="status" aria-live="polite"></p>
 </section>
-<section class="enrollment-panel enrollment-records" aria-labelledby="search-results-title">
+<section id="student-search-results" class="enrollment-panel enrollment-records" aria-labelledby="search-results-title">
   <h3 id="search-results-title" class="section-title">Expedientes</h3>
   {% if q and page_obj %}
     <table class="enrollment-table"><caption class="visually-hidden">Expedientes encontrados</caption><thead><tr><th scope="col">Expediente</th><th scope="col">Estudiante</th><th scope="col">Nacimiento</th><th scope="col"><span class="visually-hidden">Acción</span></th></tr></thead>

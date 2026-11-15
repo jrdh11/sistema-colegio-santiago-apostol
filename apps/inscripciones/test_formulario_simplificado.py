@@ -185,6 +185,8 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         sin_cui = self.nuevo(nombres="Solicitud incompleta ficticia", encargado_cui="")
         rechazada = self.client.post(reverse("inscripciones:nueva"), sin_cui)
         self.assertIn("encargado_cui", rechazada.context["form"].errors)
+        self.assertEqual(rechazada.context["form"].fields["encargado_cui"].label, "CUI del encargado")
+        self.assertTrue(rechazada.context["form"].fields["encargado_cui"].required)
         self.assertFalse(Inscripcion.objects.exists())
         primera = self.guardar(self.nuevo(nombres="Primera alumna ficticia", encargado_cui=cui))
         encargado = primera.estudiante.encargado_principal.encargado
