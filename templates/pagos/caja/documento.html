@@ -16,6 +16,7 @@
     </header>
     <h1>{{ titulo }}</h1>
     <div class="meta"><span><b>Fecha:</b> {{ fecha_documento|date:"d/m/Y H:i" }}</span><span><b>Jornada:</b> {{ jornada.fecha_operativa|date:"d/m/Y" }} · {{ jornada.secuencia }}</span></div>
+    {% if titulo == "Cierre de Caja General" %}<div class="meta"><span><b>Apertura:</b> {{ jornada.fecha_apertura|date:"d/m/Y H:i" }} · {{ jornada.abierta_por.get_full_name|default:jornada.abierta_por.username }}</span><span><b>Estado:</b> {{ jornada.get_estado_display }}</span></div>{% endif %}
     <div class="referencia">Referencia: {{ referencia }}</div>
     <section aria-label="Resumen financiero" class="saldos">
       <div><span>Saldo anterior</span><strong>Q{{ saldo_anterior|floatformat:"2u" }}</strong></div>
@@ -23,21 +24,29 @@
       <div><span>Egresos / retiros bancarios</span><strong>− Q{{ retiros|floatformat:"2u" }}</strong></div>
       <div class="final"><span>Saldo final esperado</span><strong>Q{{ saldo_final|floatformat:"2u" }}</strong></div>
     </section>
+    {% if titulo == "Cierre de Caja General" and jornada.resumen_cierre %}
+    <section class="desglose" aria-label="Desglose de ingresos"><div><span>Inscripciones</span><strong>Q{{ jornada.resumen_cierre.ingresos_inscripcion|floatformat:"2u" }}</strong></div><div><span>Mensualidades</span><strong>Q{{ jornada.resumen_cierre.ingresos_mensualidad|floatformat:"2u" }}</strong></div><div><span>Cuotas extraordinarias</span><strong>Q{{ jornada.resumen_cierre.ingresos_evento|floatformat:"2u" }}</strong></div></section>
+    {% endif %}
     <section class="conteo" aria-label="Conteo físico">
       <h2>Efectivo contado</h2>
       {% if grupos_denominaciones %}
-      <div class="grupos">
+      {% if total_contado %}<div class="grupos">
         {% for grupo in grupos_denominaciones %}
         <table><thead><tr><th colspan="3">{{ grupo.titulo }}</th></tr><tr><th>Valor</th><th>Cant.</th><th>Subtotal</th></tr></thead><tbody>
-          {% for fila in grupo.filas %}<tr><td>{{ fila.etiqueta }}</td><td>{{ fila.cantidad }}</td><td>Q{{ fila.subtotal|floatformat:"2u" }}</td></tr>{% endfor %}
+          {% for fila in grupo.filas %}{% if fila.cantidad %}<tr><td>{{ fila.etiqueta }}</td><td>{{ fila.cantidad }}</td><td>Q{{ fila.subtotal|floatformat:"2u" }}</td></tr>{% endif %}{% endfor %}
         </tbody></table>
         {% endfor %}
-      </div>
+      </div>{% else %}<p class="historico">Sin efectivo físico contado.</p>{% endif %}
       <div class="resultado"><span>Total contado</span><strong>Q{{ total_contado|floatformat:"2u" }}</strong></div>
       <div class="resultado{% if diferencia %} diferencia{% endif %}"><span>Diferencia frente al saldo esperado</span><strong>Q{{ diferencia|floatformat:"2u" }}</strong></div>
       {% else %}<p class="historico">Sin desglose físico registrado en este documento histórico.{% if total_contado != None %} Total contado: Q{{ total_contado|floatformat:"2u" }}. Diferencia: Q{{ diferencia|floatformat:"2u" }}.{% endif %}</p>{% endif %}
     </section>
-    {% if diferencia and observaciones %}<p class="observaciones"><b>Justificación:</b> {{ observaciones|truncatechars:300 }}{% if observaciones|length > 300 %} (texto completo en el reporte digital){% endif %}</p>{% endif %}
+    {% if observaciones %}<p class="observaciones"><b>Observaciones del conteo:</b> {{ observaciones|linebreaksbr }}</p>{% endif %}
+    {% if titulo == "Cierre de Caja General" %}
+      {% if jornada.motivo_fuera_fecha %}<p class="observaciones"><b>Motivo del cierre fuera de fecha:</b> {{ jornada.motivo_fuera_fecha|linebreaksbr }}</p>{% endif %}
+      {% if jornada.observaciones_cierre %}<p class="observaciones"><b>Observaciones del cierre:</b> {{ jornada.observaciones_cierre|linebreaksbr }}</p>{% endif %}
+      {% if jornada.resumen_cierre.modalidad_cierre == 'SUPERVISADO' %}<p class="observaciones"><b>Aprobación:</b> Supervisada por {{ supervisor.get_full_name|default:supervisor.username }} · {{ jornada.fecha_cierre|date:"d/m/Y H:i" }}</p>{% endif %}
+    {% endif %}
     <div class="firmas"><div><div class="linea"></div><b>{{ responsable.get_full_name|default:responsable.username }}</b><span>Responsable del conteo</span></div><div><div class="linea"></div>{% if supervisor %}<b>{{ supervisor.get_full_name|default:supervisor.username }}</b>{% else %}<b>Visto bueno</b>{% endif %}<span>Firma de supervisión</span></div></div>
   </main>
 </body>

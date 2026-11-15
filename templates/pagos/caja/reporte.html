@@ -1,17 +1,82 @@
 {% extends "pagos/caja/base.html" %}
 {% block title %}Resumen de caja {{ jornada.fecha_operativa|date:"d/m/Y" }}{% endblock %}
 {% block enrollment_content %}
-<div class="enrollment-actions receipt-actions"><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir reporte</button>{% if es_direccion_caja and jornada.fecha_cierre %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_imprimir_cierre' jornada.pk %}">Imprimir cierre</a>{% endif %}</div>
-<article class="caja-report">{% include "includes/encabezado_institucional.html" with subtitulo="Resumen de Caja General" titulo_id="caja-report-title" clase="enrollment-panel" %}<p class="institution-document-period">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }} · {{ jornada.get_estado_display }}</p>
-<section class="enrollment-panel"><dl class="record-data-grid"><div><dt>Identificador de jornada</dt><dd>{{ jornada.identificador }}</dd></div><div><dt>Apertura</dt><dd>{{ jornada.fecha_apertura|date:"d/m/Y H:i" }}</dd></div><div><dt>Responsable de apertura</dt><dd>{{ jornada.abierta_por.get_full_name|default:jornada.abierta_por.username }}</dd></div>{% if jornada.fecha_cierre %}<div><dt>Contado por</dt><dd>{{ jornada.arqueo_cierre.contado_por.get_full_name|default:jornada.arqueo_cierre.contado_por.username }}</dd></div><div><dt>Cierre</dt><dd>{{ jornada.fecha_cierre|date:"d/m/Y H:i" }}</dd></div><div><dt>{% if jornada.resumen_cierre.modalidad_cierre == 'SUPERVISADO' %}Aprobado por supervisor{% elif jornada.cierre_autonomo %}Cerrado por{% else %}Aprobado por Dirección (histórico){% endif %}</dt><dd>{{ jornada.cerrada_por.get_full_name|default:jornada.cerrada_por.username }}</dd></div>{% endif %}</dl></section>
-{% if resumen.snapshot_cierre %}<section class="enrollment-panel"><div class="section-heading"><h3 class="section-title">Resumen histórico al cierre</h3><span class="enrollment-status">{% if resumen.snapshot_cierre.por_conciliar or resumen.snapshot_cierre.arqueo.diferencia %}Cerrada con incidencias{% else %}Cierre cuadrado{% endif %}</span></div>{% include "pagos/caja/includes/resumen.html" with datos=resumen.snapshot_cierre %}</section>{% include "pagos/caja/includes/desglose.html" with datos=resumen.snapshot_cierre %}{% else %}<section class="enrollment-panel"><h3 class="section-title">Resumen actual</h3>{% include "pagos/caja/includes/resumen.html" with datos=resumen %}</section>{% include "pagos/caja/includes/desglose.html" with datos=resumen %}{% endif %}
-{% if resumen.total_reversiones_posteriores %}<section class="enrollment-panel"><h3 class="section-title">Incidencias posteriores al cierre</h3><dl class="caja-summary"><div><dt>Anulaciones posteriores</dt><dd>Q{{ resumen.total_reversiones_posteriores|floatformat:"2u" }}</dd></div><div><dt>Neto administrativo actual</dt><dd>Q{{ resumen.neto_academico|floatformat:"2u" }}</dd></div><div><dt>Por conciliar actual</dt><dd>Q{{ resumen.por_conciliar|floatformat:"2u" }}</dd></div></dl><p class="field-help">El resumen histórico del cierre permanece intacto.</p>{% if resumen.incidencias_posteriores %}<ul class="caja-incidences">{% for incidencia in resumen.incidencias_posteriores %}<li><span class="payment-reference">{{ incidencia.referencia_reversion }}</span><span>{{ incidencia.fecha|date:"d/m/Y H:i" }}</span><strong>Q{{ incidencia.monto|floatformat:"2u" }}</strong></li>{% endfor %}</ul>{% endif %}</section>{% endif %}
-{% if jornada.observaciones_cierre or jornada.motivo_fuera_fecha %}<section class="enrollment-panel"><h3 class="section-title">Justificación del cierre</h3>{% if jornada.observaciones_cierre %}<p class="record-notes">{{ jornada.observaciones_cierre|linebreaksbr }}</p>{% endif %}{% if jornada.motivo_fuera_fecha %}<p class="record-notes">{{ jornada.motivo_fuera_fecha|linebreaksbr }}</p>{% endif %}</section>{% endif %}
-{% if retiros %}<section class="enrollment-panel caja-count-history"><h3 class="section-title">Retiros de efectivo</h3>{% for registro in retiros %}<article class="caja-count-record"><strong>{{ registro.get_tipo_retiro_display }} · Q{{ registro.monto|floatformat:"2u" }}</strong><p>{{ registro.fecha|date:"d/m/Y H:i" }} · {{ registro.recibido_por.get_full_name|default:registro.recibido_por.username }} · {{ registro.destinatario_retiro }} · {{ registro.referencia_retiro }}</p><p>{{ registro.motivo_retiro }}</p>{% if registro.observaciones_retiro %}<p>{{ registro.observaciones_retiro }}</p>{% endif %}{% if registro.tipo_retiro == 'DEPOSITO' %}<p>{% if registro.evidencia_deposito %}Depósito comprobado: {% if registro.evidencia_deposito.numero_boleta %}Boleta {{ registro.evidencia_deposito.numero_boleta }} · Q{{ registro.evidencia_deposito.monto_depositado|floatformat:"2u" }}{% else %}{{ registro.evidencia_deposito.referencia_bancaria }}{% endif %} · {{ registro.evidencia_deposito.fecha_deposito|date:"d/m/Y" }}{% else %}Depósito pendiente de comprobante{% endif %}</p>{% endif %}</article>{% endfor %}</section>{% endif %}
-{% if cortes %}<section class="enrollment-panel caja-count-history"><h3 class="section-title">Cortes de caja</h3>{% for registro in cortes %}<article class="caja-count-record">{{ registro.fecha|date:"d/m/Y H:i" }} · {{ registro.registrado_por.get_full_name|default:registro.registrado_por.username }} · Saldo anterior Q{{ registro.saldo_anterior|floatformat:"2u" }} · Ingresos Q{{ registro.ingresos_periodo|floatformat:"2u" }} · Retiros Q{{ registro.retiros_periodo|floatformat:"2u" }} · Saldo actual Q{{ registro.efectivo_esperado|floatformat:"2u" }}</article>{% endfor %}</section>{% endif %}
-{% if solicitudes_cierre %}<section class="enrollment-panel caja-count-history"><h3 class="section-title">Supervisión de cierre</h3>{% for registro in solicitudes_cierre %}<article class="caja-count-record">{{ registro.get_estado_display }} · {{ registro.fecha_solicitud|date:"d/m/Y H:i" }} · Solicitó {{ registro.solicitado_por.get_full_name|default:registro.solicitado_por.username }} · Arqueo {{ registro.arqueo.version }}{% if registro.decidido_por %} · Decidió {{ registro.decidido_por.get_full_name|default:registro.decidido_por.username }} el {{ registro.fecha_decision|date:"d/m/Y H:i" }}{% endif %}{% if registro.motivo_decision %}<p>{{ registro.motivo_decision }}</p>{% endif %}</article>{% endfor %}</section>{% endif %}
-{% if cortes %}<nav class="enrollment-actions" aria-label="Documentos de corte">{% for registro in cortes %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_imprimir_corte' jornada.pk registro.identificador %}">Imprimir corte {{ registro.fecha|date:"d/m/Y H:i" }}</a>{% endfor %}</nav>{% endif %}
-{% include "pagos/caja/includes/arqueos.html" %}{% include "pagos/caja/custodia/includes/historial.html" with incluir_detalle=True %}<p class="receipt-disclaimer">Control interno de efectivo. No constituye factura fiscal.</p></article>
+<div class="enrollment-actions receipt-actions">
+  <a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a>
+  <button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir reporte</button>
+  {% if es_direccion_caja and jornada.fecha_cierre %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_imprimir_cierre' jornada.pk %}">Imprimir cierre</a>{% endif %}
+</div>
+<article class="caja-report">
+  {% include "includes/encabezado_institucional.html" with subtitulo="Reporte de Caja General" titulo_id="caja-report-title" clase="enrollment-panel" %}
+  <p class="institution-document-period">{{ jornada.fecha_operativa|date:"d/m/Y" }} · Jornada {{ jornada.secuencia }} · {{ jornada.get_estado_display }}</p>
+
+  <section class="enrollment-panel caja-report-section" aria-labelledby="caja-jornada-title">
+    <h3 class="section-title" id="caja-jornada-title">Jornada y responsables</h3>
+    <dl class="record-data-grid caja-report-meta">
+      <div><dt>Identificador de jornada</dt><dd>{{ jornada.identificador }}</dd></div>
+      <div><dt>Apertura</dt><dd>{{ jornada.fecha_apertura|date:"d/m/Y H:i" }}</dd></div>
+      <div><dt>Responsable de apertura</dt><dd>{{ jornada.abierta_por.get_full_name|default:jornada.abierta_por.username }}</dd></div>
+      {% if jornada.fecha_cierre %}
+        <div><dt>Cierre</dt><dd>{{ jornada.fecha_cierre|date:"d/m/Y H:i" }}</dd></div>
+        <div><dt>Responsable del arqueo</dt><dd>{{ jornada.arqueo_cierre.contado_por.get_full_name|default:jornada.arqueo_cierre.contado_por.username }}</dd></div>
+        <div><dt>{% if jornada.resumen_cierre.modalidad_cierre == 'SUPERVISADO' %}Aprobado por supervisor{% elif jornada.cierre_autonomo %}Cerrado por{% else %}Aprobado por Dirección (histórico){% endif %}</dt><dd>{{ jornada.cerrada_por.get_full_name|default:jornada.cerrada_por.username }}</dd></div>
+      {% endif %}
+    </dl>
+  </section>
+
+  <section class="enrollment-panel caja-report-section" aria-labelledby="caja-finanzas-title">
+    <div class="section-heading"><h3 class="section-title" id="caja-finanzas-title">{% if resumen.snapshot_cierre %}Resumen financiero al cierre{% else %}Resumen financiero actual{% endif %}</h3>{% if resumen.snapshot_cierre %}<span class="enrollment-status">{% if resumen.snapshot_cierre.por_conciliar or resumen.snapshot_cierre.arqueo.diferencia %}Cerrada con incidencias{% else %}Cierre cuadrado{% endif %}</span>{% endif %}</div>
+    {% if resumen.snapshot_cierre %}{% include "pagos/caja/includes/resumen.html" with datos=resumen.snapshot_cierre %}{% else %}{% include "pagos/caja/includes/resumen.html" with datos=resumen %}{% endif %}
+  </section>
+
+  {% if resumen.ultimo_arqueo %}
+    {% with arqueo=resumen.ultimo_arqueo %}
+      <section class="enrollment-panel caja-report-section" aria-labelledby="caja-arqueo-title">
+        <h3 class="section-title" id="caja-arqueo-title">Arqueo físico · Versión {{ arqueo.version }}</h3>
+        <p class="caja-report-count-meta">{{ arqueo.fecha|date:"d/m/Y H:i" }} · {{ arqueo.contado_por.get_full_name|default:arqueo.contado_por.username }}</p>
+        {% if arqueo.tiene_desglose %}
+          <div class="caja-report-denominations">
+            {% for grupo in arqueo.grupos_denominaciones %}
+              <table><caption>{{ grupo.titulo }}</caption><thead><tr><th scope="col">Denominación</th><th scope="col">Cantidad</th><th scope="col">Subtotal</th></tr></thead><tbody>
+                {% for fila in grupo.filas %}{% if fila.cantidad %}<tr><th scope="row">{{ fila.etiqueta }}</th><td>{{ fila.cantidad }}</td><td>Q{{ fila.subtotal|floatformat:"2u" }}</td></tr>{% endif %}{% endfor %}
+              </tbody></table>
+            {% endfor %}
+          </div>
+        {% else %}<p class="field-help">Arqueo histórico sin desglose por denominaciones.</p>{% endif %}
+        <dl class="caja-report-count-totals"><div><dt>Esperado</dt><dd>Q{{ arqueo.efectivo_esperado|floatformat:"2u" }}</dd></div><div><dt>Total contado</dt><dd>Q{{ arqueo.total_contado|floatformat:"2u" }}</dd></div><div><dt>Diferencia</dt><dd>Q{{ arqueo.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=arqueo.diferencia %}</dd></div></dl>
+        {% if arqueo.observaciones %}<p class="caja-report-note"><strong>Observaciones del arqueo:</strong> {{ arqueo.observaciones|linebreaksbr }}</p>{% endif %}
+      </section>
+    {% endwith %}
+  {% elif resumen.snapshot_cierre.arqueo %}
+    <section class="enrollment-panel caja-report-section"><h3 class="section-title">Arqueo físico al cierre</h3><dl class="caja-report-count-totals"><div><dt>Esperado</dt><dd>Q{{ resumen.snapshot_cierre.arqueo.efectivo_esperado|floatformat:"2u" }}</dd></div><div><dt>Total contado</dt><dd>Q{{ resumen.snapshot_cierre.arqueo.total_contado|floatformat:"2u" }}</dd></div><div><dt>Diferencia</dt><dd>Q{{ resumen.snapshot_cierre.arqueo.diferencia|floatformat:"2u" }}</dd></div></dl></section>
+  {% endif %}
+
+  {% if jornada.observaciones_cierre or jornada.motivo_fuera_fecha or solicitudes_cierre %}
+    <section class="enrollment-panel caja-report-section" aria-labelledby="caja-aprobacion-title">
+      <h3 class="section-title" id="caja-aprobacion-title">Justificación, supervisión y aprobación</h3>
+      {% if jornada.motivo_fuera_fecha %}<p class="caja-report-note"><strong>Motivo del cierre fuera de fecha:</strong> {{ jornada.motivo_fuera_fecha|linebreaksbr }}</p>{% endif %}
+      {% if jornada.observaciones_cierre %}<p class="caja-report-note"><strong>Observaciones del cierre:</strong> {{ jornada.observaciones_cierre|linebreaksbr }}</p>{% endif %}
+      {% for registro in solicitudes_cierre %}{% if forloop.last %}<p class="caja-report-note"><strong>Solicitud {{ registro.get_estado_display }}:</strong> {{ registro.fecha_solicitud|date:"d/m/Y H:i" }} · {{ registro.solicitado_por.get_full_name|default:registro.solicitado_por.username }} · Arqueo {{ registro.arqueo.version }}{% if registro.decidido_por %} · Decidió {{ registro.decidido_por.get_full_name|default:registro.decidido_por.username }} el {{ registro.fecha_decision|date:"d/m/Y H:i" }}{% endif %}{% if registro.motivo_decision %}<br><strong>Motivo de decisión:</strong> {{ registro.motivo_decision|linebreaksbr }}{% endif %}</p>{% endif %}{% endfor %}
+    </section>
+  {% endif %}
+
+  {% if resumen.total_reversiones_posteriores %}<section class="enrollment-panel caja-report-section"><h3 class="section-title">Incidencias posteriores al cierre</h3><dl class="caja-summary"><div><dt>Anulaciones posteriores</dt><dd>Q{{ resumen.total_reversiones_posteriores|floatformat:"2u" }}</dd></div><div><dt>Neto administrativo actual</dt><dd>Q{{ resumen.neto_academico|floatformat:"2u" }}</dd></div><div><dt>Por conciliar actual</dt><dd>Q{{ resumen.por_conciliar|floatformat:"2u" }}</dd></div></dl><p class="field-help">El resumen histórico del cierre permanece intacto.</p></section>{% endif %}
+
+  <details class="caja-report-audit"{% if arqueos|length > 1 %} open{% endif %}>
+    <summary>Detalle financiero e historial completo (abrir para incluirlo al imprimir)</summary>
+    <div class="caja-report-audit-content">
+      {% if resumen.snapshot_cierre %}{% include "pagos/caja/includes/desglose.html" with datos=resumen.snapshot_cierre %}{% else %}{% include "pagos/caja/includes/desglose.html" with datos=resumen %}{% endif %}
+      {% if resumen.incidencias_posteriores %}<section class="enrollment-panel"><h3 class="section-title">Detalle de incidencias posteriores</h3><ul class="caja-incidences">{% for incidencia in resumen.incidencias_posteriores %}<li><span class="payment-reference">{{ incidencia.referencia_reversion }}</span><span>{{ incidencia.fecha|date:"d/m/Y H:i" }}</span><strong>Q{{ incidencia.monto|floatformat:"2u" }}</strong></li>{% endfor %}</ul></section>{% endif %}
+      {% if retiros %}<section class="enrollment-panel caja-count-history"><h3 class="section-title">Retiros de efectivo</h3>{% for registro in retiros %}<article class="caja-count-record"><strong>{{ registro.get_tipo_retiro_display }} · Q{{ registro.monto|floatformat:"2u" }}</strong><p>{{ registro.fecha|date:"d/m/Y H:i" }} · {{ registro.recibido_por.get_full_name|default:registro.recibido_por.username }} · {{ registro.destinatario_retiro }} · {{ registro.referencia_retiro }}</p><p>{{ registro.motivo_retiro }}</p>{% if registro.observaciones_retiro %}<p>{{ registro.observaciones_retiro }}</p>{% endif %}{% if registro.tipo_retiro == 'DEPOSITO' %}<p>{% if registro.evidencia_deposito %}Depósito comprobado: {% if registro.evidencia_deposito.numero_boleta %}Boleta {{ registro.evidencia_deposito.numero_boleta }} · Q{{ registro.evidencia_deposito.monto_depositado|floatformat:"2u" }}{% else %}{{ registro.evidencia_deposito.referencia_bancaria }}{% endif %} · {{ registro.evidencia_deposito.fecha_deposito|date:"d/m/Y" }}{% else %}Depósito pendiente de comprobante{% endif %}</p>{% endif %}</article>{% endfor %}</section>{% endif %}
+      {% if cortes %}<section class="enrollment-panel caja-count-history"><h3 class="section-title">Cortes de caja</h3>{% for registro in cortes %}<article class="caja-count-record">{{ registro.fecha|date:"d/m/Y H:i" }} · {{ registro.registrado_por.get_full_name|default:registro.registrado_por.username }} · Saldo anterior Q{{ registro.saldo_anterior|floatformat:"2u" }} · Ingresos Q{{ registro.ingresos_periodo|floatformat:"2u" }} · Retiros Q{{ registro.retiros_periodo|floatformat:"2u" }} · Saldo actual Q{{ registro.efectivo_esperado|floatformat:"2u" }}</article>{% endfor %}</section>{% endif %}
+      {% if solicitudes_cierre %}<section class="enrollment-panel caja-count-history{% if solicitudes_cierre|length == 1 %} caja-report-single-supervision{% endif %}"><h3 class="section-title">Historial de supervisión</h3>{% for registro in solicitudes_cierre %}<article class="caja-count-record">{{ registro.get_estado_display }} · {{ registro.fecha_solicitud|date:"d/m/Y H:i" }} · Solicitó {{ registro.solicitado_por.get_full_name|default:registro.solicitado_por.username }} · Arqueo {{ registro.arqueo.version }}{% if registro.decidido_por %} · Decidió {{ registro.decidido_por.get_full_name|default:registro.decidido_por.username }} el {{ registro.fecha_decision|date:"d/m/Y H:i" }}{% endif %}{% if registro.motivo_decision %}<p>{{ registro.motivo_decision }}</p>{% endif %}</article>{% endfor %}</section>{% endif %}
+      <div class="caja-report-arqueos-history{% if arqueos|length == 1 %} caja-report-single-arqueo{% endif %}">{% include "pagos/caja/includes/arqueos.html" %}</div>
+      {% include "pagos/caja/custodia/includes/historial.html" with incluir_detalle=True %}
+    </div>
+  </details>
+  {% if cortes %}<nav class="enrollment-actions receipt-actions" aria-label="Documentos de corte">{% for registro in cortes %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_imprimir_corte' jornada.pk registro.identificador %}">Imprimir corte {{ registro.fecha|date:"d/m/Y H:i" }}</a>{% endfor %}</nav>{% endif %}
+  <p class="receipt-disclaimer">Control interno de efectivo. No constituye factura fiscal.</p>
+</article>
 {% include "pagos/caja/includes/evidencias_deposito.html" %}
 <div class="enrollment-actions receipt-actions caja-form-actions"><a class="enrollment-button enrollment-button-secondary" href="{% url 'pagos:caja_movimientos' %}?jornada={{ jornada.pk }}">Consultar movimientos</a></div>
 {% endblock %}
