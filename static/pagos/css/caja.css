@@ -152,16 +152,23 @@
   .caja-report .institution-document-period { margin: 1mm 0; font-size: 8pt; }
   .caja-report-section .section-title { font-size: 9pt; margin-bottom: 1mm; break-after: avoid; }
   .caja-report-section .caja-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm 3mm; }
-  .caja-report-section .caja-summary dt, .caja-report-meta dt { font-size: 7pt; }
-  .caja-report-section .caja-summary dd, .caja-report-meta dd { font-size: 8.5pt; }
+  .caja-report-section .caja-summary dt, .caja-report-meta dt { font-size: 8pt; }
+  .caja-report-section .caja-summary dd, .caja-report-meta dd { font-size: 9pt; }
+  .caja-report-section .caja-summary dd, .caja-report-count-totals dd, .caja-report-denominations td:last-child { white-space: nowrap; overflow-wrap: normal; }
   .caja-report-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1mm 3mm; }
   .caja-report-denominations { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; }
-  .caja-report-denominations table { font-size: 8pt; break-inside: avoid; }
+  .caja-report-denominations table { font-size: 8.5pt; break-inside: avoid; }
   .caja-report-denominations th, .caja-report-denominations td { padding: .7mm 1mm; }
   .caja-report-count-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; margin-top: 1mm; }
-  .caja-report-count-totals > div, .caja-report-note { font-size: 8pt; }
+  .caja-report-count-totals > div, .caja-report-note { font-size: 8.5pt; }
   .caja-report-audit[open] { display: block; border: 0; margin: 3mm 0 0; break-inside: auto; }
   .caja-report-audit[open] .caja-report-audit-content { display: block !important; padding: 0; }
+  .caja-report .caja-cashiers-table, .caja-report .caja-cashiers-table tbody { display: block; width: 100%; }
+  .caja-report .caja-cashiers-table thead { display: none; }
+  .caja-report .caja-cashiers-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1mm 3mm; padding: 2mm 0; border-bottom: 1px solid #a7b0bf; break-inside: avoid; }
+  .caja-report .caja-cashiers-table td { display: block; width: auto; padding: 0; border: 0; text-align: left; font-size: 8.5pt; white-space: nowrap; }
+  .caja-report .caja-cashiers-table td:first-child { grid-column: 1 / -1; font-weight: 600; white-space: normal; }
+  .caja-report .caja-cashiers-table td::before { content: attr(data-label); display: block; font-size: 8pt; font-weight: 400; color: #44536b; }
   .caja-report-audit-content > .enrollment-panel { border: 0; padding: 2mm 0; margin: 0; break-inside: auto; }
   .caja-report-audit-content .caja-count-record { break-inside: auto; }
   .caja-report-audit-content .caja-count-record-heading, .caja-report-audit-content .caja-denomination-table tr { break-inside: avoid; }

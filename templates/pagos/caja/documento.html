@@ -21,7 +21,7 @@
     <section aria-label="Resumen financiero" class="saldos">
       <div><span>Saldo anterior</span><strong>Q{{ saldo_anterior|floatformat:"2u" }}</strong></div>
       <div><span>Ingresos</span><strong>Q{{ ingresos|floatformat:"2u" }}</strong></div>
-      <div><span>Egresos / retiros bancarios</span><strong>− Q{{ retiros|floatformat:"2u" }}</strong></div>
+      <div><span>Egresos / retiros bancarios</span><strong>{% if retiros %}− {% endif %}Q{{ retiros|floatformat:"2u" }}</strong></div>
       <div class="final"><span>Saldo final esperado</span><strong>Q{{ saldo_final|floatformat:"2u" }}</strong></div>
     </section>
     {% if titulo == "Cierre de Caja General" and jornada.resumen_cierre %}

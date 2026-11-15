@@ -32,11 +32,8 @@ class NavegacionAgrupadaTests(RegistroHTTPBase):
                 self.assertEqual(inicio.status_code, 200)
                 self.assertContains(inicio, "Estado de Cuenta")
                 self.assertEqual(self.client.get(ruta_cuenta).status_code, 200 if cuenta else 403)
-                eventos = self.client.get(ruta_eventos)
-                self.assertEqual(eventos.status_code, 200)
-                self.assertContains(eventos, 'aria-label="Estado de Cuenta"')
-                self.assertContains(eventos, 'aria-current="page">Cuotas extraordinarias')
-                self.assertEqual(ruta_cuenta in eventos.content.decode(), cuenta)
+                # El rol no concede por sí solo la consulta de cuotas extraordinarias.
+                self.assertEqual(self.client.get(ruta_eventos).status_code, 403)
         self.client.force_login(self.ordinario)
         self.assertEqual(self.client.get(ruta_cuenta).status_code, 403)
         self.assertEqual(self.client.get(ruta_eventos).status_code, 403)

@@ -7,4 +7,6 @@ register = template.Library()
 
 @register.filter
 def valor_financiero(valor):
-    return f"Q{valor:,.2f}" if isinstance(valor, Decimal) else valor
+    if isinstance(valor, Decimal):
+        return f"Q{0 if valor == 0 else valor:,.2f}"
+    return valor

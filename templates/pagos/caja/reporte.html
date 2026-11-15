@@ -62,7 +62,7 @@
 
   {% if resumen.total_reversiones_posteriores %}<section class="enrollment-panel caja-report-section"><h3 class="section-title">Incidencias posteriores al cierre</h3><dl class="caja-summary"><div><dt>Anulaciones posteriores</dt><dd>Q{{ resumen.total_reversiones_posteriores|floatformat:"2u" }}</dd></div><div><dt>Neto administrativo actual</dt><dd>Q{{ resumen.neto_academico|floatformat:"2u" }}</dd></div><div><dt>Por conciliar actual</dt><dd>Q{{ resumen.por_conciliar|floatformat:"2u" }}</dd></div></dl><p class="field-help">El resumen histórico del cierre permanece intacto.</p></section>{% endif %}
 
-  <details class="caja-report-audit"{% if arqueos|length > 1 %} open{% endif %}>
+  <details class="caja-report-audit">
     <summary>Detalle financiero e historial completo (abrir para incluirlo al imprimir)</summary>
     <div class="caja-report-audit-content">
       {% if resumen.snapshot_cierre %}{% include "pagos/caja/includes/desglose.html" with datos=resumen.snapshot_cierre %}{% else %}{% include "pagos/caja/includes/desglose.html" with datos=resumen %}{% endif %}
