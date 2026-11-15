@@ -10,5 +10,5 @@
 <p class="field-help caja-count-help" id="caja-count-help">Deja en blanco las cantidades que sean cero. Si existe diferencia, justifícala en observaciones.</p>
 <p class="enrollment-field-error" id="caja-count-invalid" role="status" hidden>Revisa las cantidades: utiliza únicamente números enteros no negativos.</p>
 {% include "inscripciones/includes/campo.html" with field=form.observaciones wide=True %}
-{% if form.confirmado %}<label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>{{ texto_confirmacion|default:"Confirmo personalmente el conteo físico de la caja." }}</span></label>
+{% if form.confirmado and not ocultar_confirmacion %}<label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>{{ texto_confirmacion|default:"Confirmo personalmente el conteo físico de la caja." }}</span></label>
 {% if form.confirmado.errors %}<div class="enrollment-field-error" id="confirmado-errors">{{ form.confirmado.errors }}</div>{% endif %}{% endif %}

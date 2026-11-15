@@ -220,7 +220,25 @@ class CancelarCierreForm(FormularioMensual):
 class CorteCajaForm(ArqueoCajaForm):
     observaciones = forms.CharField(label="Observaciones del corte", max_length=2000, required=False,
                                     widget=forms.Textarea(attrs={"rows": 2}))
+    retirar_deposito = forms.BooleanField(label="Realizar retiro para depósito bancario", required=False)
+    monto_retiro = forms.DecimalField(label="Monto del retiro", max_digits=10, decimal_places=2,
+                                      min_value=Decimal("0.01"), required=False,
+                                      widget=forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}))
+    entidad_financiera = forms.CharField(label="Entidad financiera", max_length=200, required=False)
+    observaciones_retiro = forms.CharField(label="Observaciones del retiro", max_length=2000,
+                                           required=False, widget=forms.Textarea(attrs={"rows": 2}))
     confirmado = forms.BooleanField(label="Confirmo el registro del corte de caja", required=True)
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("retirar_deposito"):
+            if datos.get("monto_retiro") is None and "monto_retiro" not in self.errors:
+                self.add_error("monto_retiro", "Indica el monto del retiro bancario.")
+            if not datos.get("entidad_financiera"):
+                self.add_error("entidad_financiera", "Indica la entidad financiera.")
+        elif any(datos.get(campo) for campo in ("monto_retiro", "entidad_financiera", "observaciones_retiro")):
+            self.add_error("retirar_deposito", "Selecciona el retiro bancario para registrar sus datos.")
+        return datos
 
 
 class RetiroCajaForm(FormularioMensual):

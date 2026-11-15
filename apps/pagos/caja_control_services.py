@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import uuid
 from datetime import date
 from decimal import Decimal
 
@@ -198,6 +199,44 @@ def registrar_corte(*, actor, jornada, token_operacion, observaciones="", confir
             desglose=cantidades, total_contado=contado, diferencia=diferencia,
             observaciones=observaciones,
         ), True
+
+
+def registrar_corte_con_retiro(*, actor, jornada, token_operacion, observaciones="", confirmado,
+                              desglose, retirar_deposito=False, monto_retiro=None,
+                              entidad_financiera="", observaciones_retiro=""):
+    """Conserva el corte previo al retiro y confirma ambas operaciones juntas."""
+    if type(retirar_deposito) is not bool:
+        raise ValidationError("Indica si realizarás un retiro bancario.")
+    token = _token_validado(token_operacion)
+    token_retiro = uuid.uuid5(uuid.NAMESPACE_URL, f"csa:corte:retiro:{token}")
+    if retirar_deposito:
+        importe = _importe_no_negativo(monto_retiro)
+        if importe <= CERO:
+            raise ValidationError("El retiro debe ser mayor que cero.")
+        banco = _texto_corto(entidad_financiera, "El banco")
+        nota_retiro = _texto(observaciones_retiro)
+    elif monto_retiro is not None or entidad_financiera or observaciones_retiro:
+        raise ValidationError("Selecciona el retiro bancario para registrar sus datos.")
+
+    with transaction.atomic():
+        corte, creado = registrar_corte(
+            actor=actor, jornada=jornada, token_operacion=token,
+            observaciones=observaciones, confirmado=confirmado, desglose=desglose,
+        )
+        anterior = MovimientoCaja.objects.filter(token_retiro=token_retiro).first()
+        if not creado and bool(anterior) != retirar_deposito:
+            raise ValidationError("El corte ya se registró con otra selección de retiro bancario.")
+        if not retirar_deposito:
+            return corte, None, creado
+        if corte.total_contado - importe < FONDO_MINIMO:
+            raise ValidationError("El retiro dejaría menos de Q500.00 del efectivo contado en caja.")
+        retiro, _ = registrar_retiro(
+            actor=actor, jornada=jornada, tipo=MovimientoCaja.TipoRetiro.DEPOSITO,
+            monto=importe, destinatario=banco, referencia="",
+            motivo=f"Depósito bancario posterior al corte {corte.identificador}",
+            observaciones=nota_retiro, token_operacion=token_retiro, confirmado=True,
+        )
+        return corte, retiro, creado
 
 
 def autorizar_fondo_excepcional(*, actor, fondo, motivo, token_operacion, confirmado):

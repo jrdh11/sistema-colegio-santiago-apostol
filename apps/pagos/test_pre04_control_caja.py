@@ -218,6 +218,87 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertContains(self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk])), "Depósito comprobado")
         self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["ingresos_brutos"], 0)
 
+    def test_corte_integrado_sin_retiro_no_crea_movimientos(self):
+        jornada = self.abrir("2500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        instante = datetime.combine(jornada.fecha_operativa, time(16), tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=instante):
+            consulta = self.client.get(url)
+            self.assertContains(consulta, "Realizar retiro para depósito bancario")
+            datos = {
+                "token_operacion": consulta.context["form"]["token_operacion"].value(),
+                **cantidades_para_arqueo_pruebas("2500.00"), "confirmado": "on",
+            }
+            respuesta = self.client.post(url, datos)
+            self.assertEqual(respuesta.status_code, 302, respuesta.context["form"].errors if respuesta.context else "")
+            self.assertEqual(self.client.post(url, datos).status_code, 302)
+            cambio = self.client.post(url, {
+                **datos, "retirar_deposito": "on", "monto_retiro": "100.00",
+                "entidad_financiera": "Banco ficticio",
+            })
+            self.assertEqual(cambio.status_code, 200)
+            self.assertContains(cambio, "otra selección de retiro")
+        self.assertEqual(CorteCaja.objects.count(), 1)
+        self.assertEqual(MovimientoCaja.objects.count(), 0)
+        self.assertEqual(CorteCaja.objects.get().efectivo_esperado, Decimal("2500.00"))
+
+    def test_corte_integrado_retiro_bancario_es_unico_y_posterior(self):
+        jornada = self.abrir("2500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        instante = datetime.combine(jornada.fecha_operativa, time(16), tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=instante):
+            consulta = self.client.get(url)
+            datos = {
+                "token_operacion": consulta.context["form"]["token_operacion"].value(),
+                **cantidades_para_arqueo_pruebas("2500.00"), "confirmado": "on",
+                "retirar_deposito": "on", "monto_retiro": "2000.00",
+                "entidad_financiera": "Banco ficticio", "observaciones_retiro": "Traslado de prueba",
+            }
+            respuesta = self.client.post(url, datos)
+            self.assertEqual(respuesta.status_code, 302, respuesta.context["form"].errors if respuesta.context else "")
+            self.assertEqual(self.client.post(url, datos).status_code, 302)
+            cambio = self.client.post(url, {**datos, "monto_retiro": "1900.00"})
+            self.assertEqual(cambio.status_code, 200)
+            self.assertContains(cambio, "datos diferentes")
+        corte = CorteCaja.objects.get()
+        retiro = MovimientoCaja.objects.get()
+        self.assertEqual((corte.efectivo_esperado, corte.total_contado, corte.retiros_periodo),
+                         (Decimal("2500.00"), Decimal("2500.00"), Decimal("0.00")))
+        self.assertEqual((retiro.tipo_retiro, retiro.monto, retiro.recibido_por_id),
+                         ("DEPOSITO", Decimal("2000.00"), self.cajero.pk))
+        self.assertIn(str(corte.identificador), retiro.motivo_retiro)
+        self.assertEqual(datos_corte(jornada)["saldo_actual"], Decimal("500.00"))
+        self.assertEqual(EvidenciaDepositoCaja.objects.count(), 0)
+
+    def test_corte_integrado_revierte_si_retiro_vulnera_fondo(self):
+        jornada = self.abrir("2500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        instante = datetime.combine(jornada.fecha_operativa, time(16), tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=instante):
+            consulta = self.client.get(url)
+            datos = {
+                "token_operacion": consulta.context["form"]["token_operacion"].value(),
+                **cantidades_para_arqueo_pruebas("2400.00"), "confirmado": "on",
+                "observaciones": "Faltante ficticio de Q100", "retirar_deposito": "on",
+                "monto_retiro": "2000.00", "entidad_financiera": "Banco ficticio",
+            }
+            respuesta = self.client.post(url, datos)
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertContains(respuesta, "efectivo contado")
+            self.assertEqual(CorteCaja.objects.count(), 0)
+            self.assertEqual(MovimientoCaja.objects.count(), 0)
+            excedido = self.client.post(url, {
+                **datos, **cantidades_para_arqueo_pruebas("2600.00"),
+                "observaciones": "Sobrante ficticio de Q100", "monto_retiro": "2100.00",
+            })
+            self.assertEqual(excedido.status_code, 200)
+            self.assertContains(excedido, "retiro máximo")
+            self.assertEqual(CorteCaja.objects.count(), 0)
+            self.assertEqual(MovimientoCaja.objects.count(), 0)
+
     def test_corte_diario_con_ingreso_y_operaciones_posteriores(self):
         jornada = self.abrir("500.00")
         antes = datetime.combine(jornada.fecha_operativa, time(15, 59),

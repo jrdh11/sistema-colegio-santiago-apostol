@@ -22,6 +22,17 @@
       result: document.getElementById("caja-count-result"),
     };
     const invalid = document.getElementById("caja-count-invalid");
+    const withdrawal = count.querySelector("[data-caja-retiro]");
+    const withdrawalToggle = withdrawal?.querySelector('[name="retirar_deposito"]');
+    const withdrawalFields = withdrawal?.querySelector("[data-caja-retiro-fields]");
+    const withdrawalAmount = withdrawal?.querySelector('[name="monto_retiro"]');
+    const withdrawalBank = withdrawal?.querySelector('[name="entidad_financiera"]');
+    const withdrawalNote = withdrawal?.querySelector('[name="observaciones_retiro"]');
+    const withdrawalSummary = withdrawal ? {
+      counted: withdrawal.querySelector("[data-caja-contado-resumen]"),
+      amount: withdrawal.querySelector("[data-caja-retiro-resumen]"),
+      remaining: withdrawal.querySelector("[data-caja-restante-resumen]"),
+    } : null;
     const update = () => {
       const totals = { BILLETE: 0n, MONEDA: 0n };
       let valid = expected !== null;
@@ -40,6 +51,7 @@
       if (!valid) {
         Object.values(outputs).forEach(output => { output.textContent = "\u2014"; });
         outputs.result.classList.remove("caja-count-balanced", "caja-count-shortage", "caja-count-surplus");
+        if (withdrawalSummary) Object.values(withdrawalSummary).forEach(output => { output.textContent = "\u2014"; });
         return;
       }
       const total = totals.BILLETE + totals.MONEDA;
@@ -51,10 +63,33 @@
       outputs.result.textContent = difference > 0n ? "Sobrante" : difference < 0n ? "Faltante" : "Cuadrado";
       outputs.result.classList.remove("caja-count-balanced", "caja-count-shortage", "caja-count-surplus");
       outputs.result.classList.add(difference > 0n ? "caja-count-surplus" : difference < 0n ? "caja-count-shortage" : "caja-count-balanced");
+      if (withdrawalSummary) {
+        const amount = withdrawalToggle.checked ? cents(withdrawalAmount.value) : 0n;
+        withdrawalSummary.counted.textContent = money(total);
+        withdrawalSummary.amount.textContent = amount === null ? "\u2014" : money(amount);
+        withdrawalSummary.remaining.textContent = amount === null ? "\u2014" : money(total - amount);
+      }
     };
     count.addEventListener("input", event => {
-      if (event.target.closest("[data-denomination-row]")) update();
+      if (event.target.closest("[data-denomination-row]") || event.target === withdrawalAmount) update();
     });
+    if (withdrawalToggle) {
+      const toggleWithdrawal = () => {
+        withdrawalFields.hidden = !withdrawalToggle.checked;
+        withdrawalAmount.required = withdrawalToggle.checked;
+        withdrawalBank.required = withdrawalToggle.checked;
+        if (!withdrawalToggle.checked) {
+          withdrawalAmount.value = "";
+          withdrawalBank.value = "";
+          withdrawalNote.value = "";
+        }
+        update();
+      };
+      withdrawalToggle.addEventListener("change", toggleWithdrawal);
+      withdrawalFields.hidden = !withdrawalToggle.checked;
+      withdrawalAmount.required = withdrawalToggle.checked;
+      withdrawalBank.required = withdrawalToggle.checked;
+    }
     update();
   }
   document.querySelectorAll("[data-caja-submit]").forEach(form => {

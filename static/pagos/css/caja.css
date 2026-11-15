@@ -37,6 +37,14 @@
 .caja-count-totals dd { margin: 0; color: var(--csa-midnight); font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
 .caja-count-totals .caja-count-total dd { font-size: 1.25rem; }
 .caja-count-help { margin-top: 1rem; }
+.caja-corte-retiro { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--csa-border); }
+.caja-corte-retiro .section-title { margin-bottom: .6rem; }
+.caja-corte-retiro-fields { margin-top: .75rem; }
+.caja-corte-retiro-fields[hidden] { display: none !important; }
+.caja-corte-retiro-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: .75rem 0; font-variant-numeric: tabular-nums; }
+.caja-corte-retiro-summary > div { min-width: 0; padding: .5rem .65rem; border: 1px solid var(--csa-border); border-radius: var(--csa-radius-small); }
+.caja-corte-retiro-summary dt { color: var(--csa-muted); font-size: .8125rem; }
+.caja-corte-retiro-summary dd { margin: .15rem 0 0; font-weight: 600; }
 .caja-count-record { border-top: 1px solid var(--csa-border); margin-top: 1.25rem; padding-top: 1.25rem; }
 .caja-count-record-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
 .caja-count-record-heading h4 { margin: 0; color: var(--csa-midnight); font-size: .9375rem; font-weight: 600; }
@@ -47,6 +55,7 @@
 @media (max-width: 767.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767.98px) { .caja-denomination-groups { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
 @media (max-width: 575.98px) { .caja-summary, .caja-filters .enrollment-form-grid { grid-template-columns: minmax(0, 1fr); } .caja-count-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .caja-corte-retiro-summary { grid-template-columns: minmax(0, 1fr); } }
 .caja-conciliation-title { color: var(--csa-midnight); font-size: .9375rem; font-weight: 600; margin: 0 0 .5rem; }
 @media print {
   .caja-report { max-width: none; margin: 0; }

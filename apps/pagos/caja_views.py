@@ -34,7 +34,7 @@ from .caja_services import (
     registrar_arqueo_y_solicitar_cierre,
     solicitar_cierre_caja, cancelar_procedimiento_cierre, rechazar_cierre_caja, fondo_apertura_propuesto,
 )
-from .caja_control_services import datos_corte, registrar_corte, registrar_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
+from .caja_control_services import datos_corte, registrar_corte_con_retiro, registrar_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
 
 
 SESSION_TOKENS = "csa_caja_general_operaciones"
@@ -472,24 +472,35 @@ def corte(request, pk):
         raise PermissionDenied
     jornada = _jornada(request, pk)
     corte_pendiente = datos_corte(jornada)
+    esperado_formulario = corte_pendiente["saldo_actual"]
+    if request.method == "POST" and _token_valido(request, request.POST.get("token_operacion"), "CORTE", jornada):
+        corte_anterior = CorteCaja.objects.filter(
+            token_operacion=request.POST["token_operacion"], jornada=jornada, registrado_por=request.user,
+        ).first()
+        if corte_anterior:
+            esperado_formulario = corte_anterior.efectivo_esperado
     form = CorteCajaForm(request.POST if request.method == "POST" else None,
                          initial={"token_operacion": _emitir_token(request, "CORTE", jornada)} if request.method == "GET" else None,
-                         esperado=corte_pendiente["saldo_actual"])
+                         esperado=esperado_formulario)
     if request.method == "POST":
         _validar_envio(request, form)
         if not _token_valido(request, request.POST.get("token_operacion"), "CORTE", jornada):
             form.add_error(None, "Actualiza el formulario de corte.")
         if form.is_valid():
             try:
-                registrar_corte(actor=request.user, jornada=jornada,
+                _, retiro_registrado, _ = registrar_corte_con_retiro(actor=request.user, jornada=jornada,
                     token_operacion=form.cleaned_data["token_operacion"],
                     observaciones=form.cleaned_data["observaciones"],
                     confirmado=form.cleaned_data["confirmado"],
-                    desglose=form.cleaned_data["desglose"])
+                    desglose=form.cleaned_data["desglose"],
+                    retirar_deposito=form.cleaned_data["retirar_deposito"],
+                    monto_retiro=form.cleaned_data["monto_retiro"],
+                    entidad_financiera=form.cleaned_data["entidad_financiera"],
+                    observaciones_retiro=form.cleaned_data["observaciones_retiro"])
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:
-                messages.success(request, "Corte diario registrado.")
+                messages.success(request, "Corte diario y retiro bancario registrados." if retiro_registrado else "Corte diario registrado.")
                 return redirect("pagos:caja_estado")
     corte_habilitado = bool(
         jornada.estado == JornadaCaja.Estado.ABIERTA and jornada.fecha_operativa == timezone.localdate()

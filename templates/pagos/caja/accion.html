@@ -9,7 +9,25 @@
 {% if resumen and not disponible %}{% include "pagos/caja/includes/resumen.html" with datos=resumen %}{% endif %}
 <form method="post" class="enrollment-panel payment-form{% if corte_pendiente %} caja-count-form{% endif %}" data-caja-submit{% if corte_pendiente %} data-caja-arqueo data-esperado="{{ corte_pendiente.saldo_actual|floatformat:'2u' }}"{% endif %}>{% csrf_token %}{{ form.token_operacion }}
   {% if form.non_field_errors %}<div class="enrollment-field-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-  {% if corte_pendiente %}{% include "pagos/caja/includes/formulario_conteo.html" with esperado=corte_pendiente.saldo_actual texto_confirmacion="Confirmo el conteo físico y el registro del corte." %}{% else %}
+  {% if corte_pendiente %}{% include "pagos/caja/includes/formulario_conteo.html" with esperado=corte_pendiente.saldo_actual ocultar_confirmacion=True %}
+  <section class="caja-corte-retiro" data-caja-retiro>
+    <h3 class="section-title">Después del conteo</h3>
+    <label class="enrollment-check" for="{{ form.retirar_deposito.id_for_label }}">{{ form.retirar_deposito }}<span>{{ form.retirar_deposito.label }}</span></label>
+    {% if form.retirar_deposito.errors %}<div class="enrollment-field-error" role="alert">{{ form.retirar_deposito.errors }}</div>{% endif %}
+    <div class="enrollment-form-grid caja-corte-retiro-fields" data-caja-retiro-fields>
+      {% include "inscripciones/includes/campo.html" with field=form.monto_retiro %}
+      {% include "inscripciones/includes/campo.html" with field=form.entidad_financiera %}
+      {% include "inscripciones/includes/campo.html" with field=form.observaciones_retiro wide=True %}
+    </div>
+    <dl class="caja-corte-retiro-summary" aria-live="polite">
+      <div><dt>Efectivo contado</dt><dd><output data-caja-contado-resumen>—</output></dd></div>
+      <div><dt>Retiro bancario</dt><dd><output data-caja-retiro-resumen>—</output></dd></div>
+      <div><dt>Efectivo restante</dt><dd><output data-caja-restante-resumen>—</output></dd></div>
+    </dl>
+    <p class="field-help">El retiro se registra después del corte y deja al menos Q500.00 en caja. La boleta bancaria se documenta cuando esté disponible.</p>
+  </section>
+  <label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>Confirmo el conteo físico, el corte y, si lo seleccioné, el retiro bancario.</span></label>
+  {% if form.confirmado.errors %}<div class="enrollment-field-error" role="alert">{{ form.confirmado.errors }}</div>{% endif %}{% else %}
   <div class="enrollment-form-grid">{% for field in form.visible_fields %}{% if field.name != 'confirmado' %}{% include "inscripciones/includes/campo.html" %}{% endif %}{% endfor %}</div>
   <label class="enrollment-check caja-confirmation" for="{{ form.confirmado.id_for_label }}">{{ form.confirmado }}<span>{{ form.confirmado.label }}</span></label>
   {% if form.confirmado.errors %}<div class="enrollment-field-error">{{ form.confirmado.errors }}</div>{% endif %}
