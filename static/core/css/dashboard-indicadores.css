@@ -1,6 +1,6 @@
 .institution-dashboard { color: #101E3B; max-width: 1440px; margin: 0 auto; min-width: 0; }
 .dash-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.2rem; }
-.dash-heading h2 { margin: .2rem 0 0; font-size: clamp(1.35rem, 2vw, 1.8rem); font-weight: 700; }
+.dash-heading h2 { margin: 0; font-size: 1.3rem; font-weight: 700; }
 .dash-heading p { margin: .25rem 0 0; color: #53617a; font-size: .85rem; }
 .dash-eyebrow { color: #52617b; font-size: .72rem; font-weight: 700; letter-spacing: .075em; text-transform: uppercase; }
 .dash-cycle { display: flex; align-items: end; gap: .5rem; min-width: 0; }
@@ -16,10 +16,10 @@
 
 .dash-stat-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; margin-bottom: .9rem; }
 .dash-stat-top-split { grid-template-columns: minmax(0, 2fr) minmax(190px, 1fr); }
-.dash-hero { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.5rem; min-width: 0; padding: 1.15rem 1.4rem; border-top: 4px solid #F8D447; border-radius: .6rem; background: linear-gradient(115deg, #101E3B 0%, #1b335c 100%); color: white; }
-.dash-hero-label { display: block; font-size: .92rem; font-weight: 600; }
-.dash-hero-number { display: block; margin-top: .1rem; color: #F8D447; font-size: clamp(2.8rem, 5vw, 4.2rem); font-variant-numeric: tabular-nums; line-height: 1; }
-.dash-hero p { max-width: 23rem; margin: 0; color: #e5eaf3; font-size: .8rem; line-height: 1.4; }
+.dash-total { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-width: 0; padding: .8rem 1rem; border: 1px solid #dbe2ec; border-left: 4px solid #F8D447; border-radius: .6rem; background: white; }
+.dash-total-label { display: block; font-size: .86rem; font-weight: 650; }
+.dash-total small { display: block; margin-top: .15rem; color: #52617b; font-size: .76rem; }
+.dash-total-number { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .dash-secondary { display: grid; align-content: center; gap: .35rem; min-width: 0; padding: .65rem 1rem; border: 1px solid #dbe2ec; border-radius: .6rem; background: white; }
 .dash-secondary > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-width: 0; padding: .45rem 0; }
 .dash-secondary > div + div { border-top: 1px solid #e9edf3; }
@@ -70,7 +70,6 @@
 }
 @media (max-width: 767.98px) {
   .dash-stat-top-split { grid-template-columns: minmax(0, 1fr); }
-  .dash-hero { padding: 1rem; }
   .dash-chart { padding: .95rem; }
   .dash-finance-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -1,23 +1,23 @@
 {% extends "dashboard_base.html" %}
 {% load static finanzas %}
 {% block title %}Panel principal{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}?v=csarev04c3">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}?v=csarev04c3a">{% endblock %}
 {% block content %}
 {% if puede_abrir_familia %}<form method="post" action="{% url 'usuarios:cambiar_contexto' %}">{% csrf_token %}<input type="hidden" name="contexto" value="FAMILIA"><button type="submit" class="btn dash-button">Cambiar a Padre/Encargado</button></form>{% endif %}
 {% if notificaciones_no_leidas %}<div class="dash-notification" role="status"><span><strong>{{ notificaciones_no_leidas }}</strong> aviso{{ notificaciones_no_leidas|pluralize }} pendiente{{ notificaciones_no_leidas|pluralize }}</span><a href="{% url 'correcciones:notificaciones' %}">Ver notificaciones</a></div>{% endif %}
 {% if indicadores %}
 <div class="institution-dashboard">
   <header class="dash-heading">
-    <div><span class="dash-eyebrow">Colegio Santiago Apóstol</span><h2>Panorama institucional</h2></div>
+    <h2>Resumen del ciclo</h2>
     {% if not indicadores.sin_ciclos %}<form method="get" class="dash-cycle" aria-label="Seleccionar ciclo escolar"><div><label for="{{ indicadores.form.ciclo_escolar.id_for_label }}">{{ indicadores.form.ciclo_escolar.label }}</label>{{ indicadores.form.ciclo_escolar }}</div><button type="submit" class="btn dash-button">Consultar</button></form>{% endif %}
   </header>
   {% if indicadores.sin_ciclos %}<p class="dash-empty">Sin ciclos escolares configurados.</p>{% endif %}
   {% if indicadores.form.errors %}<div class="dash-error" role="alert">{% for error in indicadores.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}<div id="{{ indicadores.form.ciclo_escolar.id_for_label }}_error">{% for error in indicadores.form.ciclo_escolar.errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
   {% if indicadores.ciclo %}
   <div class="dash-stat-top{% if indicadores.academico.preinscritos or indicadores.academico.revision %} dash-stat-top-split{% endif %}">
-    <section class="dash-hero" aria-labelledby="dash-enrollment-title">
-      <div><span class="dash-hero-label" id="dash-enrollment-title">Estudiantes inscritos formalmente</span><strong class="dash-hero-number">{{ indicadores.academico.inscritos }}</strong></div>
-      <p>Ciclo escolar {{ indicadores.ciclo.anio }} · Matrículas vigentes con respaldo de pago</p>
+    <section class="dash-total" aria-labelledby="dash-enrollment-title">
+      <div><span class="dash-total-label" id="dash-enrollment-title">Estudiantes inscritos formalmente</span><small>Ciclo escolar {{ indicadores.ciclo.anio }}</small></div>
+      <strong class="dash-total-number">{{ indicadores.academico.inscritos }}</strong>
     </section>
     {% if indicadores.academico.preinscritos or indicadores.academico.revision %}<aside class="dash-secondary" aria-label="Otros estados de matrícula">
       {% if indicadores.academico.preinscritos %}<div><span>Preinscritos</span><strong>{{ indicadores.academico.preinscritos }}</strong></div>{% endif %}
@@ -40,7 +40,7 @@
   </div>
   {% endif %}
   {% if indicadores.finanzas %}<section class="dash-compact-section" aria-labelledby="dash-finance-title">
-    <div class="dash-section-heading"><div><h3 id="dash-finance-title">{% if indicadores.finanzas.propia %}Mi recaudación{% else %}Recaudación y saldos{% endif %}</h3><p>{% if indicadores.finanzas.propia %}Cobros propios de los tipos habilitados en el ciclo seleccionado.{% else %}Importes del ciclo seleccionado; el neto excluye anulaciones administrativas.{% endif %}</p></div></div>
+    <div class="dash-section-heading"><h3 id="dash-finance-title">{% if indicadores.finanzas.propia %}Mi recaudación{% else %}Recaudación y saldos{% endif %}</h3></div>
     <dl class="dash-finance-values">{% for nombre, valor in indicadores.finanzas.resumen %}<div><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>
   </section>{% endif %}
   {% if indicadores.error_financiero %}<p class="dash-error" role="alert">{{ indicadores.error_financiero }}</p>{% endif %}
