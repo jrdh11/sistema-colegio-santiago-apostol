@@ -30,7 +30,7 @@ class EventoForm(FormularioMensual):
     ofertas = forms.ModelMultipleChoiceField(
         label="Seleccionar por grado o carrera", queryset=OfertaAcademica.objects.none(),
         required=False, widget=forms.CheckboxSelectMultiple(attrs={"class": "event-offer-options"}),
-        help_text="Podés combinar jornadas, niveles y grados; se incluirá cada oferta una sola vez.",
+        help_text="Se puede combinar jornadas, niveles y grados; se incluirá cada oferta una sola vez.",
     )
     voluntaria = forms.BooleanField(
         label="Aportación voluntaria: no condiciona matrícula, notas, documentos ni servicios educativos"
