@@ -1,34 +1,58 @@
 {% extends "dashboard_base.html" %}
 {% load static finanzas %}
 {% block title %}Panel principal{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}?v=csarev04c2">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}?v=csarev04c3">{% endblock %}
 {% block content %}
 {% if puede_abrir_familia %}<form method="post" action="{% url 'usuarios:cambiar_contexto' %}">{% csrf_token %}<input type="hidden" name="contexto" value="FAMILIA"><button type="submit" class="btn dash-button">Cambiar a Padre/Encargado</button></form>{% endif %}
 {% if notificaciones_no_leidas %}<div class="dash-notification" role="status"><span><strong>{{ notificaciones_no_leidas }}</strong> aviso{{ notificaciones_no_leidas|pluralize }} pendiente{{ notificaciones_no_leidas|pluralize }}</span><a href="{% url 'correcciones:notificaciones' %}">Ver notificaciones</a></div>{% endif %}
 {% if indicadores %}
 <div class="institution-dashboard">
-  <header class="dash-heading"><div><h2>Resumen del ciclo</h2>{% if indicadores.ciclo %}<p>Ciclo escolar {{ indicadores.ciclo.anio }}</p>{% endif %}</div>
+  <header class="dash-heading">
+    <div><span class="dash-eyebrow">Colegio Santiago Apóstol</span><h2>Panorama institucional</h2></div>
     {% if not indicadores.sin_ciclos %}<form method="get" class="dash-cycle" aria-label="Seleccionar ciclo escolar"><div><label for="{{ indicadores.form.ciclo_escolar.id_for_label }}">{{ indicadores.form.ciclo_escolar.label }}</label>{{ indicadores.form.ciclo_escolar }}</div><button type="submit" class="btn dash-button">Consultar</button></form>{% endif %}
   </header>
-  {% if indicadores.sin_ciclos %}<p class="dash-empty">Sin ciclos escolares configurados.</p>{% else %}{% if indicadores.form.errors %}<div class="dash-error" role="alert">{% for error in indicadores.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}<div id="{{ indicadores.form.ciclo_escolar.id_for_label }}_error">{% for error in indicadores.form.ciclo_escolar.errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}{% endif %}
-  <div class="dash-overview">
-  {% if indicadores.academico %}<section class="dash-section" aria-labelledby="dash-enrollment-title"><h3 id="dash-enrollment-title">Matrícula</h3><dl class="dash-grid">
-    <div class="dash-card"><dt>Inscritos formalmente</dt><dd>{{ indicadores.academico.inscritos }}</dd></div>
-    {% if indicadores.academico.preinscritos %}<div class="dash-card"><dt>Preinscritos</dt><dd>{{ indicadores.academico.preinscritos }}</dd></div>{% endif %}
-    {% if indicadores.academico.revision %}<div class="dash-card dash-card-attention"><dt>Matrículas por revisar</dt><dd>{{ indicadores.academico.revision }}</dd></div>{% endif %}
-  </dl></section>{% endif %}
-  {% if indicadores.documentacion %}<section class="dash-section" aria-labelledby="dash-document-title"><h3 id="dash-document-title">Documentación</h3><dl class="dash-grid"><div class="dash-card"><dt>Expedientes completos</dt><dd>{{ indicadores.documentacion.completos }}</dd></div><div class="dash-card{% if indicadores.documentacion.pendientes %} dash-card-attention{% endif %}"><dt>Con documentos pendientes</dt><dd>{{ indicadores.documentacion.pendientes }}</dd></div>{% if indicadores.documentacion.sin_configurar %}<div class="dash-card dash-card-attention"><dt>Sin configuración documental</dt><dd>{{ indicadores.documentacion.sin_configurar }}</dd></div>{% endif %}</dl><p class="dash-caption">Los documentos pueden entregarse posteriormente.</p></section>{% endif %}
+  {% if indicadores.sin_ciclos %}<p class="dash-empty">Sin ciclos escolares configurados.</p>{% endif %}
+  {% if indicadores.form.errors %}<div class="dash-error" role="alert">{% for error in indicadores.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}<div id="{{ indicadores.form.ciclo_escolar.id_for_label }}_error">{% for error in indicadores.form.ciclo_escolar.errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
+  {% if indicadores.ciclo %}
+  <div class="dash-stat-top{% if indicadores.academico.preinscritos or indicadores.academico.revision %} dash-stat-top-split{% endif %}">
+    <section class="dash-hero" aria-labelledby="dash-enrollment-title">
+      <div><span class="dash-hero-label" id="dash-enrollment-title">Estudiantes inscritos formalmente</span><strong class="dash-hero-number">{{ indicadores.academico.inscritos }}</strong></div>
+      <p>Ciclo escolar {{ indicadores.ciclo.anio }} · Matrículas vigentes con respaldo de pago</p>
+    </section>
+    {% if indicadores.academico.preinscritos or indicadores.academico.revision %}<aside class="dash-secondary" aria-label="Otros estados de matrícula">
+      {% if indicadores.academico.preinscritos %}<div><span>Preinscritos</span><strong>{{ indicadores.academico.preinscritos }}</strong></div>{% endif %}
+      {% if indicadores.academico.revision %}<div class="dash-secondary-alert"><span>Matrículas por revisar</span><strong>{{ indicadores.academico.revision }}</strong></div>{% endif %}
+    </aside>{% endif %}
   </div>
-  {% if indicadores.finanzas %}<section class="dash-section" aria-labelledby="dash-finance-title"><h3 id="dash-finance-title">{% if indicadores.finanzas.propia %}Mi recaudación{% else %}Recaudación y saldos{% endif %}</h3><p class="dash-caption">{% if indicadores.finanzas.propia %}{{ indicadores.finanzas.cantidad }} cobros propios de los tipos habilitados, en el ciclo seleccionado.{% else %}Cobros recibidos en el ciclo seleccionado; el neto excluye anulaciones administrativas.{% endif %}</p><dl class="dash-grid dash-grid-three">{% for nombre, valor in indicadores.finanzas.tarjetas %}<div class="dash-card"><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl></section>{% endif %}
+  <div class="dash-chart-grid">
+    <section class="dash-chart dash-chart-main" aria-labelledby="dash-level-title">
+      <div class="dash-chart-heading"><div><span class="dash-eyebrow">Distribución académica</span><h3 id="dash-level-title">Inscritos por nivel</h3></div><span class="dash-chart-key"><span aria-hidden="true"></span>Estudiantes inscritos</span></div>
+      {% if indicadores.academico.inscritos %}<ol class="dash-bar-list">
+        {% for fila in indicadores.graficos.niveles %}<li><span class="dash-bar-name">{{ fila.nombre }}</span><span class="dash-bar-track" aria-hidden="true"><span class="dash-bar-fill" style="width: {{ fila.porcentaje }}%"></span></span><strong class="dash-bar-value">{{ fila.total }}</strong></li>{% endfor %}
+      </ol>{% else %}<p class="dash-chart-empty">Todavía no hay estudiantes inscritos formalmente en este ciclo.</p>{% endif %}
+    </section>
+    <section class="dash-chart dash-chart-secondary" aria-labelledby="dash-shift-title">
+      <div class="dash-chart-heading"><div><span class="dash-eyebrow">Distribución académica</span><h3 id="dash-shift-title">Inscritos por jornada</h3></div></div>
+      {% if indicadores.academico.inscritos %}<ol class="dash-shift-list">
+        {% for fila in indicadores.graficos.jornadas %}<li><div class="dash-shift-label"><span>{{ fila.nombre }}</span><strong>{{ fila.total }}</strong></div><span class="dash-bar-track" aria-hidden="true"><span class="dash-bar-fill{% if forloop.counter == 2 %} dash-bar-fill-yellow{% endif %}" style="width: {{ fila.porcentaje }}%"></span></span></li>{% endfor %}
+      </ol>{% else %}<p class="dash-chart-empty">Sin matrículas vigentes para comparar jornadas.</p>{% endif %}
+    </section>
+  </div>
+  {% endif %}
+  {% if indicadores.finanzas %}<section class="dash-compact-section" aria-labelledby="dash-finance-title">
+    <div class="dash-section-heading"><div><h3 id="dash-finance-title">{% if indicadores.finanzas.propia %}Mi recaudación{% else %}Recaudación y saldos{% endif %}</h3><p>{% if indicadores.finanzas.propia %}Cobros propios de los tipos habilitados en el ciclo seleccionado.{% else %}Importes del ciclo seleccionado; el neto excluye anulaciones administrativas.{% endif %}</p></div></div>
+    <dl class="dash-finance-values">{% for nombre, valor in indicadores.finanzas.resumen %}<div><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>
+  </section>{% endif %}
   {% if indicadores.error_financiero %}<p class="dash-error" role="alert">{{ indicadores.error_financiero }}</p>{% endif %}
-  {% if indicadores.caja %}<section class="dash-section dash-cash" aria-labelledby="dash-cash-title"><div class="dash-section-heading"><h3 id="dash-cash-title">Caja General</h3><span class="dash-state">{{ indicadores.caja.estado }}</span></div><p class="dash-caption">Jornada institucional, independiente del ciclo escolar.</p>
-    {% if indicadores.caja.jornada %}<dl class="dash-cash-details"><div><dt>{% if indicadores.caja.activa %}Fecha operativa{% else %}Última jornada{% endif %}</dt><dd>{{ indicadores.caja.jornada.fecha_operativa|date:"d/m/Y" }}</dd></div><div><dt>Apertura</dt><dd>{{ indicadores.caja.jornada.fecha_apertura|date:"d/m/Y H:i" }}</dd></div><div><dt>Último conteo confirmado</dt><dd>{% if indicadores.caja.ultimo %}{{ indicadores.caja.ultimo.tipo }} · {{ indicadores.caja.ultimo.fecha|date:"d/m/Y H:i" }}{% else %}Sin arqueo o control{% endif %}</dd></div></dl>{% else %}<p class="dash-empty">No hay jornadas registradas.</p>{% endif %}
+  {% if indicadores.caja %}<section class="dash-compact-section dash-cash" aria-labelledby="dash-cash-title">
+    <div class="dash-section-heading"><div><h3 id="dash-cash-title">Caja General</h3><p>{% if indicadores.caja.jornada %}Jornada {{ indicadores.caja.jornada.fecha_operativa|date:"d/m/Y" }}{% else %}No hay jornadas registradas{% endif %}</p></div><div class="dash-cash-actions"><span class="dash-state">{{ indicadores.caja.estado }}</span><a href="{% url 'pagos:caja_estado' %}">Abrir Caja General</a></div></div>
     {% if indicadores.caja.fuera_fecha %}<p class="dash-notice">La jornada pendiente pertenece a otra fecha. Los nuevos cobros requieren resolución institucional.</p>{% endif %}
     {% if indicadores.caja.arqueo_con_diferencia %}<p class="dash-notice">Arqueo de cierre con diferencia pendiente de revisión.</p>{% endif %}
     {% if indicadores.caja.control_con_diferencia %}<p class="dash-notice">El último control registra una diferencia. Revisa su evidencia en Caja General.</p>{% endif %}
-    {% if indicadores.caja.cierres_con_incidencias %}<p class="dash-notice">{{ indicadores.caja.cierres_con_incidencias }} cierres autónomos con incidencias registradas. Dirección puede revisar su evidencia en Caja General. Todos los ciclos.</p>{% endif %}{% if indicadores.caja.anulaciones.cantidad %}<p class="dash-notice">{{ indicadores.caja.anulaciones.cantidad }} {% if indicadores.caja.anulaciones.cantidad == 1 %}anulación pendiente{% else %}anulaciones pendientes{% endif %} de conciliación institucional · {{ indicadores.caja.anulaciones.monto|valor_financiero }}. No representa devolución física. Todos los ciclos.</p>{% endif %}
+    {% if indicadores.caja.cierres_con_incidencias %}<p class="dash-notice">{{ indicadores.caja.cierres_con_incidencias }} cierres autónomos con incidencias registradas. Dirección puede revisar su evidencia en Caja General. Todos los ciclos.</p>{% endif %}
+    {% if indicadores.caja.anulaciones.cantidad %}<p class="dash-notice">{{ indicadores.caja.anulaciones.cantidad }} {% if indicadores.caja.anulaciones.cantidad == 1 %}anulación pendiente{% else %}anulaciones pendientes{% endif %} de conciliación institucional · {{ indicadores.caja.anulaciones.monto|valor_financiero }}. No representa devolución física. Todos los ciclos.</p>{% endif %}
   </section>{% endif %}
-  {% if indicadores.accesos %}<section class="dash-section" aria-labelledby="dash-links-title"><h3 id="dash-links-title">Accesos rápidos</h3><nav class="dash-links" aria-label="Accesos rápidos">{% for nombre, url in indicadores.accesos %}{% if nombre != 'Pagos por expediente' and nombre != 'Configuración institucional' %}<a href="{{ url }}">{{ nombre }}{% include "includes/icon.html" with name="arrow-right" %}</a>{% endif %}{% endfor %}</nav></section>{% endif %}
+  {% if indicadores.accesos %}<section class="dash-quick-section" aria-labelledby="dash-links-title"><h3 id="dash-links-title">Accesos rápidos</h3><nav class="dash-links" aria-label="Accesos rápidos">{% for nombre, url in indicadores.accesos %}{% if nombre != 'Pagos por expediente' and nombre != 'Configuración institucional' and nombre != 'Caja General' %}<a href="{{ url }}">{{ nombre }}{% include "includes/icon.html" with name="arrow-right" %}</a>{% endif %}{% endfor %}</nav></section>{% endif %}
 </div>
 {% else %}
 <section class="institution-dashboard" aria-labelledby="modules-title">

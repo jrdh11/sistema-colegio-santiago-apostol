@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.academico.models import CicloEscolar
-from apps.inscripciones.reportes import FiltrosReporteForm, consulta_reporte, puede_consultar_reportes, resumen_reporte
+from apps.inscripciones.reportes import FiltrosReporteForm, consulta_reporte, graficos_inscritos, puede_consultar_reportes, resumen_reporte
 from apps.pagos.anulacion_models import ReversionPago
 from apps.pagos.caja_models import ArqueoCaja, JornadaCaja
 from apps.pagos.caja_policy import puede_consultar_caja
@@ -81,7 +81,19 @@ def _academico(actor, ciclo):
         pendientes=Count("pk", filter=Q(estado_documental="PENDIENTE")),
         sin_configurar=Count("pk", filter=Q(estado_documental="SIN_CONFIGURAR")),
     )
-    return resumen, documentacion
+    graficos = {grafico["titulo"]: grafico["filas"] for grafico in graficos_inscritos(registros)["graficos"]}
+
+    def filas_visibles(titulo, nombres):
+        filas = graficos.get(titulo, [])
+        por_nombre = {fila["nombre"]: fila for fila in filas}
+        return [por_nombre.get(nombre, {"nombre": nombre, "total": 0, "porcentaje": 0}) for nombre in nombres] + [
+            fila for fila in filas if fila["nombre"] not in nombres
+        ]
+
+    return resumen, documentacion, {
+        "niveles": filas_visibles("Nivel", ("Preprimaria", "Primaria", "Básico", "Diversificado")),
+        "jornadas": filas_visibles("Jornada", ("Matutina", "Vespertina")),
+    }
 
 
 def _accesos(actor, ciclo, financiero, finanzas_visibles, caja_visible):
@@ -118,7 +130,7 @@ def indicadores_dashboard(*, actor, parametros):
                  "accesos": _accesos(actual, ciclo, financiero, finanzas_visibles, caja is not None)}
     if ciclo is None:
         return resultado
-    resultado["academico"], resultado["documentacion"] = _academico(actual, ciclo)
+    resultado["academico"], resultado["documentacion"], resultado["graficos"] = _academico(actual, ciclo)
     if finanzas_visibles:
         try:
             finanzas = resumen_financiero_ciclo(actor=actual, ciclo=ciclo, propio=not financiero)
@@ -128,6 +140,7 @@ def indicadores_dashboard(*, actor, parametros):
             recaudacion = finanzas["recaudacion"]
             resultado["finanzas"] = {
                 "propia": not financiero, "cantidad": finanzas["cantidad"],
+                "resumen": [("Neto académico propio" if not financiero else "Neto académico vigente", recaudacion["Neto académico vigente"])],
                 "tarjetas": [(etiqueta, recaudacion[clave]) for tipo, etiqueta, clave in (
                     ("INSCRIPCION", "Inscripciones recibidas", "Inscripciones"),
                     ("MENSUALIDAD", "Mensualidades recibidas", "Mensualidades"),
@@ -138,4 +151,5 @@ def indicadores_dashboard(*, actor, parametros):
                 resultado["finanzas"]["tarjetas"].append(("Mora recibida",recaudacion["Mora"]))
             if financiero:
                 resultado["finanzas"]["tarjetas"] += [("Saldo de inscripción", finanzas["saldo_inscripcion"]), ("Saldo mensual habilitado", finanzas["saldo_mensualidades"])]
+                resultado["finanzas"]["resumen"] += [("Saldo de inscripción", finanzas["saldo_inscripcion"]), ("Saldo mensual habilitado", finanzas["saldo_mensualidades"])]
     return resultado

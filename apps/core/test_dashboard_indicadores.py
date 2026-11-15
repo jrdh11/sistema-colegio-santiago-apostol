@@ -68,8 +68,31 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
         self.assertEqual(datos["documentacion"], {"completos": 1, "pendientes": 2, "sin_configurar": 1})
         for distribucion in datos["academico"]["distribuciones"]:
             self.assertEqual(sum(f["total"] for f in distribucion["filas"]), 4)
-        self.assertContains(respuesta, "Los documentos pueden entregarse posteriormente")
+        self.assertContains(respuesta, "Inscritos por nivel")
+        self.assertNotContains(respuesta, "Expedientes completos")
         revision.refresh_from_db(); self.assertEqual(revision.estado, "INSCRITO")
+
+    def test_graficas_muestran_solo_matriculas_vigentes_del_ciclo(self):
+        preinscrito = self.registrar(nombres="Antecedente ficticio sin pago")
+        preprimaria = self.registrar(nombres="Inscrito ficticio de Preprimaria")
+        primaria = self.registrar(self.primaria, nombres="Inscrito ficticio de Primaria")
+        asegurar_jornada_pruebas(actor=self.direccion)
+        self.pago(preprimaria, str(preprimaria.costo_inscripcion))
+        self.pago(primaria, str(primaria.costo_inscripcion))
+        respuesta = self.panel()
+        datos = respuesta.context["indicadores"]
+        self.assertEqual(datos["academico"]["inscritos"], 2)
+        self.assertEqual(datos["academico"]["preinscritos"], 1)
+        self.assertEqual({fila["nombre"]: fila["total"] for fila in datos["graficos"]["niveles"]},
+                         {"Preprimaria": 1, "Primaria": 1, "Básico": 0, "Diversificado": 0})
+        self.assertEqual({fila["nombre"]: fila["total"] for fila in datos["graficos"]["jornadas"]},
+                         {"Matutina": 2, "Vespertina": 0})
+        self.assertContains(respuesta, "Estudiantes inscritos formalmente")
+        self.assertNotContains(respuesta, preinscrito.estudiante.nombre_completo)
+        vacio = CicloEscolar.objects.create(anio=2028)
+        sin_datos = self.panel(ciclo_escolar=vacio.pk)
+        self.assertEqual(sin_datos.context["indicadores"]["academico"]["inscritos"], 0)
+        self.assertContains(sin_datos, "Todavía no hay estudiantes inscritos formalmente en este ciclo.")
 
     def test_recaudacion_y_saldos_coinciden_con_reportes_con_precision_y_sin_n_mas_uno(self):
         from apps.pagos.caja_services import abrir_caja
