@@ -2,6 +2,8 @@
 from django.core.exceptions import PermissionDenied
 
 from .custodia_policy import puede_ver_operacion
+from .caja_policy import es_direccion_caja
+from .caja_models import MovimientoCaja
 from .custodia_services import situacion_entrega
 
 
@@ -31,6 +33,14 @@ def datos_entrega(*, actor, operacion):
             estado = "Invalidada para recepción — corte desactualizado"
         else:
             estado = "Propuesta histórica — no aceptada"
-        presentadas.append({"propuesta": propuesta, "estado": estado})
+        movimientos = propuesta.movimientos_posteriores
+        if not es_direccion_caja(actor):
+            ids_propios = set(MovimientoCaja.objects.filter(
+                pk__in=[movimiento["id"] for movimiento in movimientos], recibido_por_id=actor.pk,
+            ).values_list("pk", flat=True))
+            movimientos = [movimiento for movimiento in movimientos if movimiento["id"] in ids_propios]
+        presentadas.append({"propuesta": propuesta, "estado": estado,
+                            "movimientos_visibles": movimientos,
+                            "movimientos_count": len(propuesta.movimientos_posteriores)})
     return {"situacion": situacion, "conciliaciones": propuestas,
             "conciliaciones_presentadas": presentadas, "conciliacion_aceptada": aceptada}

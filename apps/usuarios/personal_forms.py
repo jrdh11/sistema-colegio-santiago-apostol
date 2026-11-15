@@ -4,6 +4,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 
 from .caja import HabilitacionCaja
+from .evento_permisos import PERMISOS_EVENTO
 from .personal_policy import puede_administrar_personal, roles_permitidos
 
 
@@ -122,7 +123,6 @@ class ConfirmarCajaForm(PersonalForm):
         if tipo_cobro == "EVENTO":
             self.fields["confirmacion"].label = "Confirmo la autorización independiente para cobrar cuotas extraordinarias"
         self.preparar_campos()
-
     def clean_habilitada(self):
         return self.cleaned_data["habilitada"] == "true"
 
@@ -137,3 +137,21 @@ class ConfirmarCajaForm(PersonalForm):
             # Los envíos anteriores no conceden ni revocan esta autorización.
             datos["permitir_anulaciones"] = None
         return datos
+
+
+class DelegarCierreForm(PersonalForm):
+    accion = forms.ChoiceField(choices=(("HABILITAR", "Habilitar supervisión"),
+                                        ("REVOCAR", "Revocar supervisión")))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.preparar_campos()
+
+
+class DelegarEventoForm(PersonalForm):
+    codigo = forms.ChoiceField(choices=PERMISOS_EVENTO, widget=forms.HiddenInput)
+    accion = forms.ChoiceField(choices=(("HABILITAR", "Habilitar"), ("REVOCAR", "Revocar")))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.preparar_campos()

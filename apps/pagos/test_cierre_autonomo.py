@@ -51,20 +51,16 @@ class CierreAutonomoTests(RegistroHTTPBase):
         jornada = JornadaCaja.objects.get(); self.assertEqual(jornada.abierta_por_id, self.caja.pk)
         arqueo_url = reverse("pagos:caja_arqueo", args=[jornada.pk]); r = client.get(arqueo_url)
         jornada.refresh_from_db(); self.assertEqual(jornada.estado, "ABIERTA")
-        inicio = {"token_operacion": r.context["inicio_form"]["token_operacion"].value(), "confirmado": "on"}
-        self.assertEqual(post(arqueo_url, inicio).status_code, 302)
+        datos = {**cantidades_para_arqueo_pruebas("0.00"),
+                 "token_operacion": r.context["form"]["token_operacion"].value()}
+        self.assertEqual(post(arqueo_url, datos).status_code, 302)
         jornada.refresh_from_db(); self.assertEqual(jornada.estado, "EN_ARQUEO")
         with self.assertRaises(ValidationError): self.cobrar(self.preinscribir(), "1.00")
-        r = client.get(arqueo_url)
-        datos = {**cantidades_para_arqueo_pruebas("0.00"), "token_operacion": r.context["form"]["token_operacion"].value(), "confirmado": "on"}
-        self.assertEqual(post(arqueo_url, datos).status_code, 302)
-        revision = client.get(reverse("pagos:caja_revision", args=[jornada.pk])); form = revision.context["form"]
-        self.assertContains(revision, "Solicitar cierre supervisado")
+        revision = client.get(reverse("pagos:caja_revision", args=[jornada.pk]))
+        self.assertContains(revision, "Cierre pendiente de aprobación")
         cierre = reverse("pagos:caja_cerrar", args=[jornada.pk])
-        datos = {"token_operacion": form["token_operacion"].value(), "arqueo_revisado": form["arqueo_revisado"].value(), "confirmado": "on"}
         self.assertEqual(client.get(cierre).status_code, 405)
-        self.assertEqual(client.post(cierre, datos).status_code, 403)
-        self.assertEqual(post(cierre, datos).status_code, 302); self.assertEqual(post(cierre, datos).status_code, 302)
+        self.assertEqual(client.post(cierre, {}).status_code, 403)
         jornada.refresh_from_db(); self.assertEqual(jornada.estado, "EN_ARQUEO")
         client.force_login(self.direccion)
         decision_url = reverse("pagos:caja_resolver_cierre", args=[jornada.pk]); decision = client.get(decision_url)
@@ -156,8 +152,14 @@ class CierreAutonomoTests(RegistroHTTPBase):
         anterior = ArqueoCaja.objects.filter(pk=original.pk).values().get()
         self.client.force_login(self.caja)
         url = reverse("pagos:caja_revision", args=[antigua.pk]); respuesta = self.client.get(url)
-        self.assertContains(respuesta, self.direccion.username); self.assertContains(respuesta, "sin desglose")
-        form = respuesta.context["form"]; datos = {"token_operacion": form["token_operacion"].value(), "arqueo_revisado": form["arqueo_revisado"].value(), "confirmado": "on"}
+        self.assertContains(respuesta, "Arqueo registrado sin solicitud")
+        self.client.force_login(self.direccion)
+        reporte_historico = self.client.get(reverse("pagos:caja_reporte", args=[antigua.pk]))
+        self.assertContains(reporte_historico, self.direccion.username)
+        self.assertContains(reporte_historico, "sin desglose")
+        self.client.force_login(self.caja)
+        form = self.client.get(url).context["form"]
+        datos = {"token_operacion": form["token_operacion"].value(), "arqueo_revisado": form["arqueo_revisado"].value(), "confirmado": "on"}
         cierre_url = reverse("pagos:caja_cerrar", args=[antigua.pk])
         self.assertEqual(self.client.post(cierre_url, datos).status_code, 200)
         datos["motivo_fuera_fecha"] = "Resolución ficticia de jornada anterior tras verificar efectivo y movimientos"

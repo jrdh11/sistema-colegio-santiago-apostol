@@ -4,7 +4,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,14 +15,16 @@ from django.views.decorators.http import require_http_methods
 from apps.core.context import dashboard_context
 from apps.core.permissions import active_login_required
 
-from .caja import HabilitacionCaja, tiene_habilitacion_caja, ultima_habilitacion_caja
-from .personal_forms import ConfirmarCajaForm, ConfirmarCredencialesForm, CrearPersonalForm, EstadoPersonalForm
+from .caja import DelegacionCierreCaja, HabilitacionCaja, tiene_habilitacion_caja, ultima_habilitacion_caja
+from .evento_permisos import DelegacionPermisoEvento, PERMISOS_EVENTO
+from .personal_forms import ConfirmarCajaForm, ConfirmarCredencialesForm, CrearPersonalForm, DelegarCierreForm, DelegarEventoForm, EstadoPersonalForm
 from .personal_policy import (
     exigir_administracion_personal, exigir_habilitacion_caja, personal_autorizado,
-    puede_administrar_personal, puede_habilitar_caja, rol_personal,
+    puede_administrar_personal, puede_delegar_cierre, puede_delegar_evento, puede_habilitar_caja, rol_personal,
 )
 from .personal_services import (
-    cambiar_estado_personal, crear_personal, habilitar_caja_personal, restablecer_credenciales_personal,
+    cambiar_estado_personal, crear_personal, delegar_cierre_personal, delegar_evento_personal,
+    habilitar_caja_personal, restablecer_credenciales_personal,
 )
 
 
@@ -47,14 +49,40 @@ def _cuenta(request, pk, operacion):
     return cuenta
 
 
-def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caja_mensualidad=None, form_caja_evento=None):
+def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caja_mensualidad=None,
+                     form_caja_evento=None, form_supervision=None, form_evento=None):
     caja_habilitada = tiene_habilitacion_caja(cuenta)
     caja_mensualidad_habilitada = tiene_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
     ultima_evento = ultima_habilitacion_caja(cuenta,"EVENTO")
     ultima_caja = ultima_habilitacion_caja(cuenta)
     ultima_mensualidad = ultima_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
+    delegacion_eventos = puede_delegar_evento(request.user, cuenta)
+    codigos_individuales = set()
+    historial_eventos = {}
+    if delegacion_eventos:
+        codigos_individuales = set(cuenta.user_permissions.filter(
+            content_type__app_label="usuarios", content_type__model="usuario",
+            codename__in=[codigo for codigo, _ in PERMISOS_EVENTO],
+        ).values_list("codename", flat=True))
+        for evidencia in DelegacionPermisoEvento.objects.filter(usuario=cuenta).select_related("autorizado_por"):
+            historial_eventos.setdefault(evidencia.codigo, evidencia)
+    permisos_evento = [
+        {"codigo": codigo, "etiqueta": etiqueta, "habilitado": codigo in codigos_individuales,
+         "ultima": historial_eventos.get(codigo)}
+        for codigo, etiqueta in PERMISOS_EVENTO
+    ] if delegacion_eventos else []
     return _context(
         request, cuenta=cuenta, rol_cuenta=rol_personal(cuenta),
+        puede_delegar_cierre=puede_delegar_cierre(request.user, cuenta),
+        puede_delegar_evento=delegacion_eventos,
+        permisos_evento=permisos_evento,
+        form_evento=form_evento or DelegarEventoForm(),
+        supervision_habilitada=cuenta.user_permissions.filter(
+            content_type__app_label="usuarios", content_type__model="usuario",
+            codename="aprobar_cierre_caja",
+        ).exists(),
+        ultima_delegacion_cierre=DelegacionCierreCaja.objects.filter(usuario=cuenta).first(),
+        form_supervision=form_supervision or DelegarCierreForm(),
         form_estado=form_estado or EstadoPersonalForm(actor=request.user, cuenta=cuenta),
         puede_gestionar_estado=puede_administrar_personal(request.user, "estado", cuenta),
         puede_restablecer=puede_administrar_personal(request.user, "credenciales", cuenta),
@@ -219,3 +247,54 @@ def caja_mensualidad(request, pk):
 @sensitive_post_parameters()
 def caja_evento(request, pk):
     return _cambiar_caja(request, pk, "EVENTO")
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("POST",))
+@sensitive_post_parameters()
+def supervision_cierre(request, pk):
+    cuenta = _cuenta(request, pk, "consultar")
+    if not puede_delegar_cierre(request.user, cuenta):
+        raise PermissionDenied
+    form = DelegarCierreForm(request.POST)
+    if form.is_valid():
+        try:
+            habilitada = form.cleaned_data["accion"] == "HABILITAR"
+            delegar_cierre_personal(actor=request.user, objetivo_pk=cuenta.pk,
+                                    habilitada=habilitada)
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            messages.success(request, "Supervisión de cierres habilitada." if habilitada else
+                             "Supervisión de cierres revocada.")
+            return redirect("personal:detalle", pk=cuenta.pk)
+    return render(request, "usuarios/personal/detalle.html", _detalle_context(
+        request, cuenta, form_supervision=form,
+    ), status=400)
+
+
+@_personal_required("consultar")
+@never_cache
+@require_http_methods(("POST",))
+@sensitive_post_parameters()
+def eventos(request, pk):
+    cuenta = _cuenta(request, pk, "consultar")
+    if not puede_delegar_evento(request.user, cuenta):
+        raise PermissionDenied
+    form = DelegarEventoForm(request.POST)
+    if form.is_valid():
+        try:
+            habilitada = form.cleaned_data["accion"] == "HABILITAR"
+            delegar_evento_personal(
+                actor=request.user, objetivo_pk=cuenta.pk,
+                codigo=form.cleaned_data["codigo"], habilitada=habilitada,
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            messages.success(request, "Permiso de cuota extraordinaria actualizado.")
+            return redirect("personal:detalle", pk=cuenta.pk)
+    return render(request, "usuarios/personal/detalle.html", _detalle_context(
+        request, cuenta, form_evento=form,
+    ), status=400)

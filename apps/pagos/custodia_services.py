@@ -5,6 +5,7 @@ import json
 import uuid
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, HASH_SESSION_KEY, get_user_model
@@ -247,10 +248,18 @@ def situacion_entrega(*, actor, operacion):
     if not puede_ver_operacion(actor, operacion):
         raise PermissionDenied
     situacion = _situacion_entrega(operacion, operacion.jornada)
-    situacion["movimientos"] = list(MovimientoCaja.objects.filter(pk__in=[m["id"] for m in situacion["posteriores"]]).select_related("recibido_por").order_by("pk"))
+    movimientos = MovimientoCaja.objects.filter(pk__in=[m["id"] for m in situacion["posteriores"]]).select_related("recibido_por").order_by("pk")
+    if not es_direccion_caja(actor):
+        movimientos = movimientos.filter(recibido_por_id=actor.pk)
+    situacion["movimientos"] = list(movimientos)
     propuesta = operacion.conciliaciones.select_related("registrado_por", "operacion").first()
     situacion["propuesta"] = propuesta
     situacion["propuesta_vigente"] = bool(propuesta and situacion["coherente"] and propuesta.corte_huella == situacion["huella"] and propuesta.corte == situacion["corte"])
+    if not es_direccion_caja(actor):
+        situacion["posteriores"] = [None] * len(situacion["posteriores"])
+        situacion.pop("corte")
+        situacion.pop("huella")
+        situacion["propuesta"] = SimpleNamespace(pk=propuesta.pk, identificador=propuesta.identificador) if propuesta else None
     return situacion
 
 

@@ -18,7 +18,8 @@ from apps.core.context import dashboard_context
 from apps.core.permissions import active_login_required
 
 from .caja_forms import (
-    AperturaCajaForm, ArqueoCajaForm, CierreCajaForm, FiltrosCajaForm, RangoCajaForm,
+    AperturaCajaForm, ArqueoCierreUnificadoForm, CompletarSolicitudCierreForm,
+    CierreCajaForm, FiltrosCajaForm, RangoCajaForm,
     DecisionCierreForm, CancelarCierreForm, CorteCajaForm, RetiroCajaForm,
     EvidenciaDepositoForm, AutorizacionFondoForm,
 )
@@ -29,7 +30,8 @@ from .caja_policy import (
 )
 from .caja_services import (
     abrir_caja, cerrar_caja, jornadas_visibles, movimientos_visibles,
-    iniciar_arqueo_cierre, registrar_arqueo, reportes_rango, resumen_jornada,
+    reportes_rango, resumen_jornada,
+    registrar_arqueo_y_solicitar_cierre,
     solicitar_cierre_caja, cancelar_procedimiento_cierre, rechazar_cierre_caja, fondo_apertura_propuesto,
 )
 from .caja_control_services import datos_corte, registrar_corte, registrar_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
@@ -59,7 +61,7 @@ def _jornada(request, pk):
     return get_object_or_404(jornadas_visibles(request.user).select_related("abierta_por", "cerrada_por"), pk=pk)
 
 
-def _emitir_token(request, accion, jornada=None):
+def _emitir_token(request, accion, jornada=None, solicitud=None):
     ahora = time.time()
     tokens = {
         key: value for key, value in request.session.get(SESSION_TOKENS, {}).items()
@@ -70,12 +72,13 @@ def _emitir_token(request, accion, jornada=None):
     tokens[token] = {
         "actor": request.user.pk, "accion": accion,
         "jornada": jornada.pk if jornada else None, "emitido": ahora,
+        "solicitud": str(solicitud) if solicitud else None,
     }
     request.session[SESSION_TOKENS] = tokens
     return token
 
 
-def _token_valido(request, token, accion, jornada=None):
+def _token_valido(request, token, accion, jornada=None, solicitud=None):
     try:
         token = str(uuid.UUID(str(token)))
     except (ValueError, TypeError, AttributeError):
@@ -84,6 +87,7 @@ def _token_valido(request, token, accion, jornada=None):
     return bool(
         registro.get("actor") == request.user.pk and registro.get("accion") == accion
         and registro.get("jornada") == (jornada.pk if jornada else None)
+        and registro.get("solicitud") == (str(solicitud) if solicitud else None)
         and 0 <= time.time() - registro.get("emitido", 0) <= TOKEN_LIFETIME
     )
 
@@ -105,13 +109,13 @@ def estado(request):
     _exigir_consulta(request.user)
     jornadas = jornadas_visibles(request.user).select_related("abierta_por", "cerrada_por")
     jornada = jornadas.filter(estado__in=("ABIERTA", "EN_ARQUEO")).first()
-    recientes = jornadas.filter(estado="CERRADA").order_by("-fecha_apertura", "-pk")[:10]
+    recientes = jornadas.filter(estado="CERRADA").order_by("-fecha_apertura", "-pk")[:10] if es_direccion_caja(request.user) else ()
     from .custodia_policy import puede_control_caja, puede_inicializar_custodia, puede_operar_custodia
     from .custodia_models import OperacionConteoCaja
     from .custodia_models import EventoCustodiaCaja
     from .custodia_services import custodia_actual, operaciones_visibles
     custodia = custodia_actual(jornada) if jornada else None
-    consulta_global = es_direccion_caja(request.user) or puede_aprobar_cierre(request.user)
+    consulta_global = es_direccion_caja(request.user)
     cortes = CorteCaja.objects.filter(jornada=jornada).select_related("registrado_por") if jornada else CorteCaja.objects.none()
     retiros = MovimientoCaja.objects.filter(jornada=jornada).exclude(tipo_retiro="").select_related("recibido_por", "evidencia_deposito") if jornada else MovimientoCaja.objects.none()
     if not consulta_global:
@@ -120,6 +124,14 @@ def estado(request):
     operaciones_caja = list(operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor").order_by("-fecha_inicio")[:20]) if jornada else []
     entrega_pendiente = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="ENTREGA", estado__in=("BORRADOR", "PENDIENTE"), vence_en__gt=timezone.now()).only("vence_en", "iniciado_por_id", "receptor_id", "identificador").first() if jornada else None
     corte_pendiente = datos_corte(jornada) if jornada and jornada.estado == "ABIERTA" and jornada.fecha_operativa == timezone.localdate() and puede_abrir_caja(request.user) else None
+    solicitud_pendiente = SolicitudCierreCaja.objects.filter(jornada=jornada, estado="PENDIENTE").select_related(
+        "solicitado_por", "arqueo", "arqueo__contado_por",
+    ).first() if jornada else None
+    puede_decidir_cierre = bool(
+        solicitud_pendiente and puede_aprobar_cierre(request.user)
+        and request.user.pk not in (solicitud_pendiente.solicitado_por_id,
+                                    solicitud_pendiente.arqueo.contado_por_id)
+    )
     return render(request, "pagos/caja/estado.html", _context(
         request, jornada=jornada,
         resumen=resumen_jornada(actor=request.user, jornada=jornada) if jornada else None,
@@ -132,7 +144,14 @@ def estado(request):
         entrega_pendiente=entrega_pendiente,
         puede_ver_entrega=bool(entrega_pendiente and (es_direccion_caja(request.user) or request.user.pk in (entrega_pendiente.iniciado_por_id, entrega_pendiente.receptor_id))),
         custodia_inicial=EventoCustodiaCaja.objects.filter(jornada=jornada, tipo="INICIALIZACION").select_related("responsable", "registrado_por").first() if jornada and es_direccion_caja(request.user) else None,
-        solicitud_pendiente=SolicitudCierreCaja.objects.filter(jornada=jornada, estado="PENDIENTE").select_related("solicitado_por").first() if jornada else None,
+        solicitud_pendiente=solicitud_pendiente,
+        mostrar_solicitud_cierre=bool(solicitud_pendiente and (
+            puede_decidir_cierre or request.user.pk in (
+                solicitud_pendiente.solicitado_por_id, solicitud_pendiente.arqueo.contado_por_id,
+            )
+        )),
+        puede_decidir_cierre=puede_decidir_cierre,
+        token_supervision=_emitir_token(request, "SUPERVISAR", jornada, solicitud_pendiente.identificador) if puede_decidir_cierre else None,
         cortes=cortes.order_by("-fecha")[:5],
         retiros=retiros.order_by("-fecha")[:10],
         fondo_minimo=FONDO_MINIMO,
@@ -189,6 +208,8 @@ def abrir(request):
 def movimientos(request):
     _exigir_consulta(request.user)
     jornada = _jornada(request, request.GET["jornada"]) if request.GET.get("jornada", "").isdigit() else None
+    if jornada and not es_direccion_caja(request.user) and jornada.fecha_operativa != timezone.localdate():
+        raise PermissionDenied
     registros = movimientos_visibles(request.user, jornada=jornada)
     direccion = es_direccion_caja(request.user)
     ids_cajeros = registros.order_by().values_list("recibido_por_id", flat=True).distinct()
@@ -237,65 +258,83 @@ def arqueo(request, pk):
     if not puede_arqueo(request.user):
         raise PermissionDenied
     jornada = _jornada(request, pk)
-    if request.method == "GET" and jornada.estado == "CERRADA":
+    if jornada.estado == "CERRADA":
         return redirect("pagos:caja_reporte", pk=jornada.pk)
+    if SolicitudCierreCaja.objects.filter(jornada=jornada, estado="PENDIENTE").exists():
+        return redirect("pagos:caja_revision", pk=jornada.pk)
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
-    reenvio_inicio = request.method == "POST" and _token_valido(request, request.POST.get("token_operacion"), "INICIAR_ARQUEO", jornada)
-    if jornada.estado == "ABIERTA" or reenvio_inicio:
-        from .custodia_forms import IniciarControlForm
-        inicio_form = IniciarControlForm(
+    ultimo = resumen.get("ultimo_arqueo")
+    fuera_fecha = jornada.fecha_operativa != timezone.localdate()
+    if jornada.estado == "EN_ARQUEO" and ultimo is not None:
+        if request.method == "GET":
+            token = _emitir_token(request, "COMPLETAR_CIERRE", jornada)
+        form = CompletarSolicitudCierreForm(
             request.POST if request.method == "POST" else None,
-            initial={"token_operacion": _emitir_token(request, "INICIAR_ARQUEO", jornada)} if request.method == "GET" else None,
+            incidencias=bool(ultimo.diferencia or resumen["hay_incidencias_reversion"]),
+            fuera_fecha=fuera_fecha,
+            initial={"token_operacion": token, "arqueo_revisado": ultimo.identificador,
+                     "observaciones": ultimo.observaciones} if request.method == "GET" else None,
         )
         if request.method == "POST":
-            _validar_envio(request, inicio_form)
-            if not _token_valido(request, request.POST.get("token_operacion"), "INICIAR_ARQUEO", jornada):
-                inicio_form.add_error(None, "La solicitud expiró. Abre un formulario nuevo.")
-            if inicio_form.is_valid():
+            _validar_envio(request, form)
+            if not _token_valido(request, request.POST.get("token_operacion"), "COMPLETAR_CIERRE", jornada):
+                form.add_error(None, "La solicitud expiró. Actualiza el formulario.")
+            if form.is_valid():
                 try:
-                    iniciar_arqueo_cierre(actor=request.user, jornada=jornada, confirmado=inicio_form.cleaned_data["confirmado"])
+                    solicitar_cierre_caja(
+                        actor=request.user, jornada=jornada, confirmado=True,
+                        confirmar_incidencias=bool(ultimo.diferencia or resumen["hay_incidencias_reversion"]),
+                        observaciones=form.cleaned_data["observaciones"],
+                        motivo_fuera_fecha=form.cleaned_data["motivo_fuera_fecha"],
+                        arqueo_revisado=form.cleaned_data["arqueo_revisado"],
+                        token_operacion=form.cleaned_data["token_operacion"],
+                    )
                 except ValidationError as error:
-                    inicio_form.add_error(None, error.messages)
+                    form.add_error(None, error.messages)
                 else:
-                    return redirect("pagos:caja_arqueo", pk=jornada.pk)
-        return render(request, "pagos/caja/arqueo.html", _context(request, jornada=jornada, resumen=resumen, inicio_form=inicio_form, arqueos=_arqueos(jornada)))
-    # El corte se guarda en la sesión, ligado al token del actor; no se toma del POST.
+                    return redirect("pagos:caja_revision", pk=jornada.pk)
+        return render(request, "pagos/caja/arqueo.html", _context(
+            request, jornada=jornada, resumen=resumen, completar_form=form,
+            fuera_fecha=fuera_fecha,
+        ))
+    # La huella queda en la sesión, ligada al actor y al token; el POST no la decide.
     if request.method == "GET":
         from .custodia_services import _corte_actual
-        token = _emitir_token(request, "ARQUEO", jornada)
+        token = _emitir_token(request, "ARQUEO_CIERRE", jornada)
         tokens = request.session[SESSION_TOKENS]
         tokens[token]["corte"] = _corte_actual(jornada)[1]
         request.session[SESSION_TOKENS] = tokens
-    form = ArqueoCajaForm(
+    form = ArqueoCierreUnificadoForm(
         request.POST if request.method == "POST" else None, esperado=resumen["efectivo_esperado"],
+        conciliacion_pendiente=resumen["hay_incidencias_reversion"], fuera_fecha=fuera_fecha,
         initial={"token_operacion": token} if request.method == "GET" else None,
     )
     if request.method == "POST":
         _validar_envio(request, form)
-        if not _token_valido(request, request.POST.get("token_operacion"), "ARQUEO", jornada):
+        if not _token_valido(request, request.POST.get("token_operacion"), "ARQUEO_CIERRE", jornada):
             form.add_error(None, "La solicitud expiró o no es válida. Abre un formulario nuevo.")
         if form.is_valid():
             try:
-                registro, creado = registrar_arqueo(
+                registrar_arqueo_y_solicitar_cierre(
                     actor=request.user, jornada=jornada, desglose=form.cleaned_data["desglose"],
                     token_operacion=form.cleaned_data["token_operacion"], observaciones=form.cleaned_data["observaciones"],
-                    confirmado=form.cleaned_data["confirmado"],
+                    motivo_fuera_fecha=form.cleaned_data["motivo_fuera_fecha"],
                     corte_revisado=request.session.get(SESSION_TOKENS, {}).get(str(form.cleaned_data["token_operacion"]), {}).get("corte", ""),
                 )
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:
-                messages.success(request, "Arqueo registrado; los cobros están detenidos." if creado else "Este arqueo ya fue registrado.")
+                messages.success(request, "Arqueo registrado y cierre pendiente de aprobación.")
                 return redirect("pagos:caja_revision", pk=jornada.pk)
     return render(request, "pagos/caja/arqueo.html", _context(
-        request, jornada=jornada, resumen=resumen, form=form, arqueos=_arqueos(jornada),
+        request, jornada=jornada, resumen=resumen, form=form, fuera_fecha=fuera_fecha,
     ))
 
 
 def _render_revision(request, jornada, form=None):
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
     ultimo = resumen.get("ultimo_arqueo")
-    incidencias = bool(ultimo and (ultimo.diferencia != 0 or resumen["por_conciliar"] != 0))
+    incidencias = bool(ultimo and (ultimo.diferencia != 0 or resumen["hay_incidencias_reversion"]))
     fuera_fecha = jornada.fecha_operativa != timezone.localdate()
     puede_cerrar = (
         jornada.estado == "EN_ARQUEO" and ultimo is not None
@@ -336,7 +375,7 @@ def cerrar(request, pk):
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
     ultimo = resumen.get("ultimo_arqueo")
     form = CierreCajaForm(
-        request.POST, incidencias=bool(ultimo and (ultimo.diferencia != 0 or resumen["por_conciliar"] != 0)),
+        request.POST, incidencias=bool(ultimo and (ultimo.diferencia != 0 or resumen["hay_incidencias_reversion"])),
         fuera_fecha=jornada.fecha_operativa != timezone.localdate(),
     )
     _validar_envio(request, form)
@@ -373,28 +412,28 @@ def resolver_cierre(request, pk):
     if solicitud.solicitado_por_id == request.user.pk or solicitud.arqueo.contado_por_id == request.user.pk:
         raise PermissionDenied
     form = DecisionCierreForm(request.POST if request.method == "POST" else None,
-                             initial={"token_operacion": _emitir_token(request, "SUPERVISAR", jornada)} if request.method == "GET" else None)
+                             initial={"token_operacion": _emitir_token(request, "SUPERVISAR", jornada, solicitud.identificador)} if request.method == "GET" else None)
     if request.method == "POST":
         _validar_envio(request, form)
-        if not _token_valido(request, request.POST.get("token_operacion"), "SUPERVISAR", jornada):
+        if not _token_valido(request, request.POST.get("token_operacion"), "SUPERVISAR", jornada, solicitud.identificador):
             form.add_error(None, "Actualiza la revisión antes de decidir.")
         if form.is_valid():
             try:
                 if form.cleaned_data["decision"] == "APROBAR":
-                    cerrar_caja(actor=request.user, jornada=jornada, confirmado=form.cleaned_data["confirmado"],
+                    cerrar_caja(actor=request.user, jornada=jornada, confirmado=True,
                                 solicitud=solicitud.identificador, arqueo_revisado=solicitud.arqueo.identificador,
                                 confirmar_incidencias=solicitud.confirmar_incidencias,
                                 observaciones=solicitud.observaciones, motivo_fuera_fecha=solicitud.motivo_fuera_fecha)
                 else:
                     rechazar_cierre_caja(actor=request.user, solicitud=solicitud.identificador,
-                                         motivo=form.cleaned_data["motivo"], confirmado=form.cleaned_data["confirmado"])
+                                         motivo=form.cleaned_data["motivo"], confirmado=True)
             except ValidationError as error:
                 form.add_error(None, error.messages)
             else:
                 messages.success(request, "Decisión de cierre registrada.")
                 return redirect("pagos:caja_estado")
     return render(request, "pagos/caja/decision.html", _context(request, jornada=jornada, solicitud=solicitud,
-                  resumen=resumen_jornada(actor=request.user, jornada=jornada), form=form))
+                  resumen=resumen_jornada(actor=request.user, jornada=jornada, supervision=True), form=form))
 
 
 @active_login_required
@@ -512,7 +551,9 @@ def deposito(request, identificador):
                 form.add_error(None, error.messages)
             else:
                 messages.success(request, "Evidencia bancaria registrada.")
-                return redirect("pagos:caja_reporte", pk=retiro_registrado.jornada_id)
+                if es_direccion_caja(request.user) or retiro_registrado.jornada.fecha_operativa == timezone.localdate():
+                    return redirect("pagos:caja_reporte", pk=retiro_registrado.jornada_id)
+                return redirect("pagos:caja_estado")
     return render(request, "pagos/caja/accion.html", _context(request, jornada=retiro_registrado.jornada,
                   retiro_registrado=retiro_registrado,
                   form=form, titulo="Registrar evidencia del depósito", boton="Confirmar evidencia"))
@@ -552,8 +593,10 @@ def fondo_excepcional(request):
 def reporte(request, pk):
     _exigir_consulta(request.user)
     jornada = _jornada(request, pk)
+    if not es_direccion_caja(request.user) and jornada.estado == JornadaCaja.Estado.CERRADA and jornada.fecha_operativa != timezone.localdate():
+        raise PermissionDenied
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
-    consulta_global = es_direccion_caja(request.user) or puede_aprobar_cierre(request.user)
+    consulta_global = es_direccion_caja(request.user)
     cortes = CorteCaja.objects.filter(jornada=jornada).select_related("registrado_por").order_by("fecha", "pk")
     retiros = MovimientoCaja.objects.filter(jornada=jornada).exclude(tipo_retiro="").select_related("recibido_por", "evidencia_deposito").order_by("fecha", "pk")
     solicitudes = SolicitudCierreCaja.objects.filter(jornada=jornada).select_related("solicitado_por", "decidido_por", "arqueo").order_by("fecha_solicitud")
@@ -574,7 +617,7 @@ def reporte(request, pk):
     return render(request, "pagos/caja/reporte.html", _context(
         request, jornada=jornada, resumen=resumen,
         movimientos=movimientos_visibles(request.user, jornada=jornada).order_by("fecha", "pk"),
-        arqueos=_arqueos(jornada),
+        arqueos=_arqueos(jornada) if consulta_global else _arqueos(jornada).filter(contado_por=request.user),
         operaciones_caja=operaciones,
         custodia_inicial=EventoCustodiaCaja.objects.filter(jornada=jornada, tipo="INICIALIZACION").select_related("responsable", "registrado_por").first() if es_direccion_caja(request.user) else None,
         cortes=cortes, retiros=retiros, solicitudes_cierre=solicitudes,
@@ -589,8 +632,8 @@ def imprimir_corte(request, pk, identificador):
     jornada = _jornada(request, pk)
     corte = get_object_or_404(CorteCaja.objects.select_related("registrado_por"), jornada=jornada,
                               identificador=identificador)
-    if not (es_direccion_caja(request.user) or puede_aprobar_cierre(request.user)
-            or corte.registrado_por_id == request.user.pk):
+    if not (es_direccion_caja(request.user) or
+            corte.registrado_por_id == request.user.pk and jornada.fecha_operativa == timezone.localdate()):
         raise PermissionDenied
     return render(request, "pagos/caja/documento.html", {
         "titulo": "Corte de Caja General", "jornada": jornada,
@@ -608,7 +651,8 @@ def imprimir_corte(request, pk, identificador):
 @never_cache
 @require_GET
 def imprimir_cierre(request, pk):
-    _exigir_consulta(request.user)
+    if not es_direccion_caja(request.user):
+        raise PermissionDenied
     jornada = _jornada(request, pk)
     if jornada.estado != JornadaCaja.Estado.CERRADA or not jornada.arqueo_cierre_id:
         raise PermissionDenied
@@ -630,7 +674,8 @@ def imprimir_cierre(request, pk):
 @never_cache
 @require_GET
 def reporte_intervalo(request):
-    _exigir_consulta(request.user)
+    if not es_direccion_caja(request.user):
+        raise PermissionDenied
     parametros = request.GET.copy()
     if not parametros:
         parametros["desde"] = timezone.localdate().isoformat()

@@ -1,5 +1,23 @@
-<dl class="caja-summary"><div><dt>Fondo inicial trasladado</dt><dd>Q{{ datos.fondo_inicial|floatformat:"2u" }}</dd></div><div><dt>Ingresos brutos</dt><dd>Q{{ datos.ingresos_brutos|floatformat:"2u" }}</dd></div><div class="caja-summary-main"><dt>Efectivo esperado</dt><dd>Q{{ datos.efectivo_esperado|floatformat:"2u" }}</dd></div><div><dt>Inscripciones</dt><dd>Q{{ datos.ingresos_inscripcion|floatformat:"2u" }}</dd></div><div><dt>Mensualidades</dt><dd>Q{{ datos.ingresos_mensualidad|floatformat:"2u" }}</dd></div><div><dt>Cuotas extraordinarias / eventos</dt><dd>Q{{ datos.ingresos_evento|default:0|floatformat:"2u" }}</dd></div><div><dt>Retiros para depósito</dt><dd>Q{{ datos.retiros_deposito|default:0|floatformat:"2u" }}</dd></div><div><dt>Pagos a proveedores</dt><dd>Q{{ datos.retiros_proveedor|default:0|floatformat:"2u" }}</dd></div>{% if datos.ultimo_arqueo %}<div><dt>Último conteo físico</dt><dd>Q{{ datos.ultimo_arqueo.total_contado|floatformat:"2u" }}</dd></div><div><dt>Diferencia del conteo</dt><dd>Q{{ datos.ultimo_arqueo.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=datos.ultimo_arqueo.diferencia %}</dd></div>{% elif datos.arqueo %}<div><dt>Conteo físico al cierre</dt><dd>Q{{ datos.arqueo.total_contado|floatformat:"2u" }}</dd></div><div><dt>Diferencia al cierre</dt><dd>Q{{ datos.arqueo.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=datos.arqueo.diferencia %}</dd></div>{% endif %}{% if datos.ultima_operacion %}<div><dt>Última operación</dt><dd class="caja-last-operation">{{ datos.ultima_operacion|date:"d/m/Y H:i" }}</dd></div>{% endif %}</dl>
-<dl class="caja-summary caja-reconciliation"><div><dt>Anulaciones administrativas</dt><dd>Q{{ datos.importe_reversiones|floatformat:"2u" }}</dd></div><div><dt>Neto administrativo</dt><dd>Q{{ datos.neto_academico|floatformat:"2u" }}</dd></div><div><dt>Por conciliar</dt><dd>Q{{ datos.por_conciliar|floatformat:"2u" }}</dd></div></dl>
-<p class="field-help caja-summary-note">Las anulaciones administrativas no descuentan efectivo de la caja.</p>
-
+<dl class="caja-summary">
+  <div><dt>Fondo inicial trasladado</dt><dd>Q{{ datos.fondo_inicial|floatformat:"2u" }}</dd></div>
+  {% if datos.es_direccion or es_direccion_caja %}
+    <div><dt>{% if datos.es_periodo %}Ingresos acumulados del período{% else %}Ingresos de la jornada{% endif %}</dt><dd>Q{{ datos.ingresos_brutos|floatformat:"2u" }}</dd></div>
+  {% else %}
+    <div><dt>Mis ingresos del día</dt><dd>Q{{ datos.mis_ingresos_dia|floatformat:"2u" }}</dd></div>
+  {% endif %}
+  <div class="caja-summary-main"><dt>Efectivo esperado de la caja compartida</dt><dd>Q{{ datos.efectivo_esperado|floatformat:"2u" }}</dd></div>
+  <div><dt>Inscripciones{% if not datos.es_direccion and not es_direccion_caja %} cobradas por mí hoy{% endif %}</dt><dd>Q{{ datos.ingresos_inscripcion|floatformat:"2u" }}</dd></div>
+  <div><dt>Mensualidades{% if not datos.es_direccion and not es_direccion_caja %} cobradas por mí hoy{% endif %}</dt><dd>Q{{ datos.ingresos_mensualidad|floatformat:"2u" }}</dd></div>
+  <div><dt>Cuotas extraordinarias / eventos{% if not datos.es_direccion and not es_direccion_caja %} cobrados por mí hoy{% endif %}</dt><dd>Q{{ datos.ingresos_evento|default:0|floatformat:"2u" }}</dd></div>
+  <div><dt>Retiros para depósito de la caja compartida</dt><dd>Q{{ datos.retiros_deposito|default:0|floatformat:"2u" }}</dd></div>
+  {% if datos.retiros_proveedor %}<div><dt>Pagos a proveedores históricos de la caja</dt><dd>Q{{ datos.retiros_proveedor|floatformat:"2u" }}</dd></div>{% endif %}
+  {% if datos.ultimo_arqueo %}
+    <div><dt>Último conteo físico</dt><dd>Q{{ datos.ultimo_arqueo.total_contado|floatformat:"2u" }}</dd></div>
+    <div><dt>Diferencia del conteo</dt><dd>Q{{ datos.ultimo_arqueo.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=datos.ultimo_arqueo.diferencia %}</dd></div>
+  {% elif datos.arqueo %}
+    <div><dt>Conteo físico al cierre</dt><dd>Q{{ datos.arqueo.total_contado|floatformat:"2u" }}</dd></div>
+    <div><dt>Diferencia al cierre</dt><dd>Q{{ datos.arqueo.diferencia|floatformat:"2u" }}{% include "pagos/caja/includes/resultado_conteo.html" with valor=datos.arqueo.diferencia %}</dd></div>
+  {% endif %}
+  {% if datos.ultima_operacion %}<div><dt>Última operación visible</dt><dd class="caja-last-operation">{{ datos.ultima_operacion|date:"d/m/Y H:i" }}</dd></div>{% endif %}
+</dl>
 {% if datos.ultimo_arqueo.diferencia or datos.arqueo.diferencia %}<p class="field-help caja-summary-note">La diferencia corresponde a la caja compartida; no se atribuye a un cajero.</p>{% endif %}

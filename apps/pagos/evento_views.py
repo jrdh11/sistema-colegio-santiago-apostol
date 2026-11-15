@@ -13,7 +13,7 @@ from . import evento_services as svc,evento_policy as policy
 
 def contexto(request,**kw):
     if not policy.consultar(request.user): raise PermissionDenied
-    return {**dashboard_context(request),"modulo_actual":"estado-cuenta", "admin_eventos":policy.administrar(request.user),"secretaria_eventos":policy.rol(request.user,("Secretaría",)),"cobrar_eventos":policy.cobrar(request.user),"direccion_eventos":policy.direccion(request.user),**kw}
+    return {**dashboard_context(request),"modulo_actual":"estado-cuenta", "crear_eventos":policy.crear(request.user),"editar_eventos":policy.editar(request.user),"publicar_eventos":policy.publicar(request.user),"participar_eventos":policy.registrar_participacion(request.user),"cobrar_eventos":policy.cobrar(request.user),"direccion_eventos":policy.direccion(request.user),**kw}
 
 @active_login_required
 @never_cache
@@ -25,7 +25,7 @@ def listado(request):
 @never_cache
 @require_http_methods(("GET","POST"))
 def editar(request,pk=None):
-    if not policy.administrar(request.user):raise PermissionDenied
+    if not (policy.editar(request.user) if pk else policy.crear(request.user)):raise PermissionDenied
     e=get_object_or_404(Evento,pk=pk,estado="BORRADOR") if pk else None
     initial={k:getattr(e,k) for k in svc.CAMPOS} if e else {"voluntaria":True}
     if e:initial.update(version=e.version,ofertas=list(e.ofertas.all()))
@@ -51,6 +51,7 @@ def detalle(request,pk):
 @never_cache
 @require_http_methods(("GET","POST"))
 def publicar(request,pk):
+    if not policy.publicar(request.user):raise PermissionDenied
     e=get_object_or_404(Evento,pk=pk)
     vista=svc.preview(actor=request.user,evento=e)
     form=ConfirmacionForm(request.POST if request.method=="POST" else None,initial={"token":vista["token"]})
@@ -64,6 +65,7 @@ def publicar(request,pk):
 @never_cache
 @require_POST
 def accion(request,pk):
+    if not policy.editar(request.user):raise PermissionDenied
     e=get_object_or_404(Evento,pk=pk);contexto(request)
     form=AccionForm(request.POST)
     if form.is_valid():
@@ -76,6 +78,7 @@ def accion(request,pk):
 @never_cache
 @require_POST
 def participar(request,pk):
+    if not policy.registrar_participacion(request.user):raise PermissionDenied
     s=get_object_or_404(SolicitudEvento,pk=pk);contexto(request)
     form=AccionForm(request.POST)
     if form.is_valid():

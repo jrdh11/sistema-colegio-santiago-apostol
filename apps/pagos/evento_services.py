@@ -26,7 +26,7 @@ def motivo_valido(motivo): return _texto(motivo,2000,"Indica un motivo.",obligat
 
 def guardar(*,actor,datos,ofertas=(),evento=None,version=None):
     with _transaccion_caja():
-        actor=_actor_actual(actor,policy.administrar)
+        actor=_actor_actual(actor,policy.editar if evento else policy.crear)
         actual=Evento.objects.select_for_update().get(pk=evento.pk) if evento else None
         if actual and (actual.estado!="BORRADOR" or actual.version!=version): raise ValidationError("El borrador cambió o ya fue publicado.")
         valores={k:datos.get(k) for k in CAMPOS}
@@ -81,7 +81,7 @@ def destinatarios(evento):
     return list(grupos.values()),conflictos
 
 def preview(*,actor,evento):
-    if not policy.administrar(actor): raise PermissionDenied
+    if not policy.publicar(actor): raise PermissionDenied
     grupos,conflictos=destinatarios(evento)
     datos={"evento":evento.pk,"version":evento.version,"grupos":grupos,"conflictos":conflictos}
     return {**datos,"estudiantes":sum(len(g["estudiantes"]) for g in grupos),"cantidad":len(grupos),"referencia":evento.monto*len(grupos),"token":signing.dumps(datos,salt="evento-publicacion")}
@@ -91,7 +91,7 @@ def publicar(*,actor,evento,token,confirmado,agregar=False):
     try: esperado=signing.loads(token,salt="evento-publicacion",max_age=1800)
     except signing.BadSignature as e: raise ValidationError("La vista previa expiró.") from e
     with _transaccion_caja():
-        actor=_actor_actual(actor,policy.administrar)
+        actor=_actor_actual(actor,policy.publicar)
         e=Evento.objects.select_for_update().get(pk=evento.pk)
         accion="AGREGAR" if agregar else "PUBLICAR"
         if e.historial.filter(accion=accion,datos__token=token).exists(): return e
@@ -117,7 +117,7 @@ def publicar(*,actor,evento,token,confirmado,agregar=False):
 def gestionar(*,actor,evento,accion,motivo,fecha=None,version=None):
     motivo=motivo_valido(motivo)
     with _transaccion_caja():
-        actor=_actor_actual(actor,policy.administrar);e=Evento.objects.select_for_update().get(pk=evento.pk)
+        actor=_actor_actual(actor,policy.editar);e=Evento.objects.select_for_update().get(pk=evento.pk)
         if e.version!=version: raise ValidationError("El evento cambió; actualiza la pantalla.")
         if accion=="AMPLIAR":
             if e.estado!="PUBLICADO" or not fecha or fecha<=e.fecha_limite or fecha.year!=e.ciclo.anio: raise ValidationError("Introduce una extensión posterior dentro del ciclo publicado.")
@@ -131,7 +131,7 @@ def gestionar(*,actor,evento,accion,motivo,fecha=None,version=None):
 def participacion(*,actor,solicitud,estado,motivo):
     motivo=motivo_valido(motivo)
     with _transaccion_caja():
-        actor=_actor_actual(actor,lambda u:policy.administrar(u) or policy.rol(u,("Secretaría",)))
+        actor=_actor_actual(actor,policy.registrar_participacion)
         s=SolicitudEvento.objects.select_for_update().select_related("evento").get(pk=solicitud.pk)
         if s.evento.estado!="PUBLICADO" or hasattr(s,"pago") or estado not in ("ACEPTADA","NO_PARTICIPA"): raise ValidationError("No puede cambiarse esta participación.")
         if s.estado==estado:return s

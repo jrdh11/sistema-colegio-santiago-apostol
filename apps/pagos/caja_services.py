@@ -235,7 +235,9 @@ def movimientos_visibles(actor, jornada=None):
     registros = _movimientos_completos()
     if jornada is not None:
         registros = registros.filter(jornada_id=_id_jornada(jornada))
-    return registros if es_direccion_caja(actor) or puede_aprobar_cierre(actor) else registros.filter(recibido_por_id=actor.pk)
+    if es_direccion_caja(actor):
+        return registros
+    return registros.filter(recibido_por_id=actor.pk, jornada__fecha_operativa=timezone.localdate())
 
 
 def _nombre(usuario):
@@ -339,10 +341,11 @@ def _fechas_publicas(valor):
 
 
 def _snapshot_visible(snapshot, actor):
-    if not snapshot:
+    if not snapshot or not es_direccion_caja(actor):
         return {}
     visible = dict(snapshot)
-    direccion = es_direccion_caja(actor) or puede_aprobar_cierre(actor)
+    direccion = True
+    visible["es_direccion"] = True
     for clave in MONTOS_RESUMEN:
         visible[clave] = Decimal(visible.get(clave, "0.00"))
     visible["desglose_cajeros"] = [
@@ -372,20 +375,27 @@ def _snapshot_visible(snapshot, actor):
     return _fechas_publicas(visible)
 
 
-def _resumen_visible(actor, jornada, movimientos, ultimo_arqueo):
+def _resumen_visible(actor, jornada, movimientos, ultimo_arqueo, *, supervision=False):
     resumen = _resumen_actual(jornada, movimientos)
-    direccion = es_direccion_caja(actor) or puede_aprobar_cierre(actor)
+    resumen["hay_incidencias_reversion"] = resumen["por_conciliar"] != CERO
+    direccion = es_direccion_caja(actor) or (supervision and puede_aprobar_cierre(actor))
     if not direccion:
-        resumen["desglose_cajeros"] = [fila for fila in resumen["desglose_cajeros"] if fila["user_id"] == actor.pk]
-        resumen["movimientos"] = [fila for fila in resumen["movimientos"] if fila["recibido_por_id"] == actor.pk]
-        resumen["incidencias_posteriores"] = [fila for fila in resumen["incidencias_posteriores"] if fila["recibido_por_id"] == actor.pk]
+        propios = [movimiento for movimiento in movimientos
+                   if jornada.fecha_operativa == timezone.localdate() and movimiento.recibido_por_id == actor.pk]
+        ingresos_propios = _resumen_actual(jornada, propios)
+        for clave in ("ingresos_inscripcion", "ingresos_mensualidad", "ingresos_evento", "ingresos_brutos",
+                      "importe_reversiones", "neto_academico", "por_conciliar", "movimientos_count", "movimientos",
+                      "desglose_cajeros", "incidencias_posteriores", "total_reversiones_posteriores", "ultima_operacion"):
+            resumen[clave] = ingresos_propios[clave]
+        resumen["mis_ingresos_dia"] = ingresos_propios["ingresos_brutos"]
     return {
         **_fechas_publicas(resumen), "jornada": jornada, "es_direccion": direccion,
-        "ultimo_arqueo": ultimo_arqueo, "snapshot_cierre": _snapshot_visible(jornada.resumen_cierre, actor),
+        "ultimo_arqueo": ultimo_arqueo,
+        "snapshot_cierre": _snapshot_visible(jornada.resumen_cierre, actor) if not supervision else {},
     }
 
 
-def resumen_jornada(*, actor, jornada):
+def resumen_jornada(*, actor, jornada, supervision=False):
     if not puede_consultar_caja(actor):
         raise PermissionDenied
     actual = jornadas_visibles(actor).filter(pk=_id_jornada(jornada)).first()
@@ -393,7 +403,7 @@ def resumen_jornada(*, actor, jornada):
         raise ValidationError("La jornada seleccionada no existe.")
     movimientos = list(_movimientos_completos().filter(jornada=actual).order_by("fecha", "pk"))
     ultimo = ArqueoCaja.objects.select_related("contado_por").prefetch_related("denominaciones").filter(jornada=actual).order_by("-version").first()
-    return _resumen_visible(actor, actual, movimientos, ultimo)
+    return _resumen_visible(actor, actual, movimientos, ultimo, supervision=supervision)
 
 
 def iniciar_arqueo_cierre(*, actor, jornada, confirmado):
@@ -513,6 +523,24 @@ def solicitar_cierre_caja(*, actor, jornada, confirmado, confirmar_incidencias=F
         ), True
 
 
+def registrar_arqueo_y_solicitar_cierre(*, actor, jornada, desglose, token_operacion,
+                                       observaciones="", motivo_fuera_fecha="", corte_revisado):
+    """Un solo envío conserva el mutex y revierte el conteo si falla la solicitud."""
+    with _transaccion_caja():
+        arqueo, _ = registrar_arqueo(
+            actor=actor, jornada=jornada, desglose=desglose,
+            token_operacion=token_operacion, observaciones=observaciones,
+            confirmado=True, corte_revisado=corte_revisado,
+        )
+        solicitud, _ = solicitar_cierre_caja(
+            actor=actor, jornada=jornada, confirmado=True,
+            confirmar_incidencias=bool(arqueo.diferencia or arqueo.por_conciliar),
+            observaciones=observaciones, motivo_fuera_fecha=motivo_fuera_fecha,
+            arqueo_revisado=arqueo.identificador, token_operacion=token_operacion,
+        )
+        return arqueo, solicitud
+
+
 def cancelar_procedimiento_cierre(*, actor, jornada, motivo, confirmado):
     if confirmado is not True:
         raise ValidationError("Confirma la cancelación del cierre.")
@@ -629,7 +657,7 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
 
 
 def reportes_rango(*, actor, desde, hasta):
-    if not puede_consultar_caja(actor):
+    if not es_direccion_caja(actor):
         raise PermissionDenied
     if any(not isinstance(valor, date) or isinstance(valor, datetime) for valor in (desde, hasta)) or desde > hasta:
         raise ValidationError("Indica un intervalo de fechas válido.")
@@ -648,4 +676,6 @@ def reportes_rango(*, actor, desde, hasta):
         totales["fondo_inicial"] = filas[0]["fondo_inicial"]
         totales["efectivo_esperado"] = filas[-1]["efectivo_esperado"]
     totales["movimientos_count"] = sum(fila["movimientos_count"] for fila in filas)
+    totales["es_direccion"] = True
+    totales["es_periodo"] = True
     return {"jornadas": filas, "totales": totales, "desde": desde, "hasta": hasta}

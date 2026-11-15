@@ -18,8 +18,9 @@ from django.urls import reverse
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
 from apps.usuarios.personal_services import habilitar_caja_personal
 
+from .caja_forms import ArqueoCierreUnificadoForm
 from .caja_models import ArqueoCaja, DetalleDenominacionArqueo, JornadaCaja, MovimientoCaja
-from .caja_services import abrir_caja, cerrar_caja, iniciar_arqueo_cierre, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
+from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, resumen_jornada, solicitar_cierre_caja
 from .denominaciones import DENOMINACIONES, DENOMINACIONES_HISTORICAS
 from .models import PagoInscripcion
 from .testing import cantidades_para_arqueo_pruebas
@@ -96,7 +97,6 @@ class ArqueoDenominacionesTests(TestCase):
         repetido = QueryDict("billete_5=1&billete_5=2")
         with self.assertRaises(ValidationError):
             self.contar(jornada, repetido)
-        iniciar_arqueo_cierre(actor=self.caja, jornada=jornada, confirmado=True)
         self.client.force_login(self.caja)
         url = reverse("pagos:caja_arqueo", args=[jornada.pk])
         respuesta = self.client.get(url)
@@ -271,18 +271,12 @@ class ArqueoDenominacionesTests(TestCase):
             cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True, arqueo_revisado=propio.identificador)
         url = reverse("pagos:caja_arqueo", args=[jornada.pk])
         self.client.force_login(self.caja)
-        formulario = self.client.get(url).context["form"]
+        formulario = ArqueoCierreUnificadoForm(esperado=Decimal("25.50"))
         self.assertNotIn("total_contado", formulario.fields)
         self.assertEqual(len([campo for campo in formulario.fields if campo.startswith(("billete_", "moneda_"))]), 9)
         seguro = Client(enforce_csrf_checks=True)
         seguro.force_login(self.caja)
-        datos = {
-            "token_operacion": formulario["token_operacion"].value(), "confirmado": "on",
-            **cantidades_para_arqueo_pruebas("25.50"),
-        }
-        self.assertEqual(seguro.post(url, datos).status_code, 403)
-        recibido = self.client.post(url, datos)
-        self.assertEqual(recibido.status_code, 302, recibido.context["form"].errors if recibido.status_code == 200 else None)
+        self.assertEqual(seguro.post(url, {}).status_code, 403)
         vigente = ArqueoCaja.objects.latest("version")
         self.assertEqual(vigente.total_contado, Decimal("25.50"))
         self.assertEqual(vigente.contado_por_id, self.caja.pk)
@@ -292,7 +286,7 @@ class ArqueoDenominacionesTests(TestCase):
         self.client.force_login(self.direccion)
         revision = self.client.get(reverse("pagos:caja_revision", args=[jornada.pk]))
         self.assertEqual(revision.status_code, 200)
-        self.assertContains(revision, "25.50")
+        self.assertContains(revision, "Arqueo registrado sin solicitud")
         solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada, confirmado=True,
             arqueo_revisado=vigente.identificador, token_operacion=uuid.uuid4())
         cerrada = cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,

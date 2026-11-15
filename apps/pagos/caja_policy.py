@@ -25,7 +25,14 @@ def puede_arqueo(actor):
 
 
 def puede_aprobar_cierre(actor):
-    return has_institutional_permission(actor, "usuarios.aprobar_cierre_caja")
+    if not is_active_authenticated(actor) or actor.is_staff or actor.is_superuser:
+        return False
+    from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
+    grupos = tuple(actor.groups.values_list("name", flat=True))
+    return bool(
+        len(grupos) == 1 and grupos[0] in (DIRECTION, ACADEMIC_COORDINATION, SECRETARIAT, TEACHER)
+        and has_institutional_permission(actor, "usuarios.aprobar_cierre_caja")
+    )
 
 
 def puede_cerrar_caja(actor):

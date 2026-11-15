@@ -16,4 +16,6 @@ urlpatterns = [
     path("<int:pk>/credenciales/", personal_views.restablecer, name="restablecer"),
     path("<int:pk>/caja/", personal_views.caja, name="caja"),
     path("<int:pk>/caja/mensualidades/", personal_views.caja_mensualidad, name="caja_mensualidad"),
+    path("<int:pk>/supervision-cierre/", personal_views.supervision_cierre, name="supervision_cierre"),
+    path("<int:pk>/eventos/", personal_views.eventos, name="eventos"),
 ]

@@ -3,6 +3,7 @@ import uuid
 from datetime import date,timedelta
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from django.contrib.auth.models import Permission
 from django.test import TransactionTestCase,Client
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.db import models,connections,close_old_connections
@@ -25,6 +26,27 @@ class EventosTests(TransactionTestCase):
     cuota=preparacion.PagosCompletosTests.cuota
     def setUp(self):
         preparacion.PagosCompletosTests.setUp(self)
+        # Los permisos en pruebas son explícitos, nunca automáticos por cargo.
+        codigos = (
+            "consultar_eventos", "crear_eventos", "editar_eventos",
+            "publicar_eventos", "registrar_participacion_evento",
+        )
+        permisos = Permission.objects.filter(
+            content_type__app_label="usuarios", content_type__model="usuario",
+            codename__in=codigos,
+        )
+        self.assertEqual(permisos.count(), len(codigos))
+        self.coordinacion.user_permissions.add(*permisos)
+        # Dirección solo consulta eventos para autorizar anulaciones.
+        self.direccion.user_permissions.add(permisos.get(codename="consultar_eventos"))
+
+    def test_crear_evento_exige_permiso_explicito(self):
+        permiso = Permission.objects.get(content_type__app_label="usuarios", codename="crear_eventos")
+        self.coordinacion.user_permissions.remove(permiso)
+        with self.assertRaises(PermissionDenied):
+            self.evento()
+        self.coordinacion.user_permissions.add(permiso)
+        self.assertIsNotNone(self.evento().pk)
     def evento(self,modalidad="ESTUDIANTE",ofertas=()):
         return svc.guardar(actor=self.coordinacion,datos=dict(nombre="Actividad temporal",descripcion="Solo pruebas",ciclo=self.oferta.ciclo_escolar,fecha_evento=None,fecha_limite=date(2027,3,10),monto="50.00",modalidad=modalidad,alcance="OFERTAS" if ofertas else "GENERAL",voluntaria=True,fundamento="Verificación institucional sintética, sin uso real",observaciones=""),ofertas=ofertas)
     def publicar(self,e,agregar=False):
@@ -75,12 +97,17 @@ class EventosTests(TransactionTestCase):
         from .evento_policy import cobrar,administrar
         self.assertFalse(cobrar(self.coordinacion));self.assertFalse(cobrar(self.caja));self.assertFalse(administrar(self.direccion))
         with self.assertRaises(PermissionDenied):svc.guardar(actor=self.caja,datos={})
-        self.habilitar();self.assertTrue(cobrar(self.caja))
+        self.habilitar()
+        # has_perm conserva los permisos en caché en esta instancia de usuario.
+        # Leer una instancia nueva refleja la autorización concedida.
+        self.caja = type(self.caja).objects.get(pk=self.caja.pk)
+        self.assertTrue(cobrar(self.caja))
         for actor in (self.tecnico,self.ordinario):
             self.client.force_login(actor);self.assertEqual(self.client.get(reverse("pagos:eventos")).status_code,403)
         seguro=Client(enforce_csrf_checks=True);seguro.force_login(self.coordinacion)
         self.assertEqual(seguro.post(reverse("pagos:evento_accion",args=[e.pk]),{}).status_code,403)
         habilitar_caja_personal(actor=self.direccion,objetivo_pk=self.caja.pk,habilitada=False,tipo_cobro="EVENTO")
+        self.caja = type(self.caja).objects.get(pk=self.caja.pk)
         self.assertFalse(cobrar(self.caja))
     def test_cobro_completo_movimiento_comprobante_reintentos_y_concurrencia(self):
         self.cuota();e=self.evento();self.publicar(e);s=e.solicitudes.get();self.aceptar(s)

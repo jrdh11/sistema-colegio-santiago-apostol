@@ -104,7 +104,7 @@ class RelevoCajaTests(RegistroHTTPBase):
             situacion_entrega(actor=self.tercero, operacion=entrega)
         ruta = reverse("pagos:caja_operacion", args=[entrega.identificador])
         pantalla = self.emisor_http.get(ruta)
-        self.assertContains(pantalla, referencia_caja)
+        self.assertNotContains(pantalla, referencia_caja)
         self.assertContains(pantalla, "Ingresos posteriores al corte")
         form = pantalla.context["conciliacion_form"]
         post = {**cantidades_para_arqueo_pruebas("20.00"), "token_operacion": form["token_operacion"].value(),
@@ -132,7 +132,7 @@ class RelevoCajaTests(RegistroHTTPBase):
         self.assertFalse(admin.site._registry[ConciliacionEntregaCaja].has_add_permission(type("R", (), {"user": self.tecnico})()))
         reporte = self.receptor_http.get(reverse("pagos:caja_operacion_reporte", args=[entrega.identificador]))
         self.assertContains(reporte, "Aceptada"); self.assertContains(reporte, "406.75")
-        self.assertContains(reporte, referencia_caja)
+        self.assertNotContains(reporte, referencia_caja)
 
     def test_corte_desactualizado_exige_conciliacion_vigente_o_nuevo_corte_y_conserva_versiones(self):
         jornada = self.abrir(); self.inicializar(jornada)

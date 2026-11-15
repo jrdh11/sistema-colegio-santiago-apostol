@@ -109,6 +109,36 @@ class HabilitacionCaja(models.Model):
         raise ValidationError("La evidencia de habilitación de caja no se elimina.")
 
 
+class DelegacionCierreCaja(models.Model):
+    """Decisión inmutable sobre el permiso personal de supervisar cierres."""
+
+    identificador = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                                related_name="delegaciones_cierre_caja", editable=False)
+    autorizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                                       related_name="autorizaciones_cierre_caja", editable=False)
+    habilitada = models.BooleanField(editable=False)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    objects = HabilitacionCajaQuerySet.as_manager()
+
+    class Meta:
+        ordering = ("-pk",)
+        default_permissions = ()
+        constraints = [models.CheckConstraint(
+            condition=~Q(usuario=F("autorizado_por")), name="usuarios_cierre_sin_autoasignar",
+        )]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None or not self._state.adding:
+            raise ValidationError("La delegación de cierre es de solo lectura.")
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("La delegación de cierre no se elimina.")
+
+
 def codigos_permisos_caja(tipo_cobro=HabilitacionCaja.TipoCobro.INSCRIPCION):
     if tipo_cobro == HabilitacionCaja.TipoCobro.INSCRIPCION:
         return CODIGOS_PERMISOS_CAJA
@@ -160,7 +190,9 @@ def tiene_habilitacion_caja(cuenta, tipo_cobro=HabilitacionCaja.TipoCobro.INSCRI
         return False
     codigos = codigos_caja_autorizados(cuenta)
     permitidos = {("usuarios", "usuario", codigo) for codigo in codigos}
-    if permisos != permitidos:
+    from .evento_permisos import CODIGOS_EVENTO
+    permisos_operativos = permisos - {("usuarios", "usuario", codigo) for codigo in CODIGOS_EVENTO | {"aprobar_cierre_caja"}}
+    if permisos_operativos != permitidos:
         return False
     return True
 

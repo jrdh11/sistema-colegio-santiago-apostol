@@ -11,6 +11,7 @@ from .caja import (
     CODIGO_PERMISO_ANULACION, CODIGOS_PERMISOS_CAJA_TODOS, CODIGOS_PERMISOS_MENSUALIDAD,
     HabilitacionCaja, codigos_caja_autorizados,
 )
+from .evento_permisos import CODIGOS_EVENTO
 
 
 OPERACIONES_PERSONAL = {
@@ -19,6 +20,7 @@ OPERACIONES_PERSONAL = {
     "estado": "usuarios.gestionar_estado_personal",
     "credenciales": "usuarios.restablecer_credenciales_personal",
 }
+CODIGO_SUPERVISION_CIERRE = "aprobar_cierre_caja"
 ALCANCE_PERSONAL = {
     DIRECTION: (ACADEMIC_COORDINATION, SECRETARIAT, TEACHER),
     ACADEMIC_COORDINATION: (TEACHER,),
@@ -48,8 +50,12 @@ def rol_personal(objetivo):
         "content_type__app_label", "content_type__model", "codename",
     ))
     if permisos:
-        permitidos = {("usuarios", "usuario", codigo) for codigo in codigos_caja_autorizados(objetivo)}
-        if grupos[0] != SECRETARIAT or not permisos <= permitidos:
+        permitidos = {("usuarios", "usuario", codigo) for codigo in CODIGOS_EVENTO | {CODIGO_SUPERVISION_CIERRE}}
+        if grupos[0] == SECRETARIAT:
+            permitidos |= {("usuarios", "usuario", codigo) for codigo in codigos_caja_autorizados(objetivo)}
+        if grupos[0] == TEACHER:
+            permitidos.add(("usuarios", "usuario", "consultar_inscripciones"))
+        if not permisos <= permitidos:
             return None
     return grupos[0]
 
@@ -71,6 +77,45 @@ def puede_habilitar_caja(actor, objetivo=None):
 
 def exigir_habilitacion_caja(actor, objetivo=None):
     if not puede_habilitar_caja(actor, objetivo):
+        raise PermissionDenied
+
+
+def puede_delegar_cierre(actor, objetivo=None):
+    """La delegación financiera exige autoridad administrativa real de Dirección."""
+    if autoridad_personal(actor) != DIRECTION or not all(
+        has_institutional_permission(actor, permiso) for permiso in (
+            "usuarios.consultar_personal_autorizado", "usuarios.gestionar_estado_personal",
+            "usuarios.aprobar_cierre_caja",
+        )
+    ):
+        return False
+    return bool(objetivo is None or (
+        objetivo.pk != actor.pk and objetivo.is_active
+        and rol_personal(objetivo) in (ACADEMIC_COORDINATION, SECRETARIAT, TEACHER)
+    ))
+
+
+def exigir_delegacion_cierre(actor, objetivo=None):
+    if not puede_delegar_cierre(actor, objetivo):
+        raise PermissionDenied
+
+
+def puede_delegar_evento(actor, objetivo=None):
+    """Solo Dirección administra facultades individuales de eventos."""
+    if autoridad_personal(actor) != DIRECTION or not all(
+        has_institutional_permission(actor, permiso) for permiso in (
+            "usuarios.consultar_personal_autorizado", "usuarios.gestionar_estado_personal",
+        )
+    ):
+        return False
+    return bool(objetivo is None or (
+        objetivo.pk != actor.pk and objetivo.is_active
+        and rol_personal(objetivo) in (ACADEMIC_COORDINATION, SECRETARIAT, TEACHER)
+    ))
+
+
+def exigir_delegacion_evento(actor, objetivo=None):
+    if not puede_delegar_evento(actor, objetivo):
         raise PermissionDenied
 
 
@@ -117,8 +162,20 @@ def personal_autorizado(actor):
                 filter=~Q(
                     user_permissions__content_type__app_label="usuarios",
                     user_permissions__content_type__model="usuario",
-                    user_permissions__codename__in=CODIGOS_PERMISOS_CAJA_TODOS,
+                    user_permissions__codename__in=CODIGOS_PERMISOS_CAJA_TODOS | CODIGOS_EVENTO | {CODIGO_SUPERVISION_CIERRE},
                 ),
+            ),
+            permisos_fuera_supervision=Count(
+                "user_permissions", distinct=True,
+                filter=~Q(user_permissions__content_type__app_label="usuarios",
+                          user_permissions__content_type__model="usuario",
+                          user_permissions__codename__in=CODIGOS_EVENTO | {CODIGO_SUPERVISION_CIERRE}),
+            ),
+            permisos_fuera_supervision_docente=Count(
+                "user_permissions", distinct=True,
+                filter=~Q(user_permissions__content_type__app_label="usuarios",
+                          user_permissions__content_type__model="usuario",
+                          user_permissions__codename__in=CODIGOS_EVENTO | {CODIGO_SUPERVISION_CIERRE, "consultar_inscripciones"}),
             ),
             permisos_inscripcion=Count(
                 "user_permissions", distinct=True,
@@ -168,7 +225,8 @@ def personal_autorizado(actor):
             groups__name__in=roles_permitidos(actor),
         )
         .filter(
-            Q(total_permisos_directos=0)
+            Q(permisos_fuera_supervision=0)
+            | Q(permisos_fuera_supervision_docente=0, groups__name=TEACHER)
             | (
                 Q(permisos_fuera_caja=0, groups__name=SECRETARIAT)
                 & (Q(caja_inscripcion_vigente=True) | Q(caja_mensualidad_vigente=True))

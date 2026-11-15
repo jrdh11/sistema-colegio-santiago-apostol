@@ -60,4 +60,5 @@ class ReasignacionCuentaEncargado(models.Model):
 
 
 # Django descubre la evidencia de caja sin cambiar el modelo de identidad.
-from .caja import HabilitacionCaja  # noqa: E402, F401
+from .caja import DelegacionCierreCaja, HabilitacionCaja  # noqa: E402, F401
+from .evento_permisos import DelegacionPermisoEvento  # noqa: E402, F401

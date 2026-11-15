@@ -11,10 +11,14 @@ from django.db import IntegrityError, OperationalError, connection, transaction
 from django.views.decorators.debug import sensitive_variables
 
 from .caja import (
-    CODIGO_PERMISO_ANULACION, HabilitacionCaja, codigos_permisos_caja,
+    CODIGO_PERMISO_ANULACION, DelegacionCierreCaja, HabilitacionCaja, codigos_permisos_caja,
     ultima_habilitacion_caja,
 )
-from .personal_policy import exigir_administracion_personal, exigir_habilitacion_caja
+from .evento_permisos import CODIGOS_EVENTO, DelegacionPermisoEvento
+from .personal_policy import (
+    exigir_administracion_personal, exigir_delegacion_cierre,
+    exigir_delegacion_evento, exigir_habilitacion_caja,
+)
 
 
 CAMPOS_ALTA = frozenset({"first_name", "last_name", "username", "email", "rol", "is_active"})
@@ -175,5 +179,64 @@ def habilitar_caja_personal(
         evidencia = HabilitacionCaja.objects.create(
             usuario=cuenta, autorizado_por=actor, habilitada=habilitada, tipo_cobro=tipo_cobro,
             permite_anulaciones=permite_anulaciones,
+        )
+        return cuenta, evidencia
+
+
+def delegar_cierre_personal(*, actor, objetivo_pk, habilitada):
+    if not isinstance(habilitada, bool):
+        raise ValidationError("La decisión de supervisión no es válida.")
+    with _transaccion_personal():
+        actor = _actor_bloqueado(actor)
+        cuenta = get_user_model().objects.select_for_update().filter(pk=objetivo_pk).first()
+        if cuenta is None:
+            raise ValidationError("La cuenta institucional no existe.")
+        exigir_delegacion_cierre(actor, cuenta)
+        permiso = Permission.objects.filter(
+            content_type__app_label="usuarios", content_type__model="usuario",
+            codename="aprobar_cierre_caja",
+        ).first()
+        if permiso is None:
+            raise ValidationError("El permiso de supervisión no está configurado.")
+        actual = cuenta.user_permissions.filter(pk=permiso.pk).exists()
+        if actual == habilitada:
+            return cuenta, None
+        if habilitada:
+            cuenta.user_permissions.add(permiso)
+        else:
+            cuenta.user_permissions.remove(permiso)
+        evidencia = DelegacionCierreCaja.objects.create(
+            usuario=cuenta, autorizado_por=actor, habilitada=habilitada,
+        )
+        return cuenta, evidencia
+
+
+def delegar_evento_personal(*, actor, objetivo_pk, codigo, habilitada):
+    """Una autorización por operación, con comprobación de autoridad y auditoría atómicas."""
+    if codigo not in CODIGOS_EVENTO or not isinstance(habilitada, bool):
+        raise ValidationError("La autorización de eventos no es válida.")
+    with _transaccion_personal():
+        actor = _actor_bloqueado(actor)
+        cuenta = get_user_model().objects.select_for_update().filter(pk=objetivo_pk).first()
+        if cuenta is None:
+            raise ValidationError("La cuenta institucional no existe.")
+        exigir_delegacion_evento(actor, cuenta)
+        permiso = Permission.objects.filter(
+            content_type__app_label="usuarios", content_type__model="usuario", codename=codigo,
+        ).first()
+        if permiso is None:
+            raise ValidationError("El permiso de eventos no está configurado.")
+        # Las autorizaciones de grupo no pueden revocarse individualmente.
+        if not habilitada and cuenta.groups.filter(permissions=permiso).exists():
+            raise ValidationError("Este permiso proviene del grupo institucional; no puede revocarse aquí.")
+        actual = cuenta.user_permissions.filter(pk=permiso.pk).exists()
+        if actual == habilitada:
+            return cuenta, None
+        if habilitada:
+            cuenta.user_permissions.add(permiso)
+        else:
+            cuenta.user_permissions.remove(permiso)
+        evidencia = DelegacionPermisoEvento.objects.create(
+            usuario=cuenta, autorizado_por=actor, codigo=codigo, habilitada=habilitada,
         )
         return cuenta, evidencia

@@ -115,6 +115,57 @@ class ArqueoCajaForm(FormularioMensual):
         return datos
 
 
+class ArqueoCierreUnificadoForm(ArqueoCajaForm):
+    confirmado = None
+    observaciones = forms.CharField(
+        label="Observaciones del cierre", max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    motivo_fuera_fecha = forms.CharField(
+        label="Motivo del cierre fuera de la fecha operativa", max_length=2000,
+        required=False, widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, conciliacion_pendiente=False, fuera_fecha=False, **kwargs):
+        self.conciliacion_pendiente = conciliacion_pendiente
+        self.fuera_fecha = fuera_fecha
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        datos = super().clean()
+        if self.conciliacion_pendiente and not datos.get("observaciones"):
+            self.add_error("observaciones", "Justifica el importe pendiente de conciliación.")
+        if self.fuera_fecha and not datos.get("motivo_fuera_fecha"):
+            self.add_error("motivo_fuera_fecha", "Indica por qué se solicita el cierre fuera de la fecha operativa.")
+        return datos
+
+
+class CompletarSolicitudCierreForm(FormularioMensual):
+    token_operacion = forms.UUIDField(widget=forms.HiddenInput)
+    arqueo_revisado = forms.UUIDField(widget=forms.HiddenInput)
+    observaciones = forms.CharField(
+        label="Observaciones del cierre", max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    motivo_fuera_fecha = forms.CharField(
+        label="Motivo del cierre fuera de la fecha operativa", max_length=2000,
+        required=False, widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, incidencias=False, fuera_fecha=False, **kwargs):
+        self.incidencias = incidencias
+        self.fuera_fecha = fuera_fecha
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        datos = super().clean()
+        if self.incidencias and not datos.get("observaciones"):
+            self.add_error("observaciones", "Justifica la diferencia o el importe pendiente de conciliación.")
+        if self.fuera_fecha and not datos.get("motivo_fuera_fecha"):
+            self.add_error("motivo_fuera_fecha", "Indica por qué se solicita el cierre fuera de la fecha operativa.")
+        return datos
+
+
 class CierreCajaForm(FormularioMensual):
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     arqueo_revisado = forms.UUIDField(widget=forms.HiddenInput)
@@ -151,7 +202,7 @@ class DecisionCierreForm(FormularioMensual):
     decision = forms.ChoiceField(choices=(("APROBAR", "Aprobar cierre"), ("RECHAZAR", "Rechazar cierre")))
     motivo = forms.CharField(label="Motivo del rechazo", max_length=2000, required=False,
                              widget=forms.Textarea(attrs={"rows": 2}))
-    confirmado = forms.BooleanField(label="Confirmo esta decisión", required=True)
+    confirmado = forms.BooleanField(required=False, widget=forms.HiddenInput)
 
     def clean(self):
         datos = super().clean()
