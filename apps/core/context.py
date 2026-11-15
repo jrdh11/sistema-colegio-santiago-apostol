@@ -16,6 +16,7 @@ from apps.pagos.policy import puede_solicitar_parcialidad
 from apps.pagos.anulacion_models import NotificacionAnulacion
 from apps.pagos.anulacion_policy import puede_autorizar_anulacion, puede_solicitar_anulacion
 from apps.pagos.caja_policy import puede_consultar_caja
+from apps.pagos.caja_notifications import solicitudes_cierre_notificables
 from apps.documentacion.policy import puede_configurar_requisitos, puede_consultar_documentacion
 
 
@@ -68,5 +69,6 @@ def dashboard_context(request):
             destinatario=request.user, leida=False,
         ).count() + NotificacionAnulacion.objects.filter(
             destinatario=request.user, leida=False,
-        ).count() if is_active_authenticated(request.user) else 0,
+        ).count() + solicitudes_cierre_notificables(request.user).count()
+        if is_active_authenticated(request.user) else 0,
     }

@@ -17,6 +17,7 @@ from apps.pagos.mensual_models import NotificacionMensualidad, SolicitudParcialM
 from apps.pagos.mensual_policy import puede_ver_solicitud as puede_ver_parcialidad
 from apps.pagos.anulacion_models import NotificacionAnulacion, SolicitudAnulacionPago
 from apps.pagos.anulacion_policy import puede_ver_solicitud as puede_ver_anulacion
+from apps.pagos.caja_notifications import MENSAJE_CIERRE_PENDIENTE, solicitudes_cierre_notificables
 
 from .catalog import CAMPOS_CORREGIBLES
 from .forms import ObservacionesForm, RechazoForm, SolicitudCorreccionForm, nombre_campo, presentar_valor
@@ -241,19 +242,33 @@ def notificaciones(request):
     avisos_anulacion = NotificacionAnulacion.objects.filter(destinatario=request.user).order_by().annotate(
         solicitud_uuid=F("solicitud__identificador"), origen=Value("anulacion", output_field=CharField()),
     ).values(*campos)
-    page_obj = Paginator(avisos.union(mensuales, avisos_anulacion, all=True).order_by("-fecha", "-pk", "origen"), 25).get_page(request.GET.get("page"))
+    avisos_caja = solicitudes_cierre_notificables(request.user).order_by().annotate(
+        mensaje=Value(MENSAJE_CIERRE_PENDIENTE, output_field=CharField()),
+        fecha=F("fecha_solicitud"), leida=Value(False),
+        solicitud_uuid=F("identificador"), origen=Value("caja", output_field=CharField()),
+    ).values(*campos)
+    page_obj = Paginator(avisos.union(mensuales, avisos_anulacion, avisos_caja, all=True).order_by("-fecha", "-pk", "origen"), 25).get_page(request.GET.get("page"))
     ids_correcciones = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "correccion"]
     ids_mensuales = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "mensualidad"]
     ids_anulaciones = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "anulacion"]
+    ids_caja = [aviso["solicitud_uuid"] for aviso in page_obj if aviso["origen"] == "caja"]
     correcciones = SolicitudCorreccion.objects.filter(identificador__in=ids_correcciones).in_bulk(field_name="identificador")
     parcialidades = SolicitudParcialMensualidad.objects.filter(identificador__in=ids_mensuales).in_bulk(field_name="identificador")
     anulaciones = SolicitudAnulacionPago.objects.filter(identificador__in=ids_anulaciones).in_bulk(field_name="identificador")
+    cierres = solicitudes_cierre_notificables(request.user).filter(
+        identificador__in=ids_caja,
+    ).in_bulk(field_name="identificador")
     fuentes = {
         "correccion": (correcciones, puede_ver_solicitud, "correcciones:detalle", "correcciones:leer_notificacion"),
         "mensualidad": (parcialidades, puede_ver_parcialidad, "pagos:parcialidad_detalle", "pagos:mensualidad_notificacion_leer"),
         "anulacion": (anulaciones, puede_ver_anulacion, "pagos:anulacion_detalle", "pagos:anulacion_notificacion_leer"),
     }
     for aviso in page_obj:
+        if aviso["origen"] == "caja":
+            cierre = cierres.get(aviso["solicitud_uuid"])
+            aviso["url_solicitud"] = reverse("pagos:caja_estado") if cierre is not None else None
+            aviso["url_leer"] = None
+            continue
         registros, consultar, ruta_detalle, ruta_leer = fuentes[aviso["origen"]]
         solicitud = registros.get(aviso["solicitud_uuid"])
         aviso["url_solicitud"] = reverse(
