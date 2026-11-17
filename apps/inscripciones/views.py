@@ -30,7 +30,7 @@ from apps.pagos.beca_views import contexto_becas
 from apps.pagos.beca_services import puede_solicitar_beca
 from apps.pagos.anulacion_context import preparar_pagos
 
-from .forms import FiltrosInscripcionForm, PreinscripcionForm, InscripcionPagoForm, edad_en_fecha, ofertas_disponibles
+from .forms import FiltrosInscripcionForm, InscripcionPagoForm, edad_en_fecha, ofertas_disponibles
 from apps.academico.calendario import puede_configurar
 from apps.academico.models import CicloEscolar
 from .models import Inscripcion, requiere_procedencia
@@ -151,14 +151,6 @@ def buscar_estudiantes(request):
     estudiantes = _search(Estudiante.objects.order_by("apellidos", "nombres", "pk"), query) if query else Estudiante.objects.none()
     page_obj = Paginator(estudiantes, 25).get_page(request.GET.get("page"))
     return render(request, "inscripciones/buscar_estudiantes.html", _context(request, page_obj=page_obj, q=query, pagination_query=_pagination_query(request)))
-
-
-def _registro_redirect(request, registro, creada):
-    messages.success(request, "Preinscripción registrada correctamente." if creada else "Esta solicitud ya fue registrada; no se creó un duplicado.")
-    if has_institutional_permission(request.user, "usuarios.consultar_inscripciones"):
-        return redirect("inscripciones:ficha", pk=registro.pk)
-    # Un permiso de escritura no concede acceso a una ficha o listado privados.
-    return redirect("inscripciones:nueva")
 
 
 def _registro_pago_redirect(request, registro, pago, creada, credenciales=None):

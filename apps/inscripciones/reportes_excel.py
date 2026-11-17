@@ -43,7 +43,7 @@ def exportar_excel(*, registros, resumen, filtros, generado, nombre_colegio):
     _valor(hoja["A4"], "Filtros: " + (" · ".join(f"{item['nombre']}: {item['valor']}" for item in filtros) or "Todos"))
     hoja["A4"].alignment = Alignment(wrap_text=True, vertical="center")
     hoja.row_dimensions[4].height = 42
-    for columna, valor in enumerate(("Estudiantes únicos", resumen["estudiantes"], "Preinscritos", resumen["preinscritos"], "Inscritos", resumen["inscritos"], "Revisar matrícula", resumen["revision"]), 1):
+    for columna, valor in enumerate(("Estudiantes únicos", resumen["estudiantes"], "Históricos sin formalizar", resumen["preinscritos"], "Inscritos", resumen["inscritos"], "Revisar matrícula", resumen["revision"]), 1):
         _valor(hoja.cell(5, columna), valor)
         hoja.cell(5, columna).fill = PatternFill("solid", fgColor="FFF7D6")
         hoja.cell(5, columna).alignment = Alignment(wrap_text=True, vertical="center")

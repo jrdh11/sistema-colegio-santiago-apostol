@@ -14,13 +14,12 @@
   {% if indicadores.sin_ciclos %}<p class="dash-empty">Sin ciclos escolares configurados.</p>{% endif %}
   {% if indicadores.form.errors %}<div class="dash-error" role="alert">{% for error in indicadores.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}<div id="{{ indicadores.form.ciclo_escolar.id_for_label }}_error">{% for error in indicadores.form.ciclo_escolar.errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
   {% if indicadores.ciclo %}
-  <div class="dash-stat-top{% if indicadores.academico.preinscritos or indicadores.academico.revision %} dash-stat-top-split{% endif %}">
+  <div class="dash-stat-top{% if indicadores.academico.revision %} dash-stat-top-split{% endif %}">
     <section class="dash-total" aria-labelledby="dash-enrollment-title">
       <div><span class="dash-total-label" id="dash-enrollment-title">Estudiantes inscritos formalmente</span><small>Ciclo escolar {{ indicadores.ciclo.anio }}</small></div>
       <strong class="dash-total-number">{{ indicadores.academico.inscritos }}</strong>
     </section>
-    {% if indicadores.academico.preinscritos or indicadores.academico.revision %}<aside class="dash-secondary" aria-label="Otros estados de matrícula">
-      {% if indicadores.academico.preinscritos %}<div><span>Preinscritos</span><strong>{{ indicadores.academico.preinscritos }}</strong></div>{% endif %}
+    {% if indicadores.academico.revision %}<aside class="dash-secondary" aria-label="Matrículas por revisar">
       {% if indicadores.academico.revision %}<div class="dash-secondary-alert"><span>Matrículas por revisar</span><strong>{{ indicadores.academico.revision }}</strong></div>{% endif %}
     </aside>{% endif %}
   </div>

@@ -88,6 +88,7 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
         self.assertEqual({fila["nombre"]: fila["total"] for fila in datos["graficos"]["jornadas"]},
                          {"Matutina": 2, "Vespertina": 0})
         self.assertContains(respuesta, "Estudiantes inscritos formalmente")
+        self.assertNotContains(respuesta, "Preinscritos")
         self.assertNotContains(respuesta, preinscrito.estudiante.nombre_completo)
         vacio = CicloEscolar.objects.create(anio=2028)
         sin_datos = self.panel(ciclo_escolar=vacio.pk)

@@ -338,7 +338,7 @@ class FiltrosInscripcionForm(forms.Form):
     nivel = forms.ModelChoiceField(label="Nivel", queryset=NivelEducativo.objects.none(), required=False, empty_label="Todos los niveles")
     carrera = forms.ModelChoiceField(label="Carrera", queryset=Carrera.objects.none(), required=False, empty_label="Todas las carreras")
     grado = forms.ModelChoiceField(label="Grado", queryset=Grado.objects.none(), required=False, empty_label="Todos los grados")
-    estado = forms.ChoiceField(label="Estado", choices=(("", "Todos los estados"), *Inscripcion.Estado.choices), required=False)
+    estado = forms.ChoiceField(label="Estado", choices=(("", "Todos los estados"), *((valor, "Histórico sin formalizar" if valor == "PREINSCRITO" else etiqueta) for valor, etiqueta in Inscripcion.Estado.choices)), required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

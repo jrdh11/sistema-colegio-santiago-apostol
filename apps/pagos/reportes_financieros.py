@@ -296,7 +296,7 @@ def construir_reporte(*, actor, apartado, filtros):
             coincidentes_cuenta[pago.mensualidad_id].append(pago)
     filas, resumen = [], defaultdict(lambda: CERO)
     if apartado == "inscripciones":
-        for clave in ("Saldo pendiente", "Pagadas", "Con saldo", "Preinscripciones sin pagos", "Cobros vigentes", "Con abonos"):
+        for clave in ("Saldo pendiente", "Pagadas", "Con saldo", "Registros históricos sin pago", "Cobros vigentes", "Con abonos"):
             resumen[clave] = CERO
         if inscripciones.count() > LIMITE:
             raise ValidationError("Acota los filtros: máximo 50 000 inscripciones.")
@@ -308,12 +308,12 @@ def construir_reporte(*, actor, apartado, filtros):
                 continue
             vigentes = [p for p in por_inscripcion[registro.pk] if _vigente(p)]
             etiqueta = {"PAGADO": "Pagada", "PARCIAL": "Con abonos", "SIN_PAGOS": "Sin pagos vigentes"}[_estado_saldo(balance["total_pagado"], balance["saldo"])]
-            matricula = "Revisar matrícula" if registro.estado == "INSCRITO" and balance["total_pagado"] == CERO else registro.get_estado_display()
+            matricula = "Revisar matrícula" if registro.estado == "INSCRITO" and balance["total_pagado"] == CERO else "Histórico sin formalizar" if registro.estado == "PREINSCRITO" else registro.get_estado_display()
             filas.append([*_comunes(registro), matricula, balance["costo"], balance["total_pagado"], balance["saldo"], etiqueta, len(vigentes)])
             resumen["Saldo pendiente"] += balance["saldo"]
             resumen["Pagadas"] += int(_estado_saldo(balance["total_pagado"], balance["saldo"]) == "PAGADO")
             resumen["Con saldo"] += int(balance["saldo"] > CERO)
-            resumen["Preinscripciones sin pagos"] += int(registro.estado == "PREINSCRITO" and balance["total_pagado"] == CERO)
+            resumen["Registros históricos sin pago"] += int(registro.estado == "PREINSCRITO" and balance["total_pagado"] == CERO)
             resumen["Cobros vigentes"] += len(vigentes)
             resumen["Con abonos"] += int(0 < balance["total_pagado"] < balance["costo"])
         columnas = ["Expediente", "Estudiante", "Ciclo", "Matrícula", "Tarifa histórica", "Abonado vigente", "Saldo actual", "Pago", "Cobros vigentes"]

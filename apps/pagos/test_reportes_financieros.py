@@ -90,7 +90,7 @@ class ReportesFinancierosTests(RegistroHTTPBase):
         pre = self.registrar(nombres="Preinscripción ficticia sin pagos")
         informe = self.reporte("inscripciones")
         self.assertEqual(len(informe["secciones"][0]["filas"]), 2)
-        self.assertEqual(dict(informe["resumen"])["Preinscripciones sin pagos"], 1)
+        self.assertEqual(dict(informe["resumen"])["Registros históricos sin pago"], 1)
         saldo = resumen_inscripcion(registro)
         self.assertEqual(saldo["saldo"], Decimal("175.00"))
         filtrado = self.reporte("inscripciones", cajero=self.otra_caja.pk, estado="PARCIAL")

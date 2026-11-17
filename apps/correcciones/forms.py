@@ -19,7 +19,7 @@ MODELOS_POR_ENTIDAD = {
 }
 TITULOS_SECCIONES = {
     "estudiante": "Datos del estudiante", "encargado": "Encargado principal",
-    "relacion": "Parentesco", "inscripcion": "Preinscripción",
+    "relacion": "Parentesco", "inscripcion": "Inscripción",
 }
 
 

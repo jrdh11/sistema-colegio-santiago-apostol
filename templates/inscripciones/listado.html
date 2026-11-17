@@ -16,7 +16,7 @@
 <div class="enrollment-summary" aria-label="Resumen de inscripciones">
   <span><strong>{{ total_registros }}</strong> registros</span>
   {% if conteos.retirados %}<span><strong>{{ conteos.retirados }}</strong> retirados</span>{% endif %}
-  <span><strong>{{ conteos.preinscritos }}</strong> preinscritos</span>
+  {% if conteos.preinscritos %}<span><strong>{{ conteos.preinscritos }}</strong> registros históricos sin formalizar</span>{% endif %}
   <span><strong>{{ conteos.inscritos }}</strong> inscritos</span>
 </div>
 <section class="enrollment-panel enrollment-filter-panel" aria-labelledby="filters-title">
@@ -52,7 +52,7 @@
   <div class="section-heading"><h3 id="records-title" class="section-title">Estudiantes registrados</h3><span class="field-help">{{ page_obj.paginator.count }} resultado{{ page_obj.paginator.count|pluralize }}</span></div>
   {% if page_obj %}
   <table class="enrollment-table">
-    <caption class="visually-hidden">Listado de preinscripciones e inscripciones</caption>
+    <caption class="visually-hidden">Listado de inscripciones y registros históricos</caption>
     <thead><tr><th scope="col">Expediente</th><th scope="col">Estudiante</th><th scope="col">Nivel</th><th scope="col">Grado / carrera</th><th scope="col">Registro</th><th scope="col">Estado</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
     <tbody>{% for registro in page_obj %}
       <tr>
@@ -61,7 +61,7 @@
         <td data-label="Nivel">{{ registro.oferta.nivel.nombre }}</td>
         <td data-label="Grado / carrera">{{ registro.oferta.grado.nombre }}{% if registro.oferta.carrera %}<span class="table-secondary-text">{{ registro.oferta.carrera.nombre }}</span>{% endif %}</td>
         <td data-label="Registro">{{ registro.fecha_registro|date:"d/m/Y" }}</td>
-        <td data-label="Estado"><span class="enrollment-status{% if registro.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{{ registro.get_estado_display }}</span></td>
+        <td data-label="Estado"><span class="enrollment-status{% if registro.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{% if registro.estado == 'PREINSCRITO' %}Histórico sin formalizar{% else %}{{ registro.get_estado_display }}{% endif %}</span></td>
         <td class="table-action" data-label="Acción"><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' registro.pk %}">Ver expediente<span class="visually-hidden"> de {{ registro.estudiante.nombre_completo }}</span></a></td>
       </tr>
     {% endfor %}</tbody>

@@ -20,7 +20,7 @@ from .busqueda import filtrar_estudiantes as _search
 
 
 ESTADOS_DOCUMENTALES = (("SIN_CONFIGURAR", "Sin configurar"), ("PENDIENTE", "Pendiente"), ("COMPLETA", "Completa"))
-ESTADOS_MATRICULA = (*Inscripcion.Estado.choices, ("REVISION", "Revisar matrícula"))
+ESTADOS_MATRICULA = (*((valor, "Histórico sin formalizar" if valor == "PREINSCRITO" else etiqueta) for valor, etiqueta in Inscripcion.Estado.choices), ("REVISION", "Revisar matrícula"))
 ESTADOS_VISIBLES = tuple(opcion for opcion in ESTADOS_MATRICULA if opcion[0] != "PREINSCRITO")
 ETIQUETAS_DOCUMENTALES = dict(ESTADOS_DOCUMENTALES)
 ETIQUETAS_MATRICULA = dict(ESTADOS_MATRICULA)
@@ -50,7 +50,7 @@ class FiltrosReporteForm(FiltrosInscripcionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["estado"].choices = (("", "Todos los estados"), *ESTADOS_MATRICULA)
-        # La URL histórica sigue siendo consultable; no se ofrece crear nuevas preinscripciones.
+        # El estado histórico sigue siendo consultable por URL sin figurar en el selector habitual.
         self.fields["estado"].widget.choices = (("", "Todos los estados"), *ESTADOS_VISIBLES)
 
     def clean(self):

@@ -4,7 +4,7 @@ Proyecto CSA: plataforma Django destinada a evolucionar hacia la gestión integr
 del colegio. Actualmente incluye el modelo personalizado `usuarios.Usuario`,
 autenticación institucional, dashboard responsivo, grupos, permisos, Django Admin
 y el catálogo académico y tarifario 2027. El primer módulo funcional permite
-preinscripciones, consulta de expedientes, correcciones autorizadas y cobros de
+inscripciones formales, consulta de expedientes, correcciones autorizadas y cobros de
 inscripción y mensualidades en efectivo, con formalización, autorizaciones,
 auditoría, comprobantes internos y anulaciones mediante reversiones autorizadas.
 La caja institucional única incorpora apertura, arqueo, cierre de Dirección y
@@ -33,7 +33,7 @@ apps/
   correcciones/         Solicitudes, autorizaciones, auditoría y avisos internos
   documentacion/        Catálogo, requisitos versionados y recepción física auditada
   estudiantes/          Expedientes reutilizables, encargados y fotografías privadas
-  inscripciones/        Preinscripciones, formularios, listados y fichas de consulta
+  inscripciones/        Inscripciones, formularios, listados y fichas de consulta
   pagos/                Cobros, autorizaciones, reversiones y caja única compartida
   usuarios/             Usuario, autenticación, cuentas institucionales y admin técnico
 config/                  Configuración, URLs, WSGI, ASGI y pruebas del entorno
@@ -231,7 +231,7 @@ crear obligaciones. Los meses de mensualidad son enero a octubre.
 
 Las tarifas tienen revisiones históricas e importes inmutables. Los futuros pagos
 deberán copiar los valores aplicables; referenciar una tarifa no sustituye esa
-copia. Las preinscripciones conservan una copia de los importes de su tarifa.
+copia. Los expedientes históricos conservan una copia de los importes de su tarifa.
 Los cobros de inscripción utilizan la obligación histórica copiada en la ficha.
 Las obligaciones mensuales también conservan el importe histórico de la inscripción.
 
@@ -244,13 +244,18 @@ Antes de aplicar migraciones a SQLite, crear un respaldo consistente con
 `sqlite3.Connection.backup()` y verificar su integridad. `backups/` está excluido
 de Git. Detalles y resultados: [CSA-03.1](docs/CSA-03.1-catalogo-academico-tarifario.md).
 
-## Expedientes y preinscripciones 2027
+## Expedientes e inscripciones 2027
 
 Entrar en Inscripciones desde el dashboard o visitar `/inscripciones/`.
 `usuarios.consultar_inscripciones` permite listar, buscar y consultar fichas;
 `usuarios.registrar_preinscripciones` permite abrir y enviar el formulario de
 `/inscripciones/nueva/`. Reutilizar un expediente requiere ambos permisos.
 Se conservan esos permisos y Docente no recibe acceso por defecto.
+El nombre técnico del permiso se conserva por compatibilidad. El colegio no
+registra nuevas preinscripciones: la inscripción exige el pago íntegro de su cuota;
+las mensualidades son independientes y opcionales durante el registro.
+Los estados `PREINSCRITO` anteriores permanecen consultables, sin contarse como
+inscripciones vigentes ni convertirse automáticamente.
 
 El formulario selecciona nivel, carrera cuando corresponde y grado. La jornada
 se determina automáticamente desde la oferta disponible; si existen varias
@@ -353,10 +358,10 @@ Cobrar exige usuario activo, contraseña obligatoria ya cambiada, habilitación
 auditada vigente y permiso real. Ser superusuario o pertenecer a Secretaría no
 sustituye esa habilitación. No se habilitan cuentas reales automáticamente.
 
-**Guardar preinscripción** conserva el registro sin movimientos. **Inscribir y
-registrar pago** exige autorización y confirmación expresa de recepción del
-efectivo; permite pago total calculado por el servidor o parcial con dos decimales.
-El primer pago formaliza la inscripción en la misma transacción. Una falla revierte
+**Inscribir y registrar pago** exige autorización, confirmación expresa de recepción
+del efectivo y pago íntegro de la cuota de inscripción calculada por el servidor.
+Las mensualidades pueden quedar pendientes. El cobro formaliza la inscripción en
+la misma transacción. Una falla revierte
 el registro compuesto y compensa solamente su fotografía nueva.
 
 Desde una ficha autorizada, **Registrar abono** permite completar el saldo.
@@ -463,7 +468,7 @@ o cierre. El superusuario técnico conserva consulta en Admin.
 Antes de cobrar debe existir una jornada abierta de la fecha local actual. El
 fondo inicial es efectivo existente declarado expresamente, sin arrastre del
 día anterior. Cada pago nuevo y su entrada física se confirman atómicamente.
-Sin caja abierta continúa disponible **Guardar preinscripción**, sin pago.
+Sin caja abierta no se puede confirmar una inscripción nueva.
 
 Iniciar el arqueo final mediante POST pasa la caja a **EN ARQUEO** y detiene
 cobros antes del conteo humano. Cada corrección conserva una versión nueva. El
@@ -517,7 +522,7 @@ sin simular recepción. El catálogo sigue sujeto a revisión institucional.
 
 Los requisitos obligatorios son necesarios para completar posteriormente el
 expediente. No exigen entrega inmediata, no tienen una fecha límite inventada ni
-bloquean preinscripción, formalización por pago o cobros. La recepción posterior
+bloquean inscripción formal ni cobros. La recepción posterior
 conserva fecha, responsable e historial, sin cambiar la matrícula o sus finanzas.
 No se solicita carga digital.
 
