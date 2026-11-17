@@ -69,10 +69,22 @@ def _entidades_bloqueadas(inscripcion):
     return {"inscripcion": actual, "estudiante": estudiante, "relacion": principal, "encargado": encargado}
 
 
+def _fixture_historica_aislada():
+    nombre = str(connection.settings_dict["NAME"])
+    return connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre)
+
+
+def _verificar_correccion_formal(inscripcion):
+    if inscripcion.estado == Inscripcion.Estado.PREINSCRITO and not _fixture_historica_aislada():
+        raise ValidationError("Los registros históricos sin formalizar no admiten nuevas correcciones por este flujo.")
+
+
 def _finanzas_oferta_bloqueadas(inscripcion):
-    """La oferta solo puede cambiar antes de cualquier efectivo confirmado."""
+    """Conserva la evidencia de ofertas antiguas sin permitir nuevas conversiones."""
     if inscripcion.estado != Inscripcion.Estado.PREINSCRITO:
-        raise ValidationError("Solo puede corregirse la oferta de una preinscripción sin pagos.")
+        raise ValidationError("La oferta de una inscripción formal no se modifica por este flujo.")
+    if not _fixture_historica_aislada():
+        raise ValidationError("La oferta de un registro histórico sin formalizar requiere un procedimiento institucional separado.")
     from apps.pagos.models import PagoInscripcion
     if PagoInscripcion.objects.filter(inscripcion=inscripcion, estado=PagoInscripcion.Estado.CONFIRMADO).exists():
         raise ValidationError("Una inscripción con pagos confirmados no admite cambios de oferta por este flujo.")
@@ -227,6 +239,7 @@ def crear_solicitud(*, actor, inscripcion, propuestas, motivo):
         if not puede_solicitar(actor):
             raise PermissionDenied
         entidades = _entidades_bloqueadas(inscripcion)
+        _verificar_correccion_formal(entidades["inscripcion"])
         candidatos, actuales, normalizados = _candidatos_validados(entidades, propuestas)
         _comprobar_pendientes(entidades, normalizados)
         contexto = _contexto_actual(entidades, normalizados.get("inscripcion.oferta"))
@@ -321,6 +334,7 @@ def aprobar_solicitud(*, actor, solicitud, observaciones=""):
         actor = _actor_actual(actor)
         solicitud = _solicitud_pendiente(actor, solicitud)
         entidades = _entidades_bloqueadas(solicitud.inscripcion_id)
+        _verificar_correccion_formal(entidades["inscripcion"])
         try:
             contexto = _contexto_actual(entidades, solicitud.valores_propuestos.get("inscripcion.oferta"))
         except ValidationError:

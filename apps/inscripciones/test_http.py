@@ -22,6 +22,7 @@ from django.urls import reverse
 
 from apps.academico.models import CicloEscolar, OfertaAcademica
 from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado
+from apps.pagos.testing_historico import inscripcion_historica_de_modelo
 
 from .models import Inscripcion
 
@@ -304,7 +305,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
             oferta=oferta_anterior, inscripcion=self.oferta.tarifa_vigente.inscripcion,
             mensualidad=self.oferta.tarifa_vigente.mensualidad,
         )
-        anterior = Inscripcion.objects.create(
+        anterior = inscripcion_historica_de_modelo(
             estudiante=alumno, ciclo_escolar=ciclo_anterior, oferta=oferta_anterior,
             registrado_por=self.registrador, tarifa=tarifa_anterior,
             costo_inscripcion=tarifa_anterior.inscripcion, costo_mensualidad=tarifa_anterior.mensualidad,
@@ -405,7 +406,7 @@ class FlujoPreinscripcionHTTPTests(RegistroHTTPBase):
             EstudianteEncargado.objects.create(
                 estudiante=alumno, encargado=encargado, parentesco="PADRE", principal=True,
             )
-            Inscripcion.objects.create(
+            inscripcion_historica_de_modelo(
                 estudiante=alumno, ciclo_escolar=self.oferta.ciclo_escolar, oferta=self.oferta,
                 registrado_por=self.registrador, tarifa=self.oferta.tarifa_vigente,
                 costo_inscripcion=self.oferta.tarifa_vigente.inscripcion,

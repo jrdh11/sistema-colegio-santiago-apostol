@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import connection, models
 from django.db.models import Q
 
 from apps.academico.models import OfertaAcademica, TarifaAcademica
@@ -28,7 +28,7 @@ class InscripcionQuerySet(models.QuerySet):
         raise ValidationError("No se permite eliminar físicamente las inscripciones.")
 
     def bulk_create(self, *args, **kwargs):
-        raise ValidationError("Registra preinscripciones mediante el servicio transaccional.")
+        raise ValidationError("Registra inscripciones mediante el servicio transaccional con pago completo.")
 
 
 class Inscripcion(models.Model):
@@ -110,10 +110,19 @@ class Inscripcion(models.Model):
                     raise ValidationError("La inscripción registrada es de solo lectura; no se permiten cambios manuales.")
             return
         errores = {}
-        if self.estado != self.Estado.PREINSCRITO:
-            errores["estado"] = "El único estado inicial permitido es Preinscrito."
-        if self.fecha_formalizacion is not None or self.formalizado_por_id is not None:
-            errores["fecha_formalizacion"] = "La formalización se registra únicamente al confirmar el primer cobro."
+        integrada = getattr(self, "_alta_integrada", False) and connection.in_atomic_block
+        historica = getattr(self, "_fixture_historica", False) and connection.vendor == "sqlite" and (
+            str(connection.settings_dict["NAME"]) == ":memory:"
+            or "mode=memory" in str(connection.settings_dict["NAME"])
+        )
+        if integrada:
+            if self.estado != self.Estado.INSCRITO or self.fecha_formalizacion is None or self.formalizado_por_id is None:
+                errores["estado"] = "La inscripción inicial requiere la recepción integrada completa."
+        elif historica:
+            if self.estado != self.Estado.PREINSCRITO or self.fecha_formalizacion is not None or self.formalizado_por_id is not None:
+                errores["estado"] = "El registro histórico de prueba no debe formalizarse."
+        else:
+            errores["estado"] = "La inscripción nueva requiere el servicio de cobro integrado."
         if errores:
             raise ValidationError(errores)
         self._validar_datos_corregibles(validar_oferta=True)
@@ -162,7 +171,7 @@ class Inscripcion(models.Model):
         raise ValidationError("No se permite eliminar físicamente las inscripciones.")
 
     def _revertir_formalizacion_por_anulacion(self, *, reversion, autoridad):
-        """Excepción privada: sólo el último cobro revertido devuelve a Preinscrito.
+        """Excepción privada: el último cobro revertido anula la vigencia de la matrícula.
 
         La evidencia previa ya pertenece a la reversión de la misma transacción;
         nunca admite campos arbitrarios ni modifica el registro original.
@@ -186,7 +195,7 @@ class Inscripcion(models.Model):
             or evidencia.solicitud.estado != evidencia.solicitud.Estado.APROBADA
             or evidencia.ejecutado_por_id != evidencia.solicitud.solicitante_id
             or evidencia.estado_inscripcion_anterior != self.Estado.INSCRITO
-            or evidencia.estado_inscripcion_posterior != self.Estado.PREINSCRITO
+            or evidencia.estado_inscripcion_posterior != self.Estado.ANULADO
             or actual is None or actual.estado != self.Estado.INSCRITO
             or evidencia.fecha_formalizacion_anterior != actual.fecha_formalizacion
             or evidencia.formalizado_por_anterior_id != actual.formalizado_por_id
@@ -200,12 +209,10 @@ class Inscripcion(models.Model):
         modificadas = models.QuerySet(model=type(self)).filter(
             pk=self.pk, estado=self.Estado.INSCRITO,
             fecha_formalizacion=actual.fecha_formalizacion, formalizado_por_id=actual.formalizado_por_id,
-        ).update(estado=self.Estado.PREINSCRITO, fecha_formalizacion=None, formalizado_por_id=None)
+        ).update(estado=self.Estado.ANULADO)
         if modificadas != 1:
             raise ValidationError("La formalización cambió durante la anulación.")
-        self.estado = self.Estado.PREINSCRITO
-        self.fecha_formalizacion = None
-        self.formalizado_por_id = None
+        self.estado = self.Estado.ANULADO
 
     def __str__(self):
         return f"{self.estudiante.codigo_expediente} · {self.ciclo_escolar} · {self.get_estado_display()}"

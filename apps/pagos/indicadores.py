@@ -65,7 +65,10 @@ def resumen_financiero_ciclo(*, actor, ciclo, propio=False):
         cantidad += resumen["cantidad"]
     resultado = {"recaudacion": dict(componer_recaudacion(ins, mens, reversos, fisico, sin_caja)), "cantidad": cantidad, "tipos": tipos}
     if not propio:
-        resultado["saldo_inscripcion"] = _saldo_total(inscripciones, "costo_inscripcion", PagoInscripcion, "inscripcion_id")
+        resultado["saldo_inscripcion"] = _saldo_total(
+            inscripciones.filter(estado__in=(Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO)),
+            "costo_inscripcion", PagoInscripcion, "inscripcion_id",
+        )
         resultado["saldo_mensualidades"] = _saldo_total(mensualidades_operativas(inscripciones).annotate(_neto=F("importe_historico") - F("descuento_beca")), "_neto", PagoMensualidad, "mensualidad_id", validar=True)
     if "MENSUALIDAD" in tipos:
         from .mora_models import CargoMora

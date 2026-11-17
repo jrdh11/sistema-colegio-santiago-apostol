@@ -23,7 +23,7 @@ from apps.documentacion import tests as doc_utilidades
 from apps.documentacion.models import DocumentoInscripcion, ListaDocumental
 from apps.documentacion.services import resumen_documentacion
 from apps.estudiantes.models import Estudiante
-from apps.pagos.testing_historico import pago_inscripcion_historico as confirmar_pago
+from apps.pagos.testing_historico import inscripcion_historica_de_modelo, pago_inscripcion_historico as confirmar_pago
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 
@@ -131,7 +131,7 @@ class ReportesInscripcionesTests(RegistroHTTPBase):
         oferta = OfertaAcademica.objects.create(**datos_oferta)
         tarifa = TarifaAcademica.objects.create(oferta=oferta, revision=1, inscripcion="250.00", mensualidad="140.00")
         # Fixture histórico de otro ciclo: el registro público sigue limitado a 2027.
-        Inscripcion.objects.create(
+        inscripcion_historica_de_modelo(
             estudiante=registro.estudiante, ciclo_escolar=ciclo, oferta=oferta,
             registrado_por=self.registrador, estudia_en_colegio=True, tarifa=tarifa,
             costo_inscripcion=tarifa.inscripcion, costo_mensualidad=tarifa.mensualidad,

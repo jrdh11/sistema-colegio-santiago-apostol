@@ -356,7 +356,7 @@ class FotografiasPrivadasHTTPTests(RegistroHTTPBase):
 
     def test_post_multipart_real_mayor_a_siete_mib_se_rechaza_antes_del_servicio(self):
         body = self.multipart_al_limite(7 * 1024 * 1024 + 1)
-        with patch("apps.inscripciones.views.registrar_preinscripcion") as registrar:
+        with patch("apps.inscripciones.views.registrar_inscripcion_con_pago") as registrar:
             response = self.client.generic(
                 "POST", reverse("inscripciones:nueva"), data=body, content_type=MULTIPART_CONTENT,
             )

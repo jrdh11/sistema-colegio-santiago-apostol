@@ -91,6 +91,10 @@ class ReportesFinancierosTests(RegistroHTTPBase):
         informe = self.reporte("inscripciones")
         self.assertEqual(len(informe["secciones"][0]["filas"]), 2)
         self.assertEqual(dict(informe["resumen"])["Registros históricos sin pago"], 1)
+        self.assertEqual(dict(informe["resumen"])["Saldo pendiente"], Decimal("175.00"))
+        from .indicadores import resumen_financiero_ciclo
+        self.assertEqual(resumen_financiero_ciclo(actor=self.direccion,
+            ciclo=registro.ciclo_escolar)["saldo_inscripcion"], Decimal("175.00"))
         saldo = resumen_inscripcion(registro)
         self.assertEqual(saldo["saldo"], Decimal("175.00"))
         filtrado = self.reporte("inscripciones", cajero=self.otra_caja.pk, estado="PARCIAL")

@@ -27,7 +27,7 @@ class PermissionDefinition:
 
 PERMISSION_DEFINITIONS = (
     PermissionDefinition("consultar_inscripciones", "Consultar inscripciones", "inscripciones", delegable_to_teacher=True),
-    PermissionDefinition("registrar_preinscripciones", "Registrar preinscripciones", "inscripciones"),
+    PermissionDefinition("registrar_preinscripciones", "Registrar inscripciones con pago", "inscripciones"),
     PermissionDefinition("formalizar_inscripciones", "Formalizar inscripciones", "inscripciones"),
     PermissionDefinition("solicitar_correcciones_inscripcion", "Solicitar correcciones de inscripciones", "inscripciones"),
     PermissionDefinition("autorizar_correcciones_inscripcion", "Autorizar correcciones de inscripciones", "inscripciones", frozenset({DIRECTION, ACADEMIC_COORDINATION})),

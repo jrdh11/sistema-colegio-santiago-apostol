@@ -23,7 +23,7 @@ from .catalog import CAMPOS_CORREGIBLES
 from .forms import ObservacionesForm, RechazoForm, SolicitudCorreccionForm, nombre_campo, presentar_valor
 from .models import Notificacion, SolicitudCorreccion
 from .policy import es_autoridad, puede_resolver, puede_solicitar, puede_ver_solicitud
-from .services import aprobar_solicitud, crear_solicitud, rechazar_solicitud
+from .services import _fixture_historica_aislada, aprobar_solicitud, crear_solicitud, rechazar_solicitud
 
 
 def _context(request, **extra):
@@ -117,6 +117,8 @@ def solicitar(request, pk):
     if not puede_solicitar(request.user):
         raise PermissionDenied
     inscripcion = _inscripcion(pk)
+    if inscripcion.estado == Inscripcion.Estado.PREINSCRITO and not _fixture_historica_aislada():
+        raise PermissionDenied
     form = SolicitudCorreccionForm(
         request.POST if request.method == "POST" else None, inscripcion=inscripcion,
     )

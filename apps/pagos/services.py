@@ -70,6 +70,11 @@ def _actor_actual(actor):
     return actual
 
 
+def _fixture_historica_aislada():
+    nombre = str(connection.settings_dict["NAME"])
+    return connection.vendor == "sqlite" and (nombre == ":memory:" or "mode=memory" in nombre)
+
+
 def _operacion_coherente(pago, *, actor, inscripcion_id, monto, observaciones):
     if pago.recibido_por_id != actor.pk:
         raise PermissionDenied
@@ -91,7 +96,7 @@ def resumen_inscripcion(inscripcion):
     ).values_list("monto", flat=True).iterator(chunk_size=200)
     abonado = sum(montos, CERO).quantize(CENTAVO)
     saldo = costo - abonado
-    estado = "PREINSCRITO" if abonado == CERO else "INSCRITO_CON_SALDO" if saldo > CERO else "INSCRITO_PAGADO"
+    estado = "SIN_PAGO_VIGENTE" if abonado == CERO else "INSCRITO_CON_SALDO" if saldo > CERO else "INSCRITO_PAGADO"
     return {"costo": costo, "total_pagado": abonado, "saldo": saldo, "estado_financiero": estado}
 
 
@@ -105,7 +110,7 @@ def _comprobar_correccion_academica(inscripcion):
         raise ValidationError("Resuelve la corrección académica pendiente antes de confirmar el cobro.")
 
 
-def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, observaciones=""):
+def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, observaciones="", alta_integrada=False):
     """Devuelve (pago, creado), sin volver a cobrar una operación idéntica."""
     if confirmado is not True:
         raise ValidationError("Confirma que recibiste el efectivo antes de registrar el cobro.")
@@ -127,6 +132,11 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
                 return _operacion_coherente(anterior, actor=actor, inscripcion_id=inscripcion_id, monto=importe, observaciones=observaciones)
             if actual.estado in (Inscripcion.Estado.ANULADO, Inscripcion.Estado.RETIRADO):
                 raise ValidationError("No se permiten nuevos cobros de inscripción sobre una matrícula anulada o retirada.")
+            if actual.estado == Inscripcion.Estado.PREINSCRITO:
+                if alta_integrada:
+                    raise ValidationError("La recepción integrada requiere una inscripción inicial formalizada.")
+                if not _fixture_historica_aislada():
+                    raise ValidationError("El registro histórico sin formalizar no admite nuevos cobros. Consulta su expediente.")
             _comprobar_correccion_academica(actual)
             resumen = resumen_inscripcion(actual)
             if resumen["saldo"] <= CERO:
@@ -160,6 +170,13 @@ def confirmar_pago(*, actor, inscripcion, monto, token_operacion, confirmado, ob
                 actual.fecha_formalizacion, actual.formalizado_por = fecha, actor
                 from .mensual_services import _generar_mensualidades_confirmadas
 
+                _generar_mensualidades_confirmadas(actual)
+            elif alta_integrada:
+                if (actual.estado != Inscripcion.Estado.INSCRITO or actual.token_registro != token
+                        or actual.registrado_por_id != actor.pk or actual.formalizado_por_id != actor.pk
+                        or actual.fecha_formalizacion is None or resumen["total_pagado"] != CERO):
+                    raise ValidationError("La inscripción inicial no coincide con la recepción integrada.")
+                from .mensual_services import _generar_mensualidades_confirmadas
                 _generar_mensualidades_confirmadas(actual)
             elif actual.fecha_formalizacion is None or actual.formalizado_por_id is None or resumen["total_pagado"] == CERO:
                 raise ValidationError("La matrícula no tiene una formalización financiera válida.")

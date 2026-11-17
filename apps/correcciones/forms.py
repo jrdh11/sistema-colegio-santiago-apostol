@@ -3,7 +3,7 @@
 from datetime import date
 
 from django import forms
-from django.db.models import Q, TextField
+from django.db.models import TextField
 from django.utils import timezone
 
 from apps.academico.models import OfertaAcademica
@@ -92,7 +92,9 @@ class SolicitudCorreccionForm(FormularioCerrado):
         self.datos_actuales = valores_actuales(inscripcion)
         self.propuestas = {}
         super().__init__(*args, **kwargs)
-        for clave, definicion in CAMPOS_CORREGIBLES.items():
+        campos_formulario = {clave: definicion for clave, definicion in CAMPOS_CORREGIBLES.items()
+                             if clave != "inscripcion.oferta"}
+        for clave, definicion in campos_formulario.items():
             entidad, atributo = clave.split(".", 1)
             campo_modelo = MODELOS_POR_ENTIDAD[entidad]._meta.get_field(atributo)
             opciones = {"label": definicion.etiqueta}
@@ -109,20 +111,11 @@ class SolicitudCorreccionForm(FormularioCerrado):
                 campo.disabled = True
             if clave == "encargado.nombre_completo":
                 campo.required = True
-            if clave == "inscripcion.oferta":
-                disponibles = OfertaAcademica.objects.disponibles().filter(
-                    ciclo_escolar_id=inscripcion.ciclo_escolar_id,
-                    tarifas__activo=True,
-                ).values("pk")
-                campo.queryset = OfertaAcademica.objects.filter(
-                    Q(pk__in=disponibles) | Q(pk=inscripcion.oferta_id),
-                ).select_related("ciclo_escolar", "jornada", "nivel", "carrera", "grado")
-                campo.empty_label = None
             nombre = nombre_campo(clave)
             self.fields[nombre] = campo
             self.initial[nombre] = self.datos_actuales.get(clave)
         # El motivo se presenta después de los datos propuestos.
-        self.order_fields([nombre_campo(clave) for clave in CAMPOS_CORREGIBLES] + ["motivo"])
+        self.order_fields([nombre_campo(clave) for clave in campos_formulario] + ["motivo"])
         self.preparar_campos()
 
     def clean(self):
@@ -130,6 +123,8 @@ class SolicitudCorreccionForm(FormularioCerrado):
         if self.errors:
             return datos
         for clave in CAMPOS_CORREGIBLES:
+            if clave == "inscripcion.oferta":
+                continue
             valor = valor_serializable(datos[nombre_campo(clave)])
             if clave == "estudiante.codigo_personal":
                 valor = (valor or "").strip().upper() or None
@@ -148,7 +143,8 @@ class SolicitudCorreccionForm(FormularioCerrado):
                     "campo": self[nombre_campo(clave)],
                     "actual": presentar_valor(clave, self.datos_actuales.get(clave), self.inscripcion),
                 }
-                for clave in CAMPOS_CORREGIBLES if clave.startswith(f"{entidad}.")
+                for clave in CAMPOS_CORREGIBLES if clave in self.datos_actuales
+                and nombre_campo(clave) in self.fields and clave.startswith(f"{entidad}.")
                 and clave not in ("encargado.nombres", "encargado.apellidos")
             ]
             if campos:

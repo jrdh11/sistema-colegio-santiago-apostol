@@ -72,7 +72,7 @@ class CobrosInscripcionTests(RegistroHTTPBase):
         resumen = resumen_inscripcion(registro)
         self.assertEqual(resumen["total_pagado"], Decimal("0.00"))
         self.assertEqual(resumen["saldo"], registro.costo_inscripcion)
-        self.assertEqual(resumen["estado_financiero"], "PREINSCRITO")
+        self.assertEqual(resumen["estado_financiero"], "SIN_PAGO_VIGENTE")
         respuesta = self.client.get(reverse("inscripciones:ficha", args=[registro.pk]))
         self.assertNotContains(respuesta, "Liquidar inscripción")
 

@@ -35,7 +35,19 @@ def preinscripcion_historica(*, actor, datos, token_registro):
     _aislada()
     from apps.inscripciones.services import _registrar_expediente
     with transaction.atomic():
-        return _registrar_expediente(actor=actor, datos=datos, token_registro=token_registro)
+        return _registrar_expediente(actor=actor, datos=datos, token_registro=token_registro,
+                                     historico_pruebas=True)
+
+
+def inscripcion_historica_de_modelo(**datos):
+    """Fila histórica ficticia para escenarios que no usan el formulario anterior."""
+    _aislada()
+    from apps.inscripciones.models import Inscripcion
+    with transaction.atomic():
+        registro = Inscripcion(**datos)
+        registro._fixture_historica = True
+        registro.save()
+        return registro
 
 
 def pago_inscripcion_historico(*, actor, inscripcion, monto, token_operacion, confirmado, observaciones=''):

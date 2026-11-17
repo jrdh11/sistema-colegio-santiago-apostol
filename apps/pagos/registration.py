@@ -21,8 +21,7 @@ from .recepcion_models import RecepcionInscripcion
 def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, confirmado, observaciones="", meses=(), revision="", documentos_confirmados=(), credenciales_salida=None):
     """Devuelve (inscripción, pago, creada); monto=None solicita el pago total.
 
-    Un token que ya guardó una preinscripción sin dinero conserva esa acción;
-    los cobros posteriores tienen su propio formulario y token de operación.
+    Un token repetido solo recupera una recepción pagada y coherente.
     Esta operación es una frontera de confirmación: no se admite envolverla
     en otra transacción de negocio que pueda revertir SQL después del retorno,
     dejando una fotografía fuera de la compensación del servicio.
@@ -72,7 +71,8 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
                 from .caja_services import jornada_para_cobro
                 from django.utils import timezone
                 jornada_para_cobro(actor=actual, fecha=timezone.now())
-                registro, creada = _registrar_expediente(actor=actual, datos=datos, token_registro=token)
+                registro, creada = _registrar_expediente(actor=actual, datos=datos, token_registro=token,
+                                                        pago_integrado=True)
                 if creada and seleccion_documental:
                     from apps.documentacion.services import confirmar_documentos_inscripcion
                     confirmar_documentos_inscripcion(actor=actual, inscripcion=registro,
@@ -82,11 +82,11 @@ def registrar_inscripcion_con_pago(*, actor, datos, token_registro, monto=None, 
                     # y antes de que una reversión retire al estudiante de SQL.
                     fotografia_nueva = registro.estudiante.fotografia
                 if not creada and not PagoInscripcion.objects.filter(token_operacion=token, inscripcion=registro).exists():
-                    raise ValidationError("Esta solicitud ya guardó una preinscripción. Registra el abono desde la ficha.")
+                    raise ValidationError("Esta solicitud no corresponde a una inscripción pagada. Revisa el expediente.")
             importe = registro.costo_inscripcion if monto is None else monto
             pago, _ = confirmar_pago(
                 actor=actual, inscripcion=registro, monto=importe, token_operacion=token,
-                confirmado=confirmado, observaciones=observaciones,
+                confirmado=confirmado, observaciones=observaciones, alta_integrada=creada,
             )
             from .mensual_models import Mensualidad
             from .mensual_services import confirmar_pago_mensualidad, resumen_mensualidad

@@ -244,7 +244,7 @@ def ejecutar_anulacion(*, actor, solicitud, token_operacion, confirmado):
                 total_pagado_anterior=resumen["total_pagado"], total_pagado_posterior=total_posterior,
                 saldo_anterior=resumen["saldo"], saldo_posterior=resumen["saldo"] + pago.monto,
                 estado_inscripcion_anterior=inscripcion.estado,
-                estado_inscripcion_posterior=Inscripcion.Estado.PREINSCRITO if desformalizar else inscripcion.estado,
+                estado_inscripcion_posterior=Inscripcion.Estado.ANULADO if desformalizar else inscripcion.estado,
                 fecha_formalizacion_anterior=inscripcion.fecha_formalizacion,
                 formalizado_por_anterior_id=inscripcion.formalizado_por_id,
             )

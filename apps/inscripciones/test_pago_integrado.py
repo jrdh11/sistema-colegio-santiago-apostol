@@ -67,6 +67,28 @@ class PagoIntegradoTests(RegistroHTTPBase):
         self.assertEqual(MovimientoCaja.objects.count(),1)
         self.assertFalse(PagoMensualidad.objects.exists())
 
+    def test_registro_sin_recepcion_y_cobro_directo_historico_bloqueados(self):
+        from django.db import transaction
+        from .services import _registrar_expediente
+        from apps.pagos.services import confirmar_pago
+
+        _, datos, _, _ = self.preparar()
+        with transaction.atomic(), self.assertRaises(ValidationError):
+            _registrar_expediente(actor=self.caja, datos=datos,
+                                  token_registro=datos["token_registro"])
+        self.assertFalse(Inscripcion.objects.exists())
+        historico = self.registrar(nombres="Expediente histórico ficticio")
+        url = reverse("pagos:registrar_abono", args=[historico.pk])
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"monto": str(historico.costo_inscripcion)}).status_code, 403)
+        with patch("apps.pagos.services._fixture_historica_aislada", return_value=False):
+            with self.assertRaisesMessage(ValidationError, "registro histórico sin formalizar"):
+                confirmar_pago(actor=self.caja, inscripcion=historico,
+                    monto=historico.costo_inscripcion, token_operacion=uuid.uuid4(), confirmado=True)
+        self.assertEqual(Inscripcion.objects.get(pk=historico.pk).estado, "PREINSCRITO")
+        self.assertFalse(PagoInscripcion.objects.exists())
+        self.assertEqual(self.client.get(reverse("pagos:historial", args=[historico.pk])).status_code, 200)
+
     def test_sin_caja_o_autorizacion_no_crea_registros(self):
         raw,datos,revision,firma=self.preparar()
         with patch('apps.pagos.caja_services.jornada_para_cobro',side_effect=ValidationError('Caja cerrada')):

@@ -163,36 +163,54 @@ class AnulacionesTests(RegistroHTTPBase):
         self.assertContains(constancia, original.referencia)
         self.assertContains(constancia, "factura fiscal")
 
-    def test_ultimo_pago_restaura_preinscrito_con_auditoria_y_reformalizacion_controlada(self):
+    def test_ultimo_pago_anula_vigencia_conserva_evidencia_y_bloquea_liquidacion(self):
         registro, pago = self.formalizar()
         fecha, actor = registro.fecha_formalizacion, registro.formalizado_por_id
         fecha_registro = registro.fecha_registro
         reversion, _ = self.ejecutar(self.aprobar(self.solicitar(pago)))
         registro.refresh_from_db()
-        self.assertEqual(registro.estado, "PREINSCRITO")
-        self.assertIsNone(registro.fecha_formalizacion)
-        self.assertIsNone(registro.formalizado_por_id)
+        self.assertEqual(registro.estado, "ANULADO")
+        self.assertEqual(registro.fecha_formalizacion, fecha)
+        self.assertEqual(registro.formalizado_por_id, actor)
         self.assertEqual(registro.fecha_registro, fecha_registro)
         self.assertEqual(reversion.fecha_formalizacion_anterior, fecha)
         self.assertEqual(reversion.formalizado_por_anterior_id, actor)
-        self.assertEqual(reversion.estado_inscripcion_posterior, "PREINSCRITO")
+        self.assertEqual(reversion.estado_inscripcion_anterior, "INSCRITO")
+        self.assertEqual(reversion.estado_inscripcion_posterior, "ANULADO")
         self.assertEqual(resumen_inscripcion(registro)["saldo"], Decimal("250.00"))
+        self.assertEqual(PagoInscripcion.objects.filter(pk=pago.pk).count(), 1)
         self.assertEqual(Mensualidad.objects.filter(inscripcion=registro).count(), 10)
         self.client.force_login(self.caja)
+        self.assertEqual(self.client.get(reverse("pagos:comprobante", args=[pago.identificador])).status_code, 200)
         ficha = self.client.get(reverse("inscripciones:ficha", args=[registro.pk]))
+        self.assertContains(ficha, "Diferencia histórica (no exigible)")
         cuenta = Mensualidad.objects.get(inscripcion=registro, mes=1)
         self.assertContains(ficha, reverse("pagos:mensualidad_historial", args=[cuenta.pk]))
         self.assertNotContains(ficha, reverse("pagos:mensualidad_pagar", args=[cuenta.pk]))
         self.assertEqual(reversion.solicitud.fecha_cierre, reversion.fecha_confirmacion)
         with self.assertRaises(ValidationError):
             self.cobrar_mes(Mensualidad.objects.get(inscripcion=registro, mes=1))
-        nuevo, _ = confirmar_pago(actor=self.caja, inscripcion=registro, monto="250", confirmado=True, token_operacion=uuid.uuid4())
+        with self.assertRaises(ValidationError):
+            confirmar_pago(actor=self.caja, inscripcion=registro, monto="250",
+                confirmado=True, token_operacion=uuid.uuid4())
+        self.assertEqual(self.client.get(reverse("pagos:registrar_abono", args=[registro.pk])).status_code, 403)
         registro.refresh_from_db()
-        self.assertEqual(registro.estado, "INSCRITO")
-        self.assertEqual(registro.fecha_formalizacion, nuevo.fecha_confirmacion)
+        self.assertEqual(registro.estado, "ANULADO")
         self.assertEqual(Mensualidad.objects.filter(inscripcion=registro).count(), 10)
         reversion.refresh_from_db()
         self.assertEqual(reversion.fecha_formalizacion_anterior, fecha)
+        from .indicadores import resumen_financiero_ciclo
+        from .reportes_financieros import estado_cuenta
+        self.assertEqual(resumen_financiero_ciclo(actor=self.direccion,
+            ciclo=registro.ciclo_escolar)["saldo_inscripcion"], Decimal("0.00"))
+        self.assertEqual(resumen_financiero_ciclo(actor=self.direccion,
+            ciclo=registro.ciclo_escolar)["saldo_mensualidades"], Decimal("0.00"))
+        self.assertEqual(dict(estado_cuenta(actor=self.direccion,
+            inscripcion=registro)["resumen"])["Saldo de inscripción"], Decimal("0.00"))
+        self.client.force_login(self.direccion)
+        self.assertEqual(self.client.get(reverse("inscripciones:reportes")).context["resumen"]["inscritos"], 0)
+        informe = self.client.get(reverse("pagos:finanzas", args=["inscripciones"]))
+        self.assertEqual(dict(informe.context["datos"]["resumen"])["Saldo pendiente"], Decimal("0.00"))
 
     def test_reversion_mensual_reabre_saldo_sin_reutilizar_parcialidad_ni_solicitudes_obsoletas(self):
         registro, _ = self.formalizar()
@@ -228,7 +246,7 @@ class AnulacionesTests(RegistroHTTPBase):
         self.ejecutar(self.aprobar(self.solicitar(mensual)))
         self.ejecutar(self.aprobar(self.solicitar(pago)))
         registro.refresh_from_db()
-        self.assertEqual(registro.estado, "PREINSCRITO")
+        self.assertEqual(registro.estado, "ANULADO")
         self.assertEqual(PagoMensualidad.objects.count(), 1)
         self.assertEqual(ReversionPago.objects.count(), 2)
 

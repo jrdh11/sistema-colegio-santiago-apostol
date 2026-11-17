@@ -70,6 +70,23 @@ class CorreccionesInstitucionalesTests(RegistroHTTPBase):
                 crear_solicitud(actor=self.secretaria, inscripcion=registro, propuestas=propuestas, motivo="Motivo válido")
         self.assertEqual(SolicitudCorreccion.objects.count(), 1)
 
+    def test_registro_historico_solo_consulta_fuera_de_fixture_aislada(self):
+        registro = self.registrar()
+        self.client.force_login(self.secretaria)
+        formulario = self.client.get(reverse("correcciones:solicitar", args=[registro.pk]))
+        self.assertEqual(formulario.status_code, 200)
+        self.assertNotIn("inscripcion_oferta", formulario.context["form"].fields)
+        solicitud = self.solicitar(registro)
+        with patch("apps.correcciones.services._fixture_historica_aislada", return_value=False):
+            with self.assertRaises(ValidationError):
+                self.solicitar(registro, {"estudiante.direccion": "Otro domicilio ficticio"})
+            with self.assertRaises(ValidationError):
+                aprobar_solicitud(actor=self.direccion, solicitud=solicitud)
+        with patch("apps.correcciones.views._fixture_historica_aislada", return_value=False):
+            self.assertEqual(self.client.get(reverse("correcciones:solicitar", args=[registro.pk])).status_code, 403)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudCorreccion.Estado.PENDIENTE)
+
     def test_direccion_aprueba_cambio_tarifario_y_conserva_evidencia_y_estado_preinscrito(self):
         registro = self.registrar()
         tarifas_antes = list(TarifaAcademica.objects.order_by("pk").values())

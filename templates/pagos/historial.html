@@ -1,7 +1,7 @@
 {% extends "pagos/base.html" %}
 {% block title %}Pagos de inscripción{% endblock %}
 {% block enrollment_content %}
-<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><h2>Pagos de inscripción</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div>{% if puede_cobrar and resumen.saldo > 0 and inscripcion.estado != 'ANULADO' %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:registrar_abono' inscripcion.pk %}">Liquidar inscripción</a>{% endif %}</header>
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><h2>Pagos de inscripción</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div>{% if puede_cobrar and resumen.saldo > 0 and inscripcion.estado == 'INSCRITO' %}<a class="enrollment-button enrollment-button-primary" href="{% url 'pagos:registrar_abono' inscripcion.pk %}">Liquidar inscripción</a>{% endif %}</header>
 {% include "pagos/includes/aviso_cobro.html" with aviso=aviso_cobro_inscripcion autorizado=puede_cobrar %}
 <section class="enrollment-panel">{% include "pagos/includes/resumen.html" %}</section>
 <section class="enrollment-panel enrollment-records" aria-label="Historial de pagos">{% include "pagos/includes/tabla.html" with pagos=page_obj %}{% include "inscripciones/includes/paginacion.html" %}</section>

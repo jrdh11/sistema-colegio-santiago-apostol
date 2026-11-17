@@ -72,6 +72,8 @@ def registrar_abono(request, pk):
     ):
         raise PermissionDenied
     inscripcion = _inscripcion(pk)
+    if inscripcion.estado != Inscripcion.Estado.INSCRITO:
+        raise PermissionDenied("La inscripción no está vigente para registrar cobros por esta ruta.")
     resumen = resumen_inscripcion(inscripcion)
     form = None
     if request.method == "POST":

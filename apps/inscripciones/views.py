@@ -34,7 +34,6 @@ from .forms import FiltrosInscripcionForm, InscripcionPagoForm, edad_en_fecha, o
 from apps.academico.calendario import puede_configurar
 from apps.academico.models import CicloEscolar
 from .models import Inscripcion, requiere_procedencia
-from .services import registrar_preinscripcion
 from .busqueda import filtrar_estudiantes as _search
 from .encargados import puede_reutilizar_encargados
 

@@ -310,12 +310,14 @@ def construir_reporte(*, actor, apartado, filtros):
             etiqueta = {"PAGADO": "Pagada", "PARCIAL": "Con abonos", "SIN_PAGOS": "Sin pagos vigentes"}[_estado_saldo(balance["total_pagado"], balance["saldo"])]
             matricula = "Revisar matrícula" if registro.estado == "INSCRITO" and balance["total_pagado"] == CERO else "Histórico sin formalizar" if registro.estado == "PREINSCRITO" else registro.get_estado_display()
             filas.append([*_comunes(registro), matricula, balance["costo"], balance["total_pagado"], balance["saldo"], etiqueta, len(vigentes)])
-            resumen["Saldo pendiente"] += balance["saldo"]
-            resumen["Pagadas"] += int(_estado_saldo(balance["total_pagado"], balance["saldo"]) == "PAGADO")
-            resumen["Con saldo"] += int(balance["saldo"] > CERO)
+            if registro.estado in ("INSCRITO", "RETIRADO"):
+                resumen["Saldo pendiente"] += balance["saldo"]
+                resumen["Pagadas"] += int(_estado_saldo(balance["total_pagado"], balance["saldo"]) == "PAGADO")
+                resumen["Con saldo"] += int(balance["saldo"] > CERO)
+                resumen["Con abonos"] += int(0 < balance["total_pagado"] < balance["costo"])
             resumen["Registros históricos sin pago"] += int(registro.estado == "PREINSCRITO" and balance["total_pagado"] == CERO)
             resumen["Cobros vigentes"] += len(vigentes)
-            resumen["Con abonos"] += int(0 < balance["total_pagado"] < balance["costo"])
+        resultado["nota"] += " Los registros históricos sin formalizar y las matrículas anuladas permanecen en el detalle, fuera del saldo exigible resumido."
         columnas = ["Expediente", "Estudiante", "Ciclo", "Matrícula", "Tarifa histórica", "Abonado vigente", "Saldo actual", "Pago", "Cobros vigentes"]
     else:
         for clave in ("Preparadas", "No habilitadas (sin exigir)", "Habilitadas", "Saldo habilitado pendiente", "Pagadas", "Con abonos", "Sin pagos", "Con pago anticipado vigente"):
@@ -377,7 +379,11 @@ def estado_cuenta(*, actor, inscripcion):
                  "nota": "Importes históricos y saldos actuales. Documentación y matrícula son independientes. No se generan obligaciones durante esta consulta."}
     if "INSCRIPCION" in permitidos:
         balance = resumen_inscripcion(inscripcion)
-        resultado["resumen"] = [("Tarifa de inscripción", balance["costo"]), ("Abonado vigente", balance["total_pagado"]), ("Saldo de inscripción", balance["saldo"])]
+        vigente = inscripcion.estado in ("INSCRITO", "RETIRADO")
+        resultado["resumen"] = [("Tarifa de inscripción", balance["costo"]), ("Abonado vigente", balance["total_pagado"]),
+                                ("Saldo de inscripción", balance["saldo"] if vigente else CERO)]
+        if not vigente:
+            resultado["nota"] += " La matrícula no está vigente; la diferencia histórica de inscripción no es exigible."
     if "MENSUALIDAD" in permitidos:
         formalizada = inscripcion.estado in ("INSCRITO", "RETIRADO") and PagoInscripcion.objects.filter(inscripcion=inscripcion, estado="CONFIRMADO", reversion__isnull=True).exists()
         cuentas = list(Mensualidad.objects.filter(inscripcion=inscripcion).filter(Q(habilitada=True) | Q(suspension_retiro__isnull=False)).select_related("ciclo_escolar")) if formalizada else []

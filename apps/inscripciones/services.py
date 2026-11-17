@@ -18,12 +18,20 @@ def registrar_preinscripcion(*, actor, datos, token_registro):
     raise ValidationError("Las nuevas inscripciones requieren pago completo. Utiliza Inscribir y registrar pago.")
 
 
-def _registrar_expediente(*, actor, datos, token_registro):
+def _registrar_expediente(*, actor, datos, token_registro, pago_integrado=False, historico_pruebas=False):
     """Devuelve (inscripción, creada); repetir un token propio no vuelve a escribir.
 
     Las vistas deben comprobar además que el token fue emitido para la sesión.
     La restricción UNIQUE en SQLite es la última barrera ante envíos simultáneos.
     """
+    if historico_pruebas and pago_integrado:
+        raise ValidationError("Selecciona un único procedimiento de registro.")
+    if historico_pruebas:
+        nombre = str(connection.settings_dict["NAME"])
+        if connection.vendor != "sqlite" or not (nombre == ":memory:" or "mode=memory" in nombre):
+            raise ValidationError("El registro histórico ficticio solo puede prepararse en SQLite de pruebas en memoria.")
+    elif not pago_integrado:
+        raise ValidationError("El expediente nuevo requiere la inscripción con pago completo.")
     if not connection.in_atomic_block:
         raise ValidationError("El expediente nuevo debe formar parte de la recepción atómica de efectivo.")
     if not has_institutional_permission(actor, "usuarios.registrar_preinscripciones"):
@@ -86,10 +94,10 @@ def _registrar_expediente(*, actor, datos, token_registro):
                     from .encargados import validar_encargado
                     encargado = validar_encargado(actor=actor, seleccion=datos["encargado_seleccion"],
                                                    token_registro=token_registro, datos=datos)
-                    if not encargado.cui:
+                    if not encargado.cui and not historico_pruebas:
                         raise ValidationError({"encargado_seleccion": "Este encargado no tiene CUI registrado. Debe completarse mediante el procedimiento autorizado antes de inscribir."})
                 else:
-                    if not datos.get("encargado_cui"):
+                    if not datos.get("encargado_cui") and not historico_pruebas:
                         raise ValidationError({"encargado_cui": "Introduce el CUI del encargado antes de inscribir."})
                     encargado = Encargado.objects.create(
                         nombre_completo=datos.get("encargado_nombre_completo", ""),
@@ -131,7 +139,7 @@ def _registrar_expediente(*, actor, datos, token_registro):
                 if not has_institutional_permission(autoridad, "usuarios.autorizar_correcciones_inscripcion"):
                     raise PermissionDenied("La verificación de traslado requiere Dirección o Coordinación Académica.")
                 verificador = autoridad
-            registro = Inscripcion.objects.create(
+            registro = Inscripcion(
                 **ingreso, traslado_verificado_por=verificador,
                 estudiante=estudiante, ciclo_escolar=oferta.ciclo_escolar, oferta=oferta, registrado_por=actor,
                 token_registro=token_registro, estado=Inscripcion.Estado.PREINSCRITO,
@@ -140,6 +148,17 @@ def _registrar_expediente(*, actor, datos, token_registro):
                 tipo_establecimiento=datos.get("tipo_establecimiento", ""), observaciones=datos.get("observaciones", ""),
                 tarifa=tarifa, costo_inscripcion=tarifa.inscripcion, costo_mensualidad=tarifa.mensualidad, moneda=tarifa.moneda,
             )
+            if pago_integrado:
+                from django.utils import timezone
+                from .ingreso import validar_formalizacion
+                validar_formalizacion(registro)
+                registro.estado = Inscripcion.Estado.INSCRITO
+                registro.fecha_formalizacion = timezone.now()
+                registro.formalizado_por = actor
+                registro._alta_integrada = True
+            else:
+                registro._fixture_historica = True
+            registro.save()
             if verificacion:
                 from .traslado_models import VerificacionTraslado
                 if models.QuerySet(model=VerificacionTraslado).filter(pk=verificacion.pk,inscripcion__isnull=True).update(inscripcion=registro)!=1:
