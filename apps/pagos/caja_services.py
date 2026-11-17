@@ -661,7 +661,7 @@ def reportes_rango(*, actor, desde, hasta):
         raise PermissionDenied
     if any(not isinstance(valor, date) or isinstance(valor, datetime) for valor in (desde, hasta)) or desde > hasta:
         raise ValidationError("Indica un intervalo de fechas válido.")
-    jornadas = list(jornadas_visibles(actor).filter(fecha_operativa__range=(desde, hasta)).order_by("fecha_operativa", "secuencia"))
+    jornadas = list(jornadas_visibles(actor).filter(fecha_operativa__range=(desde, hasta)).select_related("autorizacion_fondo").order_by("fecha_operativa", "secuencia"))
     movimientos = {}
     for movimiento in _movimientos_completos().filter(jornada__fecha_operativa__range=(desde, hasta)).order_by("fecha", "pk"):
         movimientos.setdefault(movimiento.jornada_id, []).append(movimiento)
@@ -675,6 +675,35 @@ def reportes_rango(*, actor, desde, hasta):
     if filas:
         totales["fondo_inicial"] = filas[0]["fondo_inicial"]
         totales["efectivo_esperado"] = filas[-1]["efectivo_esperado"]
+    diferencias_trasladadas = CERO
+    ajustes_fondo_autorizados = CERO
+    cantidad_diferencias_trasladadas = 0
+    cantidad_ajustes_fondo_autorizados = 0
+    traslados_sin_evidencia = 0
+    for anterior, siguiente in zip(filas, filas[1:]):
+        arqueo = anterior["jornada"].arqueo_cierre
+        if arqueo is None or arqueo.efectivo_esperado != anterior["efectivo_esperado"]:
+            traslados_sin_evidencia += 1
+            continue
+        ajuste = siguiente["fondo_inicial"] - arqueo.total_contado
+        if ajuste:
+            autorizacion = getattr(siguiente["jornada"], "autorizacion_fondo", None)
+            if (autorizacion is None or autorizacion.jornada_anterior_id != anterior["jornada"].pk
+                    or autorizacion.fondo_autorizado != siguiente["fondo_inicial"]):
+                traslados_sin_evidencia += 1
+                continue
+        diferencias_trasladadas += arqueo.diferencia
+        ajustes_fondo_autorizados += ajuste
+        cantidad_diferencias_trasladadas += bool(arqueo.diferencia)
+        cantidad_ajustes_fondo_autorizados += bool(ajuste)
+    saldo_conciliado = (totales["fondo_inicial"] + totales["ingresos_brutos"]
+                       - totales["retiros_total"] + diferencias_trasladadas + ajustes_fondo_autorizados)
+    totales["diferencias_trasladadas"] = diferencias_trasladadas
+    totales["ajustes_fondo_autorizados"] = ajustes_fondo_autorizados
+    totales["cantidad_diferencias_trasladadas"] = cantidad_diferencias_trasladadas
+    totales["cantidad_ajustes_fondo_autorizados"] = cantidad_ajustes_fondo_autorizados
+    totales["conciliacion_completa"] = not traslados_sin_evidencia and saldo_conciliado == totales["efectivo_esperado"]
+    totales["traslados_sin_evidencia"] = traslados_sin_evidencia
     totales["movimientos_count"] = sum(fila["movimientos_count"] for fila in filas)
     totales["es_direccion"] = True
     totales["es_periodo"] = True

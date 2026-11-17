@@ -21,7 +21,7 @@ from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepo
 from .caja_control_services import autorizar_fondo_excepcional, datos_corte, registrar_corte, registrar_evidencia_deposito, registrar_retiro
 from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_policy import puede_aprobar_cierre
-from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, cancelar_procedimiento_cierre
+from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, reportes_rango, cancelar_procedimiento_cierre
 from .models import PagoInscripcion
 from .testing import asegurar_caja_general_pruebas, cantidades_para_arqueo_pruebas, verificar_base_aislada_pruebas
 
@@ -674,3 +674,68 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertContains(self.client.get(corte_url), "Corte diario de caja")
         self.client.force_login(self.coordinacion)
         self.assertEqual(self.client.get(retiro_url).status_code, 403)
+
+    def test_reporte_periodo_ordinario_con_ingreso_y_retiro(self):
+        primera = self.abrir("2500.00")
+        self.client.force_login(self.cajero)
+        self.post_integrado(self.obtener_datos(nombres="Estudiante de período ficticio"))
+        pago = PagoInscripcion.objects.get()
+        registrar_retiro(actor=self.cajero, jornada=primera, tipo="DEPOSITO", monto="100.00",
+            destinatario="Banco ficticio", referencia="", motivo="Depósito de prueba",
+            token_operacion=uuid.uuid4(), confirmado=True)
+        esperado_primera = Decimal("2400.00") + pago.monto
+        self.cerrar(primera, str(esperado_primera))
+        segunda = self.abrir(str(esperado_primera), confirmar_excepcional=True,
+                            motivo_excepcional="Segunda apertura de prueba")
+        registrar_retiro(actor=self.cajero, jornada=segunda, tipo="DEPOSITO", monto="200.00",
+            destinatario="Banco ficticio", referencia="", motivo="Segundo depósito de prueba",
+            token_operacion=uuid.uuid4(), confirmado=True)
+        resultado = reportes_rango(actor=self.direccion, desde=primera.fecha_operativa,
+                                  hasta=segunda.fecha_operativa)
+        totales = resultado["totales"]
+        self.assertEqual(totales["fondo_inicial"], Decimal("2500.00"))
+        self.assertEqual(totales["ingresos_brutos"], pago.monto)
+        self.assertEqual(totales["retiros_total"], Decimal("300.00"))
+        self.assertEqual(totales["efectivo_esperado"], Decimal("2200.00") + pago.monto)
+        self.assertEqual(totales["diferencias_trasladadas"], Decimal("0.00"))
+        self.assertEqual(totales["ajustes_fondo_autorizados"], Decimal("0.00"))
+        self.assertEqual(totales["cantidad_diferencias_trasladadas"], 0)
+        self.assertEqual(totales["cantidad_ajustes_fondo_autorizados"], 0)
+        self.assertTrue(totales["conciliacion_completa"])
+        self.client.force_login(self.direccion)
+        pagina = self.client.get(reverse("pagos:caja_reporte_intervalo"))
+        self.assertContains(pagina, "Fondo inicial del período")
+        self.assertContains(pagina, "Total de retiros")
+        self.assertNotContains(pagina, "Diferencias de arqueo trasladadas")
+        self.assertNotContains(pagina, "Ajustes autorizados al fondo")
+
+    def test_reporte_periodo_separa_diferencia_y_ajuste_autorizado(self):
+        primera = self.abrir("2500.00")
+        arqueo = registrar_arqueo(actor=self.cajero, jornada=primera,
+            desglose=cantidades_para_arqueo_pruebas("2400.00"),
+            observaciones="Faltante ficticio", token_operacion=uuid.uuid4(), confirmado=True)[0]
+        solicitud, _ = solicitar_cierre_caja(actor=self.cajero, jornada=primera,
+            confirmado=True, arqueo_revisado=arqueo.identificador, token_operacion=uuid.uuid4(),
+            confirmar_incidencias=True, observaciones="Faltante ficticio revisado")
+        cerrar_caja(actor=self.direccion, jornada=primera, confirmado=True,
+            solicitud=solicitud.identificador, arqueo_revisado=arqueo.identificador,
+            confirmar_incidencias=True, observaciones="Faltante ficticio revisado")
+        autorizacion, _ = autorizar_fondo_excepcional(actor=self.direccion, fondo="2300.00",
+            motivo="Ajuste ficticio autorizado", token_operacion=uuid.uuid4(), confirmado=True)
+        segunda = self.abrir("2300.00", autorizacion_fondo=autorizacion.identificador,
+                            confirmar_excepcional=True, motivo_excepcional="Segunda apertura de prueba")
+        resultado = reportes_rango(actor=self.direccion, desde=primera.fecha_operativa,
+                                  hasta=segunda.fecha_operativa)
+        totales = resultado["totales"]
+        self.assertEqual(totales["fondo_inicial"], Decimal("2500.00"))
+        self.assertEqual(totales["diferencias_trasladadas"], Decimal("-100.00"))
+        self.assertEqual(totales["ajustes_fondo_autorizados"], Decimal("-100.00"))
+        self.assertEqual(totales["cantidad_diferencias_trasladadas"], 1)
+        self.assertEqual(totales["cantidad_ajustes_fondo_autorizados"], 1)
+        self.assertEqual(totales["efectivo_esperado"], Decimal("2300.00"))
+        self.assertTrue(totales["conciliacion_completa"])
+        self.assertEqual(totales["traslados_sin_evidencia"], 0)
+        self.client.force_login(self.direccion)
+        pagina = self.client.get(reverse("pagos:caja_reporte_intervalo"))
+        self.assertContains(pagina, "Diferencias de arqueo trasladadas")
+        self.assertContains(pagina, "Ajustes autorizados al fondo")
