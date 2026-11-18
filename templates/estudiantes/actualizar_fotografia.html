@@ -1,0 +1,18 @@
+{% extends "inscripciones/base.html" %}
+{% load static %}
+{% block title %}Actualizar fotografía — {{ estudiante.nombre_completo }}{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a><h2>Actualizar fotografía</h2><p>{{ estudiante.nombre_completo }}</p></div></header>
+<form method="post" enctype="multipart/form-data" class="enrollment-form" data-preenrollment-form data-photo-only>
+  {% csrf_token %}
+  <section class="enrollment-panel">
+    {% if fotografia_disponible %}<img class="record-photo" src="{% url 'estudiantes:foto' estudiante.numero_expediente %}" alt="Fotografía actual de {{ estudiante.nombre_completo }}" width="112" height="136">{% endif %}
+    <div class="enrollment-form-grid">
+      {% include "inscripciones/includes/campo.html" with field=form.fotografia wide=True %}
+      {% include "inscripciones/includes/camara.html" %}
+    </div>
+    <div class="enrollment-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Guardar fotografía</button><a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Cancelar</a></div>
+  </section>
+</form>
+{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj03" defer></script>{% endblock %}

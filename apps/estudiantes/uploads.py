@@ -1,5 +1,7 @@
 """Límites antes de guardar archivos; conserva los handlers normales de Django."""
 
+import re
+
 from django.core.files.uploadhandler import FileUploadHandler, StopUpload
 from django.http import HttpResponseBadRequest
 from .fotografias import MAX_FOTO_BYTES
@@ -9,10 +11,16 @@ def _es_carga_logotipo(ruta):
     return ruta == "/configuracion-institucional/" or ruta == "/admin/core/configuracioninstitucional/1/change/"
 
 
+def _es_actualizacion_fotografia(ruta):
+    return bool(re.fullmatch(r"/estudiantes/[0-9a-fA-F-]{36}/fotografia/actualizar/", ruta))
+
+
 class LimiteFotografiaUploadHandler(FileUploadHandler):
     def __init__(self, request=None):
         super().__init__(request)
-        self.aplica = bool(request and request.path == "/inscripciones/nueva/")
+        self.aplica = bool(request and (
+            request.path == "/inscripciones/nueva/" or _es_actualizacion_fotografia(request.path)
+        ))
         self.es_logotipo = bool(request and _es_carga_logotipo(request.path))
         self.total = 0
         self.archivos = 0
@@ -49,7 +57,9 @@ class LimiteRegistroMiddleware:
                 longitud_logotipo = 0
             if longitud_logotipo > 3 * 1024 * 1024:
                 return HttpResponseBadRequest("La solicitud supera el límite permitido. El logotipo admite hasta 2 MiB.")
-        if request.method == "POST" and request.path == "/inscripciones/nueva/":
+        if request.method == "POST" and (
+            request.path == "/inscripciones/nueva/" or _es_actualizacion_fotografia(request.path)
+        ):
             try:
                 longitud = int(request.META.get("CONTENT_LENGTH", "0") or 0)
             except ValueError:

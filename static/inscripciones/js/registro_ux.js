@@ -252,6 +252,8 @@
     get("camera-confirm").focus();
   }, true);
 
+  if (form.hasAttribute("data-photo-only")) return;
+
   // Con foto, conserva el File en memoria ante errores del servidor; nunca usa base64 ni almacenamiento persistente.
   form.addEventListener("submit", async event => {
     cancel();

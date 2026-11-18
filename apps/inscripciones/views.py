@@ -18,7 +18,7 @@ from apps.core.context import dashboard_context
 from apps.core.permissions import has_institutional_permission, institutional_permission_required
 from apps.estudiantes.models import Estudiante
 from apps.documentacion.policy import puede_registrar_documentacion
-from apps.correcciones.policy import puede_solicitar
+from apps.correcciones.policy import es_autoridad, puede_solicitar
 from apps.pagos.forms import PagoInicialForm
 from apps.pagos.context import contexto_operativo_cobros
 from apps.pagos.models import PagoInscripcion
@@ -155,14 +155,17 @@ def buscar_estudiantes(request):
 def _registro_pago_redirect(request, registro, pago, creada, credenciales=None):
     if creada and credenciales and any(fila and fila.get("clave") for fila in credenciales.values()):
         from apps.pagos.recepcion_models import RecepcionInscripcion
-        from apps.pagos.recepcion_presentacion import conceptos_mensuales
+        from apps.pagos.recepcion_presentacion import conceptos_mensuales, direccion_sistema
+        from .convenios import puede_consultar_convenio
 
         # Este POST es la única entrega de los secretos. El comprobante GET y las
         # copias institucionales nunca contienen contraseñas recuperables.
         recibo = RecepcionInscripcion.objects.get(pago_inscripcion=pago)
         response = render(request, "usuarios/entrega_inicial.html", _context(request,
             inscripcion=registro, pago=pago, recibo=recibo,
-            conceptos_mensuales=conceptos_mensuales(recibo.detalle), credenciales=credenciales))
+            conceptos_mensuales=conceptos_mensuales(recibo.detalle), credenciales=credenciales,
+            direccion_sistema=direccion_sistema(request),
+            puede_imprimir_convenio=registro.ciclo_escolar.anio == 2027 and puede_consultar_convenio(request.user)))
         response["Cache-Control"] = "private, no-store, max-age=0"
         response["Pragma"] = "no-cache"
         return response
@@ -295,6 +298,7 @@ def ficha(request, pk):
     return render(request, "inscripciones/ficha.html", _context(
         request, **contexto_operativo_cobros(request.user), inscripcion=registro, estudiante=registro.estudiante,
         fotografia_disponible=registro.estudiante.fotografia_disponible,
+        puede_actualizar_fotografia=es_autoridad(request.user),
         resumen_documentos=documentos,
         puede_retirar=registro.estado == "INSCRITO" and puede_retirar(request.user),
         puede_consultar_convenio=registro.ciclo_escolar.anio == 2027 and puede_consultar_convenio(request.user),
