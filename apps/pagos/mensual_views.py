@@ -310,8 +310,13 @@ def comprobante(request, identificador):
         "inscripcion__oferta__nivel", "inscripcion__oferta__grado", "inscripcion__oferta__carrera", "recibido_por", "reversion",
     ), identificador=identificador)
     preparar_pago(request.user, pago)
+    from .mensual_lote import presentacion_comprobante
+    from .recepcion_presentacion import direccion_sistema
     return render(request, "pagos/mensualidades/comprobante.html", _context(
         request, pago=pago, mensualidad=pago.mensualidad, inscripcion=pago.inscripcion,
+        pagos=[pago], referencia=pago.referencia, total=pago.monto,
+        direccion_sistema=direccion_sistema(request),
+        **presentacion_comprobante([pago]),
     ))
 
 

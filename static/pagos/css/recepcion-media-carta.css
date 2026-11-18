@@ -19,6 +19,7 @@
 .pre03-accesos{padding:1.5mm 2mm;border:1px solid #101E3B;font-size:.7rem;line-height:1.25}
 .pre03-accesos p{margin:0 0 .5mm}.pre03-accesos p:last-child{margin-bottom:0}
 .pre03-leyenda{margin:auto 0 0;font-size:.64rem;color:#44516a;overflow-wrap:anywhere}
+.pre03-payment-note{margin:0;font-size:.67rem;line-height:1.2;overflow-wrap:anywhere}
 .pre03-corte{height:0;border-top:1px dashed #718099;position:relative;text-align:center;font-size:.62rem;color:#44516a}
 .pre03-corte::before{content:"✂";position:absolute;left:0;top:-.65rem;background:#fff;padding-right:.2rem}
 .pre03-corte::after{content:"Cortar aquí";position:absolute;left:50%;transform:translateX(-50%);top:-.55rem;background:#fff;padding:0 .3rem;white-space:nowrap}
@@ -34,6 +35,7 @@
   .pre03-identidad{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pre03-accesos{font-size:7pt}
   .pre03-leyenda{font-size:6.5pt}
+  .pre03-payment-note{font-size:7pt}
   .pre03-corte{height:0}
   .receipt-actions,.pre03-screen-title{display:none!important}
 }

@@ -1,0 +1,23 @@
+{% extends "pagos/mensualidades/base.html" %}
+{% block title %}Cobrar mensualidades{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Volver al expediente</a><h2>Cobrar mensualidades</h2><span class="enrollment-cycle">{{ inscripcion.estudiante.nombre_completo }} · {{ inscripcion.ciclo_escolar.anio }}</span></div></header>
+{% if error %}<div class="alert alert-warning" role="alert">{{ error }}</div>{% endif %}
+<section class="enrollment-panel"><h3 class="section-title">Seleccionar meses pendientes</h3>
+  {% if disponibles %}<form method="get"><div class="d-flex flex-wrap gap-2 mb-3">
+    {% for fila in disponibles %}<label class="border rounded p-2"><input type="checkbox" name="mes" value="{{ fila.cuenta.pk }}" {% for elegida in filas %}{% if elegida.cuenta.pk == fila.cuenta.pk %}checked{% endif %}{% endfor %}> {{ fila.cuenta.get_mes_display }} · Q{{ fila.total|floatformat:"2u" }}</label>{% endfor %}
+  </div><button class="enrollment-button enrollment-button-secondary" type="submit">Ver total</button></form>
+  {% else %}<p>No hay mensualidades pendientes y habilitadas para cobrar.</p>{% endif %}
+</section>
+{% if filas %}<section class="enrollment-panel"><h3 class="section-title">Revisión del cobro</h3>
+  <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Mes</th><th>Tarifa</th><th>Beca o descuento</th><th>Saldo principal</th><th>Mora</th><th>Total</th></tr></thead><tbody>
+  {% for fila in filas %}<tr><th>{{ fila.cuenta.get_mes_display }}</th><td>Q{{ fila.resumen.tarifa_oficial|floatformat:"2u" }}</td><td>Q{{ fila.resumen.descuento_beca|floatformat:"2u" }}{% if fila.resumen.cobertura_externa %}<small class="d-block">Compromiso externo Q{{ fila.resumen.cobertura_externa|floatformat:"2u" }}</small>{% endif %}</td><td>Q{{ fila.resumen.saldo|floatformat:"2u" }}</td><td>Q{{ fila.mora|floatformat:"2u" }}</td><td>Q{{ fila.total|floatformat:"2u" }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><th colspan="5">Total a recibir</th><th>Q{{ total|floatformat:"2u" }}</th></tr></tfoot></table></div>
+  {% if form %}<form method="post">{% csrf_token %}{{ form.revision }}{{ form.non_field_errors }}
+    {% if requiere_mora %}<div class="mb-2">{{ form.confirmar_mora }} {{ form.confirmar_mora.label_tag }} {{ form.confirmar_mora.errors }}</div>{% else %}{{ form.confirmar_mora.as_hidden }}{% endif %}
+    <div class="enrollment-form-grid">{% include "inscripciones/includes/campo.html" with field=form.origen_pago %}{% include "inscripciones/includes/campo.html" with field=form.tercero_financiador %}{% include "inscripciones/includes/campo.html" with field=form.observaciones %}</div>
+    <div class="mb-3">{{ form.confirmar_cobro }} {{ form.confirmar_cobro.label_tag }} {{ form.confirmar_cobro.errors }}</div>
+    <button class="enrollment-button enrollment-button-primary" type="submit">Confirmar cobro en efectivo</button>
+  </form>{% endif %}
+</section>{% endif %}
+{% endblock %}

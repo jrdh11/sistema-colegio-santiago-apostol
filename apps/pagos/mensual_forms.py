@@ -41,6 +41,18 @@ class CobroMensualForm(FormularioMensual):
     )
 
 
+class CobroLoteMensualForm(FormularioMensual):
+    revision = forms.CharField(widget=forms.HiddenInput)
+    confirmar_cobro = forms.BooleanField(label="Confirmo que recibí el efectivo")
+    confirmar_mora = forms.BooleanField(label="Confirmo los cargos de mora indicados", required=False)
+    origen_pago = forms.ChoiceField(label="Origen del efectivo", choices=(
+        ("FAMILIA", "Familia"), ("TERCERO", "Tercero financiador"),
+    ), initial="FAMILIA")
+    tercero_financiador = forms.CharField(label="Tercero financiador", max_length=180, required=False)
+    observaciones = forms.CharField(label="Observaciones", max_length=1000, required=False,
+                                   widget=forms.Textarea(attrs={"rows": 2}))
+
+
 class SolicitudParcialForm(FormularioMensual):
     origen_pago = forms.ChoiceField(label="Origen del efectivo", choices=(("FAMILIA", "Familia"), ("TERCERO", "Tercero de beca externa")), required=False, initial="FAMILIA")
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
