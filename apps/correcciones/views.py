@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from apps.core.context import dashboard_context
 from apps.core.permissions import active_login_required, has_institutional_permission, institutional_permission_required
+from apps.estudiantes.models import EstudianteEncargado
 from apps.inscripciones.models import Inscripcion
 from apps.pagos.mensual_models import NotificacionMensualidad, SolicitudParcialMensualidad
 from apps.pagos.mensual_policy import puede_ver_solicitud as puede_ver_parcialidad
@@ -74,6 +75,12 @@ def _cambios(solicitud):
         }
         for clave, propuesto in solicitud.valores_propuestos.items()
     ]
+
+
+def _expedientes_encargado(encargado_id):
+    return list(EstudianteEncargado.objects.filter(encargado_id=encargado_id).select_related(
+        "estudiante",
+    ).order_by("estudiante__apellidos", "estudiante__nombres", "pk"))
 
 
 def _errores_formulario(form, error):
@@ -140,12 +147,16 @@ def solicitar(request, pk):
 
 
 def _render_detalle(request, solicitud, form_aprobar=None, form_rechazar=None, status=200):
+    corrige_encargado = any(clave.startswith("encargado.") for clave in solicitud.valores_propuestos)
+    corrige_cui = "encargado.cui" in solicitud.valores_propuestos
     return render(request, "correcciones/detalle.html", _context(
         request, solicitud=solicitud, inscripcion=solicitud.inscripcion,
         cambios=_cambios(solicitud),
+        corrige_cui=corrige_cui,
+        expedientes_encargado=_expedientes_encargado(solicitud.contexto_original["encargado_id"]) if corrige_encargado else (),
         puede_resolver=solicitud.estado == SolicitudCorreccion.Estado.PENDIENTE
         and puede_resolver(request.user, solicitud),
-        form_aprobar=form_aprobar or ObservacionesForm(auto_id="id_aprobar_%s"),
+        form_aprobar=form_aprobar or ObservacionesForm(auto_id="id_aprobar_%s", requiere_identidad=corrige_cui),
         form_rechazar=form_rechazar or RechazoForm(auto_id="id_rechazar_%s"),
     ), status=status)
 
@@ -166,12 +177,14 @@ def aprobar(request, identificador):
     solicitud = _solicitud(request, identificador)
     if not puede_resolver(request.user, solicitud):
         raise PermissionDenied
-    form = ObservacionesForm(request.POST, auto_id="id_aprobar_%s")
+    corrige_cui = "encargado.cui" in solicitud.valores_propuestos
+    form = ObservacionesForm(request.POST, auto_id="id_aprobar_%s", requiere_identidad=corrige_cui)
     if form.is_valid():
         try:
             solicitud = aprobar_solicitud(
                 actor=request.user, solicitud=solicitud,
                 observaciones=form.cleaned_data["observaciones"],
+                identidad_verificada=form.cleaned_data.get("identidad_verificada", False),
             )
         except ValidationError as error:
             _errores_formulario(form, error)

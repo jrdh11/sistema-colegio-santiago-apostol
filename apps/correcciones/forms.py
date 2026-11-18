@@ -39,6 +39,8 @@ def presentar_valor(clave, valor, inscripcion=None):
     """Presentación de valores auditados, sin mostrar estructuras JSON."""
     if valor in (None, ""):
         return "—"
+    if clave == "encargado.cui":
+        return "•••••••••" + str(valor)[-4:]
     if clave == "inscripcion.estudia_en_colegio":
         return "Sí" if valor else "No"
     if clave == "estudiante.fecha_nacimiento":
@@ -111,9 +113,12 @@ class SolicitudCorreccionForm(FormularioCerrado):
                 campo.disabled = True
             if clave == "encargado.nombre_completo":
                 campo.required = True
+            if clave == "encargado.cui":
+                campo.widget.attrs.update({"autocomplete": "off", "inputmode": "numeric", "maxlength": 13})
+                campo.help_text = "Escribe el CUI corregido de 13 dígitos. El actual se muestra parcialmente. Deja vacío si no lo modificarás."
             nombre = nombre_campo(clave)
             self.fields[nombre] = campo
-            self.initial[nombre] = self.datos_actuales.get(clave)
+            self.initial[nombre] = "" if clave == "encargado.cui" else self.datos_actuales.get(clave)
         # El motivo se presenta después de los datos propuestos.
         self.order_fields([nombre_campo(clave) for clave in campos_formulario] + ["motivo"])
         self.preparar_campos()
@@ -126,6 +131,8 @@ class SolicitudCorreccionForm(FormularioCerrado):
             if clave == "inscripcion.oferta":
                 continue
             valor = valor_serializable(datos[nombre_campo(clave)])
+            if clave == "encargado.cui" and not valor:
+                continue
             if clave == "estudiante.codigo_personal":
                 valor = (valor or "").strip().upper() or None
             if valor != self.datos_actuales.get(clave):
@@ -157,9 +164,15 @@ class ObservacionesForm(FormularioCerrado):
         label="Observaciones de resolución", required=False, max_length=2000,
         widget=forms.Textarea(attrs={"rows": 3}),
     )
-
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, requiere_identidad=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if requiere_identidad:
+            self.fields["observaciones"].required = True
+            self.fields["observaciones"].label = "Cómo se verificó la identidad (sin repetir el CUI)"
+            self.fields["identidad_verificada"] = forms.BooleanField(
+                label="Verifiqué institucionalmente la identidad del encargado y el CUI corregido",
+                required=True,
+            )
         self.preparar_campos()
 
 

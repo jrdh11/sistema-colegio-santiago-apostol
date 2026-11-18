@@ -28,6 +28,7 @@ _DEFINICIONES = (
     ("encargado.nombres", "Nombres", "Encargado principal"),
     ("encargado.nombre_completo", "Nombre completo", "Encargado principal"),
     ("encargado.apellidos", "Apellidos", "Encargado principal"),
+    ("encargado.cui", "CUI del encargado", "Encargado principal"),
     ("encargado.telefono", "Teléfono", "Encargado principal"),
     ("encargado.telefono_alternativo", "Teléfono alternativo", "Encargado principal"),
     ("relacion.parentesco", "Parentesco", "Encargado principal"),

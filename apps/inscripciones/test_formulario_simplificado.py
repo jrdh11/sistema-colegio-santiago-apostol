@@ -14,6 +14,7 @@ from apps.pagos.models import PagoInscripcion
 from apps.pagos.recepcion import firmar_tarifas_mostradas
 from apps.pagos.recepcion_models import RecepcionInscripcion
 from apps.correcciones.services import crear_solicitud, aprobar_solicitud
+from apps.usuarios.models import CuentaEncargado
 from .models import Inscripcion
 from .test_http import RegistroHTTPBase
 
@@ -138,6 +139,9 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         self.assertEqual(registro.estado, "INSCRITO")
         self.assertFalse(registro.estudiante.fotografia)
         self.assertContains(self.client.get(reverse("inscripciones:ficha", args=[registro.pk])), self.nombre)
+        perfil = CuentaEncargado.objects.get(encargado=encargado)
+        cuenta = perfil.usuario
+        credenciales = (cuenta.username, cuenta.password, cuenta.email)
         direccion = get_user_model().objects.create_user(username="direccion_simplificacion")
         direccion.groups.add(Group.objects.get(name=DIRECTION))
         nueva_identidad = self.nombre + " López"
@@ -145,13 +149,38 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
                                    propuestas={"encargado.nombre_completo": nueva_identidad}, motivo="Corrección nominal de prueba")
         aprobar_solicitud(actor=direccion, solicitud=solicitud)
         encargado.refresh_from_db()
+        cuenta.refresh_from_db()
         self.assertEqual(encargado.nombre_completo, nueva_identidad)
+        self.assertEqual(cuenta.get_full_name(), nueva_identidad)
+        self.assertEqual((cuenta.username, cuenta.password, cuenta.email), credenciales)
+        self.assertEqual(CuentaEncargado.objects.get(pk=perfil.pk).encargado_id, encargado.pk)
+        from .convenios import _datos as datos_convenio
+        self.assertEqual(datos_convenio(registro)["encargado_nombre"], nueva_identidad)
         self.assertEqual(solicitud.valores_anteriores["encargado.nombre_completo"], self.nombre)
         with self.assertRaises(ValidationError):
             encargado.nombre_completo = "Cambio directo"; encargado.save()
         datos = self.nuevo(nombres="Nombre ausente", encargado_nombres="")
         respuesta = self.client.post(reverse("inscripciones:nueva"), datos)
         self.assertIn("encargado_nombres", respuesta.context["form"].errors)
+
+    def test_cui_de_encargado_en_inscripcion_formal_se_rectifica_sin_cambiar_cuenta(self):
+        registro = self.guardar(self.nuevo(nombres="Inscripción ficticia con CUI incorrecto"))
+        encargado = registro.estudiante.encargado_principal.encargado
+        cuenta = CuentaEncargado.objects.get(encargado=encargado)
+        usuario_original = cuenta.usuario.username
+        nombre_original = cuenta.usuario.get_full_name()
+        direccion = get_user_model().objects.create_user(username="direccion_rectificacion_formal_ficticia")
+        direccion.groups.add(Group.objects.get(name=DIRECTION))
+        solicitud = crear_solicitud(actor=self.registrador, inscripcion=registro,
+            propuestas={"encargado.cui": "0000000000003"}, motivo="CUI capturado erróneamente; cotejar identidad")
+        aprobada = aprobar_solicitud(actor=direccion, solicitud=solicitud,
+            observaciones="Documento de identidad cotejado presencialmente", identidad_verificada=True)
+        encargado.refresh_from_db()
+        cuenta.refresh_from_db()
+        self.assertEqual((aprobada.estado, encargado.cui), ("APROBADA", "0000000000003"))
+        self.assertEqual(cuenta.encargado_id, encargado.pk)
+        self.assertEqual(cuenta.usuario.username, usuario_original)
+        self.assertEqual(cuenta.usuario.get_full_name(), nombre_original)
 
     def test_busqueda_integrada_homonimos_y_encargado_compartido(self):
         primero = self.guardar(self.nuevo())
@@ -171,9 +200,11 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         self.assertEqual(originales, list(Encargado.objects.order_by("pk").values()))
         self.assertEqual(EstudianteEncargado.objects.count(), 3)
         self.assertEqual(self.client.post(reverse("inscripciones:nueva"), datos).status_code, 302)
-        with self.assertRaises(ValidationError):
-            crear_solicitud(actor=self.registrador, inscripcion=primero,
-                           propuestas={"encargado.nombre_completo": "No sobrescribir compartido"}, motivo="Prueba de contacto compartido")
+        solicitud = crear_solicitud(actor=self.registrador, inscripcion=primero,
+                                   propuestas={"encargado.nombre_completo": "Rectificación compartida ficticia"},
+                                   motivo="Prueba de contacto compartido")
+        self.assertEqual(solicitud.estado, "PENDIENTE")
+        self.assertEqual(originales, list(Encargado.objects.order_by("pk").values()))
         html = self.client.get(reverse("inscripciones:nueva"))
         self.assertContains(html, "Nombres del encargado")
         self.assertNotContains(html, 'id="guardian-query"')

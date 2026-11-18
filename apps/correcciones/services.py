@@ -112,7 +112,7 @@ def _oferta_y_tarifa(oferta_id, inscripcion):
     return oferta, tarifa
 
 
-def _contexto_actual(entidades, oferta_propuesta=None):
+def _contexto_actual(entidades, oferta_propuesta=None, *, incluir_vinculos=False):
     inscripcion = entidades["inscripcion"]
     contexto = {
         "estudiante_id": inscripcion.estudiante_id,
@@ -127,6 +127,10 @@ def _contexto_actual(entidades, oferta_propuesta=None):
         "moneda": inscripcion.moneda,
         "datos": valores_actuales(inscripcion),
     }
+    if incluir_vinculos:
+        contexto["encargado_estudiantes"] = list(EstudianteEncargado.objects.filter(
+            encargado_id=entidades["encargado"].pk,
+        ).order_by("estudiante_id").values_list("estudiante_id", flat=True))
     if oferta_propuesta is not None:
         oferta, tarifa = _oferta_y_tarifa(oferta_propuesta, inscripcion)
         contexto["tarifa_propuesta"] = {
@@ -205,9 +209,6 @@ def _candidatos_validados(entidades, propuestas):
             normalizados[clave] = nuevo
     if not normalizados:
         raise ValidationError("Los valores propuestos son iguales a los registrados.")
-    if any(clave.startswith("encargado.") for clave in normalizados):
-        if EstudianteEncargado.objects.filter(encargado=entidades["encargado"]).exclude(estudiante=entidades["estudiante"]).exists():
-            raise ValidationError("El encargado pertenece a otros expedientes. Su corrección requiere un proceso de aislamiento de contactos.")
     return candidatos, actuales, normalizados
 
 
@@ -242,7 +243,10 @@ def crear_solicitud(*, actor, inscripcion, propuestas, motivo):
         _verificar_correccion_formal(entidades["inscripcion"])
         candidatos, actuales, normalizados = _candidatos_validados(entidades, propuestas)
         _comprobar_pendientes(entidades, normalizados)
-        contexto = _contexto_actual(entidades, normalizados.get("inscripcion.oferta"))
+        contexto = _contexto_actual(
+            entidades, normalizados.get("inscripcion.oferta"),
+            incluir_vinculos=any(clave.startswith("encargado.") for clave in normalizados),
+        )
         solicitud = SolicitudCorreccion.objects.create(
             inscripcion=entidades["inscripcion"], solicitante=actor,
             valores_anteriores={clave: actuales[clave] for clave in normalizados},
@@ -278,6 +282,30 @@ def _registrar_resolucion(solicitud, actor, estado, observaciones):
     transaction.on_commit(lambda: crear_notificaciones_resolucion(solicitud))
 
 
+def _sincronizar_nombre_cuenta_familiar(encargado):
+    """El vínculo uno a uno identifica al titular; no se infieren apellidos del texto."""
+    from apps.usuarios.models import CuentaEncargado, CuentaEstudiante
+
+    perfil = CuentaEncargado.objects.select_for_update().filter(encargado_id=encargado.pk).first()
+    if perfil is None:
+        return
+    usuario = get_user_model().objects.select_for_update().get(pk=perfil.usuario_id)
+    if usuario.is_staff or usuario.is_superuser or CuentaEstudiante.objects.filter(usuario_id=usuario.pk).exists():
+        raise ValidationError("La cuenta vinculada tiene otra identidad; revisa la vinculación antes de corregir el nombre.")
+    nombre = " ".join(encargado.nombre_completo.split())
+    if len(nombre) <= 150:
+        primero, ultimo = nombre, ""
+    else:
+        corte = nombre.rfind(" ", 0, 151)
+        if corte < 1 or len(nombre) - corte - 1 > 150:
+            raise ValidationError("El nombre completo no cabe en los campos de la cuenta; requiere revisión institucional.")
+        primero, ultimo = nombre[:corte], nombre[corte + 1:]
+    # El nombre completo aprobado se conserva íntegro para get_full_name(),
+    # sin inferir dónde termina un nombre propio y empiezan los apellidos.
+    if (usuario.first_name, usuario.last_name) != (primero, ultimo):
+        get_user_model().objects.filter(pk=usuario.pk).update(first_name=primero, last_name=ultimo)
+
+
 def _aplicar_cambios_validos(solicitud, candidatos, actor):
     """Excepción privada: listas fijas; no recibe campos ni modelos del navegador."""
     claves = set(solicitud.valores_propuestos)
@@ -299,10 +327,12 @@ def _aplicar_cambios_validos(solicitud, candidatos, actor):
     if any(clave.startswith("encargado.") for clave in claves):
         cambios = {
             atributo: getattr(encargado, atributo)
-            for atributo in ("nombre_completo", "nombres", "apellidos", "telefono", "telefono_alternativo")
+            for atributo in ("nombre_completo", "nombres", "apellidos", "cui", "telefono", "telefono_alternativo")
             if f"encargado.{atributo}" in claves
         }
         models.QuerySet(model=Encargado).filter(pk=encargado.pk).update(**cambios)
+        if "nombre_completo" in cambios:
+            _sincronizar_nombre_cuenta_familiar(encargado)
     relacion = candidatos["relacion"]
     if any(clave.startswith("relacion.") for clave in claves):
         cambios = {
@@ -329,14 +359,17 @@ def _aplicar_cambios_validos(solicitud, candidatos, actor):
         models.QuerySet(model=Inscripcion).filter(pk=inscripcion.pk).update(**cambios)
 
 
-def aprobar_solicitud(*, actor, solicitud, observaciones=""):
+def aprobar_solicitud(*, actor, solicitud, observaciones="", identidad_verificada=False):
     with _operacion_atomica():
         actor = _actor_actual(actor)
         solicitud = _solicitud_pendiente(actor, solicitud)
         entidades = _entidades_bloqueadas(solicitud.inscripcion_id)
         _verificar_correccion_formal(entidades["inscripcion"])
         try:
-            contexto = _contexto_actual(entidades, solicitud.valores_propuestos.get("inscripcion.oferta"))
+            contexto = _contexto_actual(
+                entidades, solicitud.valores_propuestos.get("inscripcion.oferta"),
+                incluir_vinculos="encargado_estudiantes" in solicitud.contexto_original,
+            )
         except ValidationError:
             contexto = None
         if (
@@ -363,6 +396,10 @@ def aprobar_solicitud(*, actor, solicitud, observaciones=""):
         observaciones = (observaciones or "").strip()
         if len(observaciones) > 2000:
             raise ValidationError("Las observaciones de resolución no pueden exceder 2000 caracteres.")
+        if "encargado.cui" in solicitud.valores_propuestos and (
+            identidad_verificada is not True or not observaciones
+        ):
+            raise ValidationError("Verifica la identidad del encargado y describe la comprobación antes de rectificar su CUI.")
         _aplicar_cambios_validos(solicitud, candidatos, actor)
         _registrar_resolucion(solicitud, actor, SolicitudCorreccion.Estado.APROBADA, observaciones)
         return solicitud

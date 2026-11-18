@@ -13,9 +13,10 @@ from django.urls import reverse
 
 from apps.academico.models import OfertaAcademica, TarifaAcademica
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT, TEACHER
-from apps.estudiantes.models import Estudiante, EstudianteEncargado
+from apps.estudiantes.models import Encargado, Estudiante, EstudianteEncargado, FamiliaEstudiante
 from apps.inscripciones.models import Inscripcion
 from apps.inscripciones.test_http import RegistroHTTPBase
+from apps.usuarios.models import CuentaEncargado
 
 from .catalog import valores_actuales
 from .models import Notificacion, SolicitudCorreccion
@@ -249,7 +250,7 @@ class CorreccionesInstitucionalesTests(RegistroHTTPBase):
         propio.refresh_from_db()
         self.assertTrue(propio.leida)
 
-    def test_solicitudes_contradictorias_obsoletas_y_encargado_compartido_se_bloquean(self):
+    def test_solicitudes_contradictorias_obsoletas_y_encargado_compartido_se_corrige(self):
         registro = self.registrar()
         solicitud = self.solicitar(registro)
         with self.assertRaises(ValidationError):
@@ -268,6 +269,120 @@ class CorreccionesInstitucionalesTests(RegistroHTTPBase):
         EstudianteEncargado.objects.create(
             estudiante=otro_estudiante, encargado=principal.encargado, parentesco="MADRE", principal=True,
         )
+        nueva = self.solicitar(registro, {"encargado.telefono": "55558888"})
+        self.assertEqual(SolicitudCorreccion.objects.count(), 2)
+        aprobada = aprobar_solicitud(actor=self.direccion, solicitud=nueva)
+        self.assertEqual(aprobada.estado, "APROBADA")
+        principal.encargado.refresh_from_db()
+        self.assertEqual(principal.encargado.telefono, "55558888")
+
+    def test_cui_rectificado_exige_identidad_autoridad_y_no_duplica_cuentas(self):
+        registro = self.registrar()
+        encargado = registro.estudiante.encargado_principal.encargado
+        cuenta = get_user_model().objects.create_user(username="cuenta_cui_ficticia")
+        perfil = CuentaEncargado.objects.create(encargado=encargado, usuario=cuenta, vinculada_por=self.direccion)
+        original = encargado.cui
+        otro = Encargado.objects.create(nombres="Otra", apellidos="Persona Ficticia", telefono="55556666", cui="0000000000002")
         with self.assertRaises(ValidationError):
-            self.solicitar(registro, {"encargado.nombres": "Cambio de contacto compartido"})
-        self.assertEqual(SolicitudCorreccion.objects.count(), 1)
+            self.solicitar(registro, {"encargado.cui": otro.cui})
+        with self.assertRaises(ValidationError):
+            self.solicitar(registro, {"encargado.cui": "123"})
+        solicitud = self.solicitar(registro, {"encargado.cui": "0000000000001"})
+        self.client.force_login(self.direccion)
+        detalle = self.client.get(reverse("correcciones:detalle", args=[solicitud.identificador]))
+        self.assertContains(detalle, "Verifiqué institucionalmente la identidad")
+        self.assertNotContains(detalle, original)
+        self.assertNotContains(detalle, "0000000000001")
+        with self.assertRaises(ValidationError):
+            aprobar_solicitud(actor=self.direccion, solicitud=solicitud, observaciones="Documento visto")
+        self.assertEqual(self.client.post(reverse("correcciones:aprobar", args=[solicitud.identificador]), {
+            "observaciones": "Documento visto",
+        }).status_code, 200)
+        self.client.force_login(self.secretaria)
+        self.assertEqual(self.client.post(reverse("correcciones:aprobar", args=[solicitud.identificador]), {
+            "observaciones": "Documento visto", "identidad_verificada": "on",
+        }).status_code, 403)
+        self.client.force_login(self.direccion)
+        self.assertEqual(self.client.post(reverse("correcciones:aprobar", args=[solicitud.identificador]), {
+            "observaciones": "Documento de identidad físico cotejado con el registro institucional",
+            "identidad_verificada": "on",
+        }).status_code, 302)
+        encargado.refresh_from_db()
+        solicitud.refresh_from_db()
+        self.assertEqual((encargado.cui, solicitud.estado), ("0000000000001", "APROBADA"))
+        self.assertEqual(otro.cui, "0000000000002")
+        self.assertEqual(CuentaEncargado.objects.get(pk=perfil.pk).usuario_id, cuenta.pk)
+        self.assertEqual(get_user_model().objects.get(pk=cuenta.pk).username, cuenta.username)
+        self.assertEqual(registro.estudiante.encargado_principal.encargado_id, encargado.pk)
+
+    def test_contacto_compartido_conserva_familias_y_vinculos(self):
+        registro = self.registrar()
+        principal = registro.estudiante.encargado_principal
+        encargado = principal.encargado
+        otro = Estudiante.objects.create(nombres="Segundo expediente ficticio", apellidos="Contacto compartido",
+            fecha_nacimiento=date(2021, 1, 1), sexo="HOMBRE", direccion="Otra dirección ficticia")
+        vinculo = EstudianteEncargado.objects.create(estudiante=otro, encargado=encargado, parentesco="MADRE", principal=True)
+        familia = FamiliaEstudiante.objects.get(estudiante=registro.estudiante, ciclo=registro.ciclo_escolar).familia
+        FamiliaEstudiante.objects.create(familia=familia, estudiante=otro,
+            ciclo=registro.ciclo_escolar, vinculada_por=self.direccion)
+        cuenta = get_user_model().objects.create_user(username="cuenta_compartida_ficticia")
+        CuentaEncargado.objects.create(encargado=encargado, usuario=cuenta, vinculada_por=self.direccion)
+        solicitud = self.solicitar(registro, {"encargado.telefono": "55558888"})
+        self.client.force_login(self.direccion)
+        detalle = self.client.get(reverse("correcciones:detalle", args=[solicitud.identificador]))
+        self.assertContains(detalle, registro.estudiante.nombre_completo)
+        self.assertContains(detalle, otro.nombre_completo)
+        aprobar_solicitud(actor=self.direccion, solicitud=solicitud)
+        encargado.refresh_from_db()
+        self.assertEqual(encargado.telefono, "55558888")
+        self.assertEqual(EstudianteEncargado.objects.get(pk=principal.pk).encargado_id, encargado.pk)
+        self.assertEqual((EstudianteEncargado.objects.get(pk=vinculo.pk).encargado_id,
+            EstudianteEncargado.objects.get(pk=vinculo.pk).parentesco), (encargado.pk, "MADRE"))
+        self.assertEqual(FamiliaEstudiante.objects.filter(familia=familia).count(), 2)
+        self.assertEqual(CuentaEncargado.objects.get(encargado=encargado).usuario_id, cuenta.pk)
+
+    def test_vinculo_nuevo_vuelve_obsoleta_la_solicitud_compartida(self):
+        registro = self.registrar()
+        encargado = registro.estudiante.encargado_principal.encargado
+        solicitud = self.solicitar(registro, {"encargado.telefono": "55558888"})
+        otro = Estudiante.objects.create(nombres="Tercer expediente ficticio", apellidos="Vínculo nuevo",
+            fecha_nacimiento=date(2020, 1, 1), sexo="MUJER", direccion="Dirección ficticia")
+        EstudianteEncargado.objects.create(estudiante=otro, encargado=encargado, parentesco="TIO", principal=True)
+        aprobada = aprobar_solicitud(actor=self.direccion, solicitud=solicitud)
+        encargado.refresh_from_db()
+        self.assertEqual(aprobada.estado, "OBSOLETA")
+        self.assertNotEqual(encargado.telefono, "55558888")
+
+    def test_cui_ocupado_despues_de_solicitar_se_rechaza_al_aprobar(self):
+        registro = self.registrar()
+        encargado = registro.estudiante.encargado_principal.encargado
+        anterior = encargado.cui
+        solicitud = self.solicitar(registro, {"encargado.cui": "0000000000004"})
+        Encargado.objects.create(nombres="Otra", apellidos="Identidad Ficticia",
+            telefono="55556666", cui="0000000000004")
+        with self.assertRaises(ValidationError):
+            aprobar_solicitud(actor=self.direccion, solicitud=solicitud,
+                observaciones="Documento cotejado presencialmente", identidad_verificada=True)
+        encargado.refresh_from_db()
+        solicitud.refresh_from_db()
+        self.assertEqual(encargado.cui, anterior)
+        self.assertEqual(solicitud.estado, "PENDIENTE")
+
+    def test_nombre_de_cuenta_familiar_y_expediente_retroceden_juntos_si_falla_aprobacion(self):
+        registro = self.registrar()
+        encargado = registro.estudiante.encargado_principal.encargado
+        cuenta = get_user_model().objects.create_user(username="cuenta_nombre_atomico_ficticia",
+            first_name=encargado.nombres, last_name=encargado.apellidos)
+        CuentaEncargado.objects.create(encargado=encargado, usuario=cuenta, vinculada_por=self.direccion)
+        nombre_anterior = encargado.nombre_completo
+        cuenta_anterior = (cuenta.first_name, cuenta.last_name)
+        solicitud = self.solicitar(registro, {"encargado.nombre_completo": "Nombre rectificado ficticio"})
+        with patch("apps.correcciones.services._registrar_resolucion", side_effect=ValidationError("Fallo de prueba")):
+            with self.assertRaises(ValidationError):
+                aprobar_solicitud(actor=self.direccion, solicitud=solicitud)
+        encargado.refresh_from_db()
+        cuenta.refresh_from_db()
+        solicitud.refresh_from_db()
+        self.assertEqual(encargado.nombre_completo, nombre_anterior)
+        self.assertEqual((cuenta.first_name, cuenta.last_name), cuenta_anterior)
+        self.assertEqual(solicitud.estado, "PENDIENTE")
