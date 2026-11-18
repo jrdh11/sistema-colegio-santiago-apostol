@@ -22,6 +22,10 @@ from .personal_policy import (
 
 
 CAMPOS_ALTA = frozenset({"first_name", "last_name", "username", "email", "rol", "is_active"})
+MAYUSCULAS_TEMPORALES = "ABCDEFGHJKMNPQRSTUVWXYZ"
+MINUSCULAS_TEMPORALES = "abcdefghjkmnpqrstuvwxyz"
+NUMEROS_TEMPORALES = "23456789"
+CARACTERES_TEMPORALES = MAYUSCULAS_TEMPORALES + MINUSCULAS_TEMPORALES + NUMEROS_TEMPORALES
 
 
 @contextmanager
@@ -50,9 +54,28 @@ def _actor_bloqueado(actor):
 
 
 @sensitive_variables()
+def _generar_password_temporal(cuenta):
+    """Genera ocho caracteres seguros y compatibles con los validadores vigentes."""
+    for _ in range(100):
+        caracteres = [
+            secrets.choice(MAYUSCULAS_TEMPORALES),
+            secrets.choice(MINUSCULAS_TEMPORALES),
+            secrets.choice(NUMEROS_TEMPORALES),
+        ]
+        caracteres.extend(secrets.choice(CARACTERES_TEMPORALES) for _ in range(5))
+        secrets.SystemRandom().shuffle(caracteres)
+        password = "".join(caracteres)
+        try:
+            validate_password(password, cuenta)
+        except ValidationError:
+            continue
+        return password
+    raise ValidationError("No se pudo generar una contraseña temporal válida. Inténtalo de nuevo.")
+
+
+@sensitive_variables()
 def _credencial_temporal(cuenta):
-    password = secrets.token_urlsafe(24)
-    validate_password(password, cuenta)
+    password = _generar_password_temporal(cuenta)
     cuenta.set_password(password)
     cuenta.debe_cambiar_password = True
     return password
