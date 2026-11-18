@@ -2,7 +2,7 @@
 
 STUDENT_FIELDS = (
     "nombres", "apellidos", "primer_apellido", "segundo_apellido",
-    "apellidos_pendientes_revision", "fecha_nacimiento", "sexo", "codigo_personal",
+    "apellidos_pendientes_revision", "fecha_nacimiento", "sexo", "codigo_personal", "cui",
     "fotografia", "posee_telefono_propio", "telefono_propio", "direccion",
 )
 GUARDIAN_FIELDS = (

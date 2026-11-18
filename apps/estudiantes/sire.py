@@ -16,12 +16,17 @@ from django.views.decorators.http import require_http_methods
 from apps.core.permissions import institutional_permission_required
 from .models import Estudiante, ImportacionSIRE, RegistroSIRE
 from .sire_pdf import CORRESPONDENCIA as CORRESPONDENCIA_PDF, leer_pdf_sire
+from .sire_grados import clave, dividir_apellidos, nombre_presentacion, procedencia_y_sugerencia
 
 
-CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo", "nivel_2026", "grado_2026", "carrera_2026", "ciclo_procedencia", "pagina_origen", "numero_origen", "codigo_fuente_pendiente")
+CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo", "nivel_2026", "grado_2026", "carrera_2026", "ciclo_procedencia", "pagina_origen", "numero_origen", "codigo_fuente_pendiente", "cui_estudiante", "establecimiento_2026", "incidencia_lectura")
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 3000
 SELECCION_SALT = "estudiantes.sire.seleccion.v1"
+
+
+def _cui_valido(valor):
+    return bool(valor and len(valor) == 13 and valor.isascii() and valor.isdigit())
 
 
 def _texto(celda):
@@ -92,20 +97,37 @@ def evaluar_filas(lote):
     codigos.discard("")
     registrados = set(Estudiante.objects.filter(codigo_personal__in=codigos).values_list("codigo_personal", flat=True))
     registrados.update(RegistroSIRE.objects.filter(codigo_personal__in=codigos).values_list("codigo_personal", flat=True))
+    cuis = {datos.get("cui_estudiante", "").strip() for _, datos in mapeadas
+            if _cui_valido(datos.get("cui_estudiante", "").strip())}
+    cuis.discard("")
+    cuis_registrados = set(Estudiante.objects.filter(cui__in=cuis).values_list("cui", flat=True))
+    cuis_registrados.update(RegistroSIRE.objects.filter(datos__cui_estudiante__in=cuis).values_list("datos__cui_estudiante", flat=True))
     vistos = set()
+    cuis_vistos = set()
     evaluados = []
     for numero, datos in mapeadas:
         codigo = datos.get("codigo_personal", "").strip().upper()
+        cui = datos.get("cui_estudiante", "").strip()
         incidencias = []
-        omitido = bool(codigo and (codigo in vistos or codigo in registrados))
+        codigo_duplicado = bool(codigo and (codigo in vistos or codigo in registrados))
+        cui_duplicado = bool(_cui_valido(cui) and (cui in cuis_vistos or cui in cuis_registrados))
+        omitido = codigo_duplicado or cui_duplicado
+        if cui_duplicado:
+            incidencias.append("CUI del estudiante duplicado; se omitirá.")
+        if cui and not _cui_valido(cui):
+            incidencias.append("CUI del estudiante sin trece dígitos; requiere revisión.")
         if codigo:
             vistos.add(codigo)
-        if omitido:
+        if _cui_valido(cui):
+            cuis_vistos.add(cui)
+        if codigo_duplicado:
             incidencias.append("Código personal duplicado; se omitirá.")
         if not codigo:
             incidencias.append("Sin código personal verificable; no se vincula automáticamente.")
         if not datos.get("nombres"):
             incidencias.append("Nombres pendientes.")
+        if datos.get("incidencia_lectura"):
+            incidencias.append(datos["incidencia_lectura"])
         if not (datos.get("primer_apellido") or datos.get("apellidos_originales")):
             incidencias.append("Apellidos pendientes.")
         fecha = datos.get("fecha_nacimiento")
@@ -116,7 +138,8 @@ def evaluar_filas(lote):
                 incidencias.append("Fecha de nacimiento pendiente.")
         except ValueError:
             incidencias.append("Fecha de nacimiento sin formato ISO fiable.")
-        if not datos.get("primer_apellido") and datos.get("apellidos_originales"):
+        if (not datos.get("primer_apellido") and datos.get("apellidos_originales")
+                and dividir_apellidos(datos["apellidos_originales"])[2]):
             incidencias.append("Apellidos originales sin división verificada.")
         evaluados.append({"fila": numero, "datos": datos, "codigo": codigo,
                           "omitido": omitido, "incidencias": incidencias})
@@ -160,11 +183,13 @@ def validar_seleccion(*, actor, seleccion, token, datos):
                                             estudiante__isnull=True, codigo_personal=firma["codigo"])
         if not registro.codigo_personal:
             raise ValueError
+        if registro.datos.get("incidencia_lectura"):
+            raise ValueError
         originales = registro.datos
         for campo in ("nombres", "primer_apellido", "segundo_apellido", "fecha_nacimiento", "codigo_personal", "sexo"):
             esperado = originales.get(campo)
             recibido = datos.get(campo)
-            if esperado and str(recibido).strip().casefold() != str(esperado).strip().casefold():
+            if esperado and " ".join(str(recibido or "").split()).casefold() != " ".join(str(esperado).split()).casefold():
                 raise ValueError
         if not originales.get("primer_apellido") and originales.get("apellidos_originales"):
             apellidos_confirmados = " ".join(" ".join(str(datos.get(campo) or "").split())
@@ -172,6 +197,8 @@ def validar_seleccion(*, actor, seleccion, token, datos):
             apellidos_originales = " ".join(originales["apellidos_originales"].split())
             if apellidos_confirmados.casefold() != apellidos_originales.casefold():
                 raise ValueError
+        if _cui_valido(originales.get("cui_estudiante", "")) and datos.get("cui") != originales["cui_estudiante"]:
+            raise ValueError
         return registro
     except (signing.BadSignature, KeyError, ValueError, TypeError, RegistroSIRE.DoesNotExist) as error:
         raise ValidationError({"sire_seleccion": "Selecciona de nuevo el antecedente SIRE; los datos identificables cambiaron."}) from error
@@ -239,19 +266,36 @@ def buscar_precarga(request):
         return JsonResponse({"resultados": []}, status=400)
     filas = RegistroSIRE.objects.filter(importacion__estado="CONFIRMADA", estudiante__isnull=True)
     filas = filas.filter(models.Q(codigo_personal__icontains=query) | models.Q(datos__nombres__icontains=query)
-        | models.Q(datos__primer_apellido__icontains=query) | models.Q(datos__apellidos_originales__icontains=query))[:10]
+        | models.Q(datos__primer_apellido__icontains=query) | models.Q(datos__segundo_apellido__icontains=query)
+        | models.Q(datos__apellidos_originales__icontains=query)).order_by("pk")[:10]
     existentes = Estudiante.objects.filter(models.Q(nombres__icontains=query) | models.Q(apellidos__icontains=query)
         | models.Q(codigo_personal__icontains=query)).order_by("pk")[:10]
     previos = [{"tipo": "EXPEDIENTE", "nombres": e.nombres, "apellidos": e.apellidos,
         "codigo": e.codigo_personal or e.codigo_expediente, "expediente": str(e.numero_expediente),
         "seleccionable": True} for e in existentes]
-    precarga = [{"tipo": "SIRE", "id": f.pk, "nombres": f.datos.get("nombres", ""),
-        "primer_apellido": f.datos.get("primer_apellido", ""), "segundo_apellido": f.datos.get("segundo_apellido", ""),
-        "apellidos": f.datos.get("apellidos_originales") or " ".join((f.datos.get("primer_apellido", ""), f.datos.get("segundo_apellido", ""))).strip(),
-        "fecha_nacimiento": f.datos.get("fecha_nacimiento", ""), "sexo": f.datos.get("sexo", ""),
-        "nivel_2026": f.datos.get("nivel_2026", ""), "grado_2026": f.datos.get("grado_2026", ""),
-        "carrera_2026": f.datos.get("carrera_2026", ""),
-        "codigo": f.codigo_personal, "seleccionable": bool(f.codigo_personal and f.datos.get("fecha_nacimiento") and f.datos.get("nombres")),
-        "seleccion": signing.dumps({"actor": request.user.pk, "token": token, "registro": f.pk,
-            "codigo": f.codigo_personal}, salt=SELECCION_SALT) if f.codigo_personal else ""} for f in filas]
+    from apps.academico.models import OfertaAcademica
+    ofertas = list(OfertaAcademica.objects.disponibles().filter(ciclo_escolar__anio=2027, tarifas__activo=True).distinct())
+    precarga = []
+    for f in filas:
+        datos = f.datos
+        apellidos = datos.get("apellidos_originales") or " ".join((datos.get("primer_apellido", ""), datos.get("segundo_apellido", ""))).strip()
+        primero, segundo, revisar = (dividir_apellidos(apellidos) if not datos.get("primer_apellido") else
+            (nombre_presentacion(datos.get("primer_apellido")), nombre_presentacion(datos.get("segundo_apellido")), False))
+        interpretacion = procedencia_y_sugerencia(datos)
+        compatibles = [oferta for oferta in ofertas if interpretacion and interpretacion["nivel"]
+            and oferta.nivel.codigo == interpretacion["nivel"] and oferta.grado.codigo == interpretacion["grado"]
+            and (oferta.carrera.codigo if oferta.carrera_id else None) == interpretacion["carrera"]]
+        precarga.append({"tipo": "SIRE", "id": f.pk, "nombres": nombre_presentacion(datos.get("nombres")),
+            "primer_apellido": primero, "segundo_apellido": segundo, "apellidos": nombre_presentacion(apellidos),
+            "revisar_apellidos": revisar, "fecha_nacimiento": datos.get("fecha_nacimiento", ""),
+            "sexo": datos.get("sexo", ""), "cui": datos.get("cui_estudiante", "") if _cui_valido(datos.get("cui_estudiante", "")) else "",
+            "nivel_2026": datos.get("nivel_2026", ""), "grado_2026": datos.get("grado_2026", ""),
+            "grado_csa_2026": ({"prekinder": "Prekínder", "kinder": "Kinder", "preparatoria": "Preparatoria"}.get(interpretacion["grado_anterior"])
+                if interpretacion and interpretacion["nivel_anterior"] == "preprimaria" else ""),
+            "carrera_2026": datos.get("carrera_2026", ""), "oferta_sugerida": compatibles[0].pk if len(compatibles) == 1 else None,
+            "estudia_en_colegio": bool(datos.get("ciclo_procedencia") == "2026" and
+                clave(datos.get("establecimiento_2026")) in ("COLEGIO SANTIAGO APOSTOL", "COLEGIO PRIVADO MIXTO SANTIAGO APOSTOL")),
+            "codigo": f.codigo_personal, "seleccionable": bool(f.codigo_personal and datos.get("fecha_nacimiento") and datos.get("nombres") and not datos.get("incidencia_lectura")),
+            "seleccion": signing.dumps({"actor": request.user.pk, "token": token, "registro": f.pk,
+                "codigo": f.codigo_personal}, salt=SELECCION_SALT) if f.codigo_personal else ""})
     return JsonResponse({"resultados": (previos + precarga)[:10]})

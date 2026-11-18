@@ -46,6 +46,9 @@ class PreinscripcionForm(CapturaBecaForm):
     fecha_nacimiento = forms.DateField(label="Fecha de nacimiento", input_formats=("%Y-%m-%d",), widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
     sexo = forms.ChoiceField(label="Sexo", choices=(("", "Selecciona"), ("HOMBRE", "Hombre"), ("MUJER", "Mujer")))
     codigo_personal = forms.CharField(label="Código personal", max_length=64, required=False)
+    cui = forms.RegexField(r"[0-9]{13}\Z", label="CUI del estudiante", required=False,
+        error_messages={"invalid": "Introduce trece dígitos."},
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 13, "autocomplete": "off"}))
     fotografia = forms.FileField(label="Fotografía", required=False, help_text="JPEG o PNG, hasta 5 MiB.", widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png", "data-max-bytes": MAX_FOTO_BYTES}))
     posee_telefono_propio = forms.BooleanField(required=False, widget=forms.HiddenInput)
     telefono_propio = forms.RegexField(r"[0-9]{8}\Z", label="Teléfono propio", required=False, error_messages={"invalid": PHONE_ERROR}, widget=forms.TextInput(attrs={"inputmode": "numeric", "maxlength": 8, "autocomplete": "tel"}))

@@ -60,6 +60,7 @@ class Estudiante(ExpedienteValidado):
     fecha_nacimiento = models.DateField()
     sexo = models.CharField(max_length=6, choices=Sexo.choices)
     codigo_personal = models.CharField("código personal", max_length=64, unique=True, null=True, blank=True)
+    cui = models.CharField("CUI del estudiante", max_length=13, unique=True, null=True, blank=True, validators=[cui_guatemala])
     fotografia = models.ImageField(
         "fotografía", upload_to=ruta_fotografia, storage=FotografiasPrivadasStorage(),
         validators=[validar_fotografia], blank=True,
@@ -90,7 +91,7 @@ class Estudiante(ExpedienteValidado):
         self.proteger_datos((
             "numero_expediente", "nombres", "apellidos", "primer_apellido", "segundo_apellido",
             "apellidos_pendientes_revision", "fecha_nacimiento", "sexo",
-            "codigo_personal", "fotografia", "telefono_propio", "posee_telefono_propio", "direccion",
+            "codigo_personal", "cui", "fotografia", "telefono_propio", "posee_telefono_propio", "direccion",
         ))
 
     def _validar_datos_corregibles(self):
@@ -103,6 +104,7 @@ class Estudiante(ExpedienteValidado):
             if self.apellidos != esperado:
                 raise ValidationError({"apellidos": "Los apellidos no coinciden con sus campos estructurados."})
         self.codigo_personal = (self.codigo_personal or "").strip().upper() or None
+        self.cui = (self.cui or "").strip() or None
         self.telefono_propio = (self.telefono_propio or "").strip()
         errores = {}
         if not self.nombres:

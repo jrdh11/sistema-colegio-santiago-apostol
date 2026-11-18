@@ -4,7 +4,7 @@
 {% block title %}Inscripción{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading">
-  <div>{% if puede_consultar %}<a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a>{% endif %}<h2>Inscripción con pago completo</h2><span class="enrollment-cycle">Ciclo escolar {{ school_year }}</span></div>
+  <div>{% if puede_consultar %}<a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a>{% endif %}<h2>Inscripción con pago completo</h2><span class="enrollment-cycle" id="enrollment-cycle-heading">Ciclo escolar {{ school_year }}</span></div>
   {% if puede_consultar and not estudiante_existente %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:buscar_estudiantes' %}">Buscar expediente existente</a>{% endif %}
   {% if puede_verificar_traslado %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:verificar_traslado' %}" target="_blank" rel="noopener">Verificar traslado sin matrícula</a>{% endif %}
   {% if puede_importar_sire %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:importar_sire' %}">Precarga SIRE 2026</a>{% endif %}
@@ -37,9 +37,11 @@
     <p class="field-help">Se utilizará el expediente existente, sin modificar sus datos personales.</p>
     {% else %}
     <div data-sire-search data-url="{% url 'inscripciones:buscar_sire' %}" class="guardian-search">
-      <p class="field-help">Antecedentes SIRE 2026: escribe el nombre para buscar registros precargados.</p>
+      <label for="sire-query" class="form-label">Buscar antecedente SIRE 2026</label>
+      <input id="sire-query" type="search" data-sire-query class="form-control" autocomplete="off" placeholder="Nombres, apellidos o código personal" aria-describedby="sire-search-help sire-search-status">
+      <p class="field-help" id="sire-search-help">La selección solo completa el formulario; verifica los datos antes de inscribir.</p>
       <ul data-sire-results class="guardian-results" aria-label="Coincidencias SIRE"></ul>
-      <p data-sire-status role="status"></p>
+      <p data-sire-status role="status" id="sire-search-status"></p>
     </div>
     <div class="enrollment-form-grid">
       {% include "inscripciones/includes/campo.html" with field=form.nombres %}
@@ -50,6 +52,7 @@
       <div class="enrollment-field"><span class="form-label" id="age-label">Edad</span><output class="enrollment-readonly" id="student-age" aria-labelledby="age-label" aria-live="polite">{% if edad_calculada != None %}{{ edad_calculada }} años{% else %}Se calcula con la fecha de nacimiento{% endif %}</output></div>
       {% include "inscripciones/includes/campo.html" with field=form.sexo %}
       {% include "inscripciones/includes/campo.html" with field=form.codigo_personal %}
+      {% include "inscripciones/includes/campo.html" with field=form.cui %}
       {% include "inscripciones/includes/campo.html" with field=form.fotografia wide=True %}
       {% include "inscripciones/includes/camara.html" %}
       {% include "inscripciones/includes/campo.html" with field=form.telefono_propio %}
@@ -59,7 +62,7 @@
   </fieldset>
   <fieldset class="enrollment-panel" id="academic-section" tabindex="-1"><legend><span class="section-number" aria-hidden="true">2</span><span class="section-label">Información académica</span></legend>
     <div class="enrollment-form-grid">
-      <div class="enrollment-field"><span class="form-label" id="cycle-label">Ciclo escolar</span><output class="enrollment-readonly" aria-labelledby="cycle-label">{{ school_year }}</output></div>
+      <div class="enrollment-field"><span class="form-label" id="cycle-label">Ciclo escolar</span><output class="enrollment-readonly" id="academic-cycle" aria-labelledby="cycle-label">{{ school_year }}</output></div>
     </div>
     <div class="enrollment-form-grid enrollment-academic-selectors" data-dependent-selectors hidden>
       {% include "inscripciones/includes/campo.html" with field=form.nivel %}
@@ -70,6 +73,7 @@
     </div>
     <div class="enrollment-academic-selectors" data-offer-fallback>{% include "inscripciones/includes/campo.html" with field=form.oferta wide=True %}</div>
     <p class="field-help" id="academic-availability" role="status"{% if ofertas_data %} hidden{% endif %}>No hay ofertas académicas disponibles para este ciclo escolar.</p>
+    <p class="field-help" id="sire-academic-hint" role="status" hidden></p>
     {% if form.oferta.errors %}<div class="enrollment-field-error dependent-offer-error" role="alert">{% for error in form.oferta.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
   </fieldset>
   <fieldset class="enrollment-panel" data-origin-section{% if ocultar_origen %} hidden{% endif %}><legend><span class="section-number" aria-hidden="true">3</span><span class="section-label">Establecimiento de origen</span></legend>
@@ -140,4 +144,4 @@
 {{ ofertas_data|json_script:"academic-offers-data" }}
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj04" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csarev05f1" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csarev05f1" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj04" defer></script>{% endblock %}

@@ -101,13 +101,28 @@ class FormularioSimplificadoTests(RegistroHTTPBase):
         self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count(),
                           MovimientoCaja.objects.count(), RecepcionInscripcion.objects.count()),
                          (1, 1, 1, 1))
-
         segundo_clic = self.client.post(reverse("inscripciones:nueva"), datos)
         self.assertEqual(segundo_clic.status_code, 302)
         self.assertNotIn(b"data-initial-delivery", segundo_clic.content)
         self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count(),
                           MovimientoCaja.objects.count(), RecepcionInscripcion.objects.count()),
                          (1, 1, 1, 1))
+
+    def test_cui_estudiante_es_opcional_y_no_se_duplica_al_cobrar(self):
+        primero = self.guardar(self.nuevo(cui="1234567890123"))
+        self.assertEqual(primero.estudiante.cui, "1234567890123")
+        pagos = PagoInscripcion.objects.count()
+        respuesta = self.client.post(reverse("inscripciones:nueva"),
+            self.nuevo(nombres="Otro estudiante", cui="1234567890123"))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("cui", respuesta.context["form"].errors)
+        self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count()), (1, pagos))
+        invalido = self.client.post(reverse("inscripciones:nueva"),
+            self.nuevo(nombres="CUI incompleto", cui="123456789012"))
+        self.assertIn("cui", invalido.context["form"].errors)
+        self.assertEqual((Inscripcion.objects.count(), PagoInscripcion.objects.count()), (1, pagos))
+        sin_cui = self.guardar(self.nuevo(nombres="Tercer estudiante"))
+        self.assertIsNone(sin_cui.estudiante.cui)
 
     def test_telefono_visible_opcional_persistente_y_validado(self):
         respuesta = self.client.get(reverse("inscripciones:nueva"))

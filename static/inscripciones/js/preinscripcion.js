@@ -134,6 +134,10 @@
       const matching = matchingCombination();
       selectedOffer = matching.find(item => value(item.jornada) === journey.value) || null;
       offer.value = selectedOffer ? String(selectedOffer.id) : "";
+      const cycle = document.getElementById("academic-cycle");
+      if (cycle) cycle.textContent = selectedOffer ? String(selectedOffer.ciclo.anio) : "Según la oferta académica";
+      const headingCycle = document.getElementById("enrollment-cycle-heading");
+      if (headingCycle) headingCycle.textContent = `Ciclo escolar ${cycle ? cycle.textContent : selectedOffer?.ciclo.anio || "según la oferta académica"}`;
       grade.setCustomValidity(grade.value && !matching.length ? "No hay una oferta disponible para esta combinación." : "");
       document.getElementById("enrollment-fee").textContent = selectedOffer ? feeFormat(selectedOffer.tarifa.inscripcion) : "Selecciona la oferta";
       document.getElementById("monthly-fee").textContent = selectedOffer ? feeFormat(selectedOffer.tarifa.mensualidad) : "Selecciona la oferta";
@@ -180,6 +184,18 @@
     career.addEventListener("change", () => updateGrades("", ""));
     grade.addEventListener("change", () => updateJourney(""));
     journey.addEventListener("change", updateOffer);
+    form.addEventListener("sire:selected", event => {
+      const target = offers.find(item => String(item.id) === String(event.detail.oferta) && item.ciclo.anio === 2027);
+      const hint = document.getElementById("sire-academic-hint");
+      level.value = target ? value(target.nivel) : "";
+      updateCareers(target ? value(target.carrera) : "", target ? value(target.grado) : "", target ? value(target.jornada) : "");
+      if (hint) {
+        hint.hidden = false;
+        hint.textContent = target
+          ? "Grado y jornada sugeridos según SIRE 2026 y la oferta activa. Verifica la situación académica antes de inscribir."
+          : "No hay una promoción única disponible. Selecciona y verifica manualmente la oferta de 2027.";
+      }
+    });
     show(form.querySelector("[data-dependent-selectors]"), true);
     show(form.querySelector("[data-offer-fallback]"), false);
     offer.required = false;

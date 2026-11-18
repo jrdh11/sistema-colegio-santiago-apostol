@@ -2,6 +2,8 @@
   'use strict';
   const form = document.querySelector('[data-preenrollment-form]');
   if (!form) return;
+  // Un usuario sin habilitación de cobro no recibe el resumen de efectivo.
+  if (!form.querySelector('[data-integrated-estimate]')) return;
   const months = [...form.querySelectorAll('[name=meses_pago]')];
   const all = document.getElementById('all-months');
   const offer = form.querySelector('[name=oferta]');

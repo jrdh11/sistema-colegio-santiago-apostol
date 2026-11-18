@@ -179,7 +179,7 @@ def _registro_pago_redirect(request, registro, pago, creada, credenciales=None):
 
 @institutional_permission_required("usuarios.registrar_preinscripciones")
 @never_cache
-@sensitive_post_parameters("encargado_cui")
+@sensitive_post_parameters("encargado_cui", "cui")
 @require_http_methods(("GET", "POST"))
 def nueva(request):
     estudiante = None

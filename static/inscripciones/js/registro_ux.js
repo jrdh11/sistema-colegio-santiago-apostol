@@ -6,21 +6,23 @@
   const field = name => form.elements.namedItem(name);
   const sire = form.querySelector("[data-sire-search]");
   if (sire) {
+    const queryInput = sire.querySelector("[data-sire-query]");
     const results = sire.querySelector("[data-sire-results]");
     const status = sire.querySelector("[data-sire-status]");
     const selection = field("sire_seleccion");
     let serial = 0, timer;
     let originalSurnames = selection.value ? field("apellidos")?.value.trim() : "";
     const clearSelection = () => { selection.value = ""; originalSurnames = ""; results.replaceChildren(); };
-    ["nombres", "fecha_nacimiento", "codigo_personal", "sexo"].forEach(name => {
+    ["nombres", "fecha_nacimiento", "codigo_personal", "sexo", "cui"].forEach(name => {
       field(name)?.addEventListener("input", clearSelection);
     });
     ["primer_apellido", "segundo_apellido"].forEach(name => {
       field(name)?.addEventListener("input", () => { if (!selection.value || !originalSurnames) clearSelection(); });
     });
-    field("nombres")?.addEventListener("input", () => {
-      clearTimeout(timer); const current = ++serial, q = field("nombres").value.trim();
-      if (q.length < 3) return;
+    queryInput?.addEventListener("input", () => {
+      clearTimeout(timer); const current = ++serial, q = queryInput.value.trim();
+      results.replaceChildren();
+      if (q.length < 3) { status.textContent = "Escribe al menos tres caracteres para buscar antecedentes."; return; }
       timer = setTimeout(async () => {
         try {
           const params = new URLSearchParams({q, token: field("token_registro").value});
@@ -33,7 +35,7 @@
             const li = document.createElement("li"), button = document.createElement("button");
             button.type = "button"; button.className = "enrollment-button enrollment-button-secondary";
             const antecedente = item.tipo === "SIRE" && item.nivel_2026 && item.grado_2026
-              ? ` · ${item.nivel_2026} ${item.grado_2026}${item.carrera_2026 ? ` · ${item.carrera_2026}` : ""} (2026)` : "";
+              ? ` · ${item.nivel_2026} ${item.grado_2026}${item.grado_csa_2026 ? ` (${item.grado_csa_2026} CSA)` : ""}${item.carrera_2026 ? ` · ${item.carrera_2026}` : ""} (2026)` : "";
             button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}${antecedente}`;
             button.disabled = !item.seleccionable;
             button.addEventListener("click", () => {
@@ -43,14 +45,22 @@
               }
               const values = {nombres: item.nombres, primer_apellido: item.primer_apellido,
                 segundo_apellido: item.segundo_apellido, fecha_nacimiento: item.fecha_nacimiento,
-                codigo_personal: item.codigo, sexo: item.sexo,
-                apellidos: item.primer_apellido ? "" : item.apellidos};
-              for (const [name, value] of Object.entries(values)) if (value && field(name)) field(name).value = value;
-              originalSurnames = item.primer_apellido ? "" : item.apellidos;
+                codigo_personal: item.codigo, cui: item.cui || "", sexo: item.sexo,
+                apellidos: ""};
+              for (const [name, value] of Object.entries(values)) if (field(name)) field(name).value = value;
+              field("fecha_nacimiento")?.dispatchEvent(new Event("input", {bubbles: true}));
+              form.dispatchEvent(new CustomEvent("sire:selected", {detail: {oferta: item.oferta_sugerida}}));
+              const ownSchool = field("estudia_en_colegio"), ingress = field("tipo_ingreso");
+              const transfer = field("es_traslado"), firstIngress = field("primer_ingreso_escolar");
+              if (transfer) transfer.checked = false;
+              if (firstIngress) firstIngress.checked = false;
+              if (ownSchool) { ownSchool.checked = Boolean(item.estudia_en_colegio); ownSchool.dispatchEvent(new Event("change", {bubbles: true})); }
+              if (ingress) { ingress.value = item.estudia_en_colegio ? "REINGRESO" : ""; ingress.dispatchEvent(new Event("change", {bubbles: true})); }
+              originalSurnames = item.apellidos;
               selection.value = item.seleccion; results.replaceChildren();
-              status.textContent = originalSurnames
-                ? "Antecedente seleccionado. Confirma primer y segundo apellido sin cambiar el texto original; completa los datos faltantes."
-                : "Antecedente seleccionado. Completa los datos faltantes y verifica la identidad.";
+              status.textContent = item.revisar_apellidos
+                ? "Antecedente seleccionado. Revisa la separación de los apellidos compuestos y completa los datos faltantes."
+                : "Antecedente seleccionado. Verifica identidad, procedencia y grado antes de inscribir.";
             });
             li.append(button); results.append(li);
           });

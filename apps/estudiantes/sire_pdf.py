@@ -10,17 +10,18 @@ from django.core.exceptions import ValidationError
 ENCABEZADOS = (
     "Nombres", "Apellidos originales", "Fecha de nacimiento", "Código personal",
     "Sexo", "Nivel 2026", "Grado 2026", "Carrera 2026", "Ciclo de procedencia",
-    "Página PDF", "Número de fila PDF", "Código pendiente en fuente",
+    "Página PDF", "Número de fila PDF", "Código pendiente en fuente", "CUI del estudiante", "Establecimiento 2026", "Incidencia de lectura",
 )
 CORRESPONDENCIA = dict(zip((
     "nombres", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo",
     "nivel_2026", "grado_2026", "carrera_2026", "ciclo_procedencia",
-    "pagina_origen", "numero_origen", "codigo_fuente_pendiente",
+    "pagina_origen", "numero_origen", "codigo_fuente_pendiente", "cui_estudiante", "establecimiento_2026", "incidencia_lectura",
 ), range(len(ENCABEZADOS))))
 FILA = re.compile(r"^\s*(\d{1,3})\s+([A-Z0-9]{7}|PEND[A-Z0-9]{6,12})(?:\s+(.*))?$", re.I)
 FECHA = re.compile(r"\b\d{2}/\d{2}/\d{4}\b")
-GRADO = re.compile(r"Grado:\s*(PÁRVULOS\s+[123]|CUARTO|QUINTO|SEXTO)\b", re.I)
+GRADO = re.compile(r"Grado:\s*(PÁRVULOS\s+[123]|PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO)(?:\s+BASICO)?\b", re.I)
 CARRERA = re.compile(r"Carrera:\s*(\d{3})\s*-\s*(.*?)\s*Grado:", re.I | re.S)
+PAGINACION = re.compile(r"Página\s+(\d+)\s+de\s+(\d+)\b", re.I)
 
 
 def _texto(valor):
@@ -114,7 +115,14 @@ def _nombre_verificado(apellidos, nombres, codigo, resto, continuacion, fecha,
             partes_fuente.append(limpia)
     else:
         raise ValidationError("No se encontró la fecha de una fila SIRE partida.")
-    if _clave(" ".join(partes_fuente)) != _clave(apellido_completo + nombre_completo):
+    fuente = _clave(" ".join(partes_fuente))
+    # Un carácter del renglón siguiente puede entrar en el recorte del nombre.
+    # Solo se descarta si la lectura lineal completa coincide exactamente.
+    if fuente != _clave(apellido_completo + nombre_completo) and nombres.split() and len(nombres.split()[-1]) == 1:
+        candidato = _texto(" ".join((*nombres.split()[:-1], nombre_continuado)))
+        if fuente == _clave(apellido_completo + candidato):
+            nombre_completo = candidato
+    if fuente != _clave(apellido_completo + nombre_completo):
         raise ValidationError("El nombre SIRE partido no coincide entre texto y tabla.")
     return apellido_completo, nombre_completo, ""
 
@@ -139,6 +147,7 @@ def leer_pdf_sire(archivo, *, max_bytes, max_filas):
             raise ValidationError("El PDF SIRE tiene una cantidad de páginas no admitida.")
         filas = []
         nivel_anterior = grado_anterior = carrera_anterior = None
+        pagina_seccion_anterior = total_seccion_anterior = None
         for pagina_numero, pagina in enumerate(documento, 1):
             if pagina.get_rotation() != 90 or pagina.get_size() != (792.0, 612.0):
                 raise ValidationError("El PDF SIRE no tiene la disposición tabular conocida.")
@@ -148,16 +157,32 @@ def leer_pdf_sire(archivo, *, max_bytes, max_filas):
             if ("LISTADO DE ALUMNOS INSCRITOS" not in contenido_pagina
                     or "SANTIAGO APOSTOL" not in texto_sin_tildes
                     or not re.search(r"Fecha de Impresión:\s*\d{2}/\d{2}/2026", contenido_pagina)
-                    or not re.search(rf"Página\s+{pagina_numero}\s+de\s+{len(documento)}\b", contenido_pagina)):
+                    or not PAGINACION.search(contenido_pagina)):
                 raise ValidationError(f"La página {pagina_numero} no corresponde al reporte SIRE 2026 esperado.")
+            paginacion = PAGINACION.search(contenido_pagina)
+            pagina_seccion, total_seccion = map(int, paginacion.groups())
+            if (pagina_seccion < 1 or total_seccion < pagina_seccion
+                    or (pagina_seccion_anterior is None and pagina_seccion != 1)
+                    or (pagina_seccion_anterior is not None and (
+                        (pagina_seccion_anterior < total_seccion_anterior and
+                         (pagina_seccion, total_seccion) != (pagina_seccion_anterior + 1, total_seccion_anterior))
+                        or (pagina_seccion_anterior == total_seccion_anterior and pagina_seccion != 1)))):
+                raise ValidationError(f"La numeración SIRE de la página {pagina_numero} no es consecutiva.")
+            pagina_seccion_anterior, total_seccion_anterior = pagina_seccion, total_seccion
             if "42-PARVULOS" in texto_sin_tildes:
                 nivel_actual = "Preprimaria"
+            elif "43-PRIMARIA" in texto_sin_tildes:
+                nivel_actual = "Primaria"
+            elif "45-BASICO" in texto_sin_tildes:
+                nivel_actual = "Básico"
             elif "46-DIVERSIFICADO" in texto_sin_tildes:
                 nivel_actual = "Diversificado"
             else:
                 raise ValidationError(f"Nivel SIRE desconocido en la página {pagina_numero}.")
             if nivel_anterior and nivel_actual != nivel_anterior:
-                raise ValidationError("Un PDF SIRE no puede mezclar niveles educativos.")
+                if pagina_seccion != 1:
+                    raise ValidationError("El cambio de nivel SIRE debe iniciar una sección nueva.")
+                grado_anterior = carrera_anterior = None
             nivel_anterior = nivel_actual
             grado_encontrado = GRADO.search(contenido_pagina)
             carrera_encontrada = CARRERA.search(contenido_pagina)
@@ -169,6 +194,8 @@ def leer_pdf_sire(archivo, *, max_bytes, max_filas):
                     carrera_anterior = f"{carrera_encontrada.group(1)} - {_texto(carrera_encontrada.group(2))}"
                 else:
                     carrera_anterior = ""
+            elif pagina_seccion == 1:
+                raise ValidationError(f"Falta el grado de la sección SIRE en página {pagina_numero}.")
             bloques = _filas_fuente(contenido_pagina)
             if not bloques:
                 continue
@@ -203,16 +230,29 @@ def leer_pdf_sire(archivo, *, max_bytes, max_filas):
                         _zona(texto, centro + 8, 160, 260) if not FECHA.search(resto) else "",
                         _zona(texto, centro + 8, 270, 380) if not FECHA.search(resto) else "",
                     )
+                    incidencia_lectura = ""
                 except ValidationError as error:
-                    raise ValidationError(
-                        f"Fila {numero} de página {pagina_numero}: {error.messages[0]}"
-                    ) from error
+                    # Conserva la fila y su referencia, pero impide usar una identidad
+                    # que el texto lineal no confirmó hasta revisión humana del PDF.
+                    incidencia_lectura = f"Fila {numero} de página {pagina_numero}: {error.messages[0]}"
+                    codigo_pendiente = codigo if codigo.startswith("PEND") else ""
                 if len(filas) >= max_filas:
                     raise ValidationError("El PDF SIRE excede el límite de registros.")
+                cui_zona = _zona(texto, centro, 570, 650)
+                cui_fuente = re.search(r"\bCUI\s+(\d{13})\b", " ".join((resto, *continuacion)), re.I)
+                cui_geometrico = re.search(r"\b\d{13}\b", cui_zona)
+                if bool(cui_fuente) != bool(cui_geometrico) or (cui_fuente and cui_fuente.group(1) != cui_geometrico.group()):
+                    incidencia_lectura = (incidencia_lectura + " " if incidencia_lectura else "") + (
+                        f"Fila {numero} de página {pagina_numero}: el CUI no coincide entre texto y tabla.")
+                    cui_fuente = None
                 valores = (nombres, apellidos, fecha, "" if codigo_pendiente else codigo,
                            sexo, nivel_actual, grado_anterior, carrera_anterior, "2026",
-                           str(pagina_numero), str(numero), codigo_pendiente)
+                           str(pagina_numero), str(numero), codigo_pendiente,
+                           cui_fuente.group(1) if cui_fuente else "", "Colegio Santiago Apóstol",
+                           incidencia_lectura)
                 filas.append({"fila": len(filas) + 2, "valores": list(valores)})
+        if pagina_seccion_anterior != total_seccion_anterior:
+            raise ValidationError("La última sección del PDF SIRE está incompleta.")
         if not filas:
             raise ValidationError("El PDF SIRE no contiene estudiantes extraíbles.")
         return list(ENCABEZADOS), filas
