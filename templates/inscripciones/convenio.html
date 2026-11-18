@@ -6,6 +6,7 @@
   <p><strong>Estudiante:</strong> {{ inscripcion.estudiante.nombre_completo }}</p>
   <p><strong>Encargado:</strong> {{ encargado.nombre_completo|default:"Pendiente" }}</p>
   <p><strong>Nivel y grado:</strong> {{ inscripcion.oferta.nivel.nombre }} · {{ inscripcion.oferta.grado.nombre }}{% if inscripcion.oferta.carrera %} · {{ inscripcion.oferta.carrera.nombre }}{% endif %}</p>
+  {% if nombre_archivo %}<p><strong>Archivo:</strong> {{ nombre_archivo }}.pdf</p>{% else %}<p class="alert alert-warning" role="status">{{ aviso_nombre_archivo }} El PDF conservará un nombre técnico hasta revisar estos datos.</p>{% endif %}
   {% if emitido %}
     <p>Emitido el {{ emitido.emitido_en|date:"d/m/Y H:i" }}. La reimpresión conserva el documento y horario originales.</p>
     <a class="enrollment-button enrollment-button-primary" href="{% url 'inscripciones:convenio_pdf' emitido.identificador %}" target="_blank" rel="noopener">Abrir PDF para imprimir</a>

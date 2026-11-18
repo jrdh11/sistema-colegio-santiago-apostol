@@ -5,10 +5,11 @@
 {% block enrollment_content %}
 <div class="enrollment-actions receipt-actions">
   {% if puede_consultar_inscripciones %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>{% endif %}
+  {% if puede_imprimir_convenio %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:convenio' inscripcion.pk %}">Imprimir convenio</a>{% endif %}
   <button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir comprobante</button>
 </div>
 <div class="pre03-hoja">
-  {% include "pagos/includes/copia_recepcion.html" with copia_titulo="Familia / Estudiante" copia_id="recibo-familia" copia_familia=True %}
+  {% include "pagos/includes/copia_recepcion.html" with copia_titulo="Estudiante" copia_id="recibo-familia" copia_familia=True %}
   <div class="pre03-corte" aria-hidden="true"></div>
   {% include "pagos/includes/copia_recepcion.html" with copia_titulo="Colegio" copia_id="recibo-colegio" copia_familia=False %}
 </div>

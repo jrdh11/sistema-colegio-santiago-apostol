@@ -1,6 +1,23 @@
 """Agrupación visual de una recepción histórica; no recalcula sus pagos."""
 
 from decimal import Decimal
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+
+
+def direccion_sistema(request):
+    """Origen configurable y seguro para imprimir en el comprobante familiar."""
+    configurada = settings.CSA_SYSTEM_URL
+    if not configurada:
+        return request.build_absolute_uri("/")
+    parsed = urlsplit(configurada)
+    if (parsed.scheme not in ({"https"} if not settings.DEBUG else {"http", "https"})
+            or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or parsed.path not in {"", "/"}):
+        raise ImproperlyConfigured("CSA_SYSTEM_URL debe ser el origen HTTPS del sistema, sin credenciales ni parámetros.")
+    return configurada.rstrip("/") + "/"
 
 
 def conceptos_mensuales(detalle):

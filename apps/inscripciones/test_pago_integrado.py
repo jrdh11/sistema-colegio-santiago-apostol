@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError, PermissionDenied
+from django.test import override_settings
 from django.urls import reverse
 from apps.core.role_catalog import DIRECTION, SECRETARIAT
 from apps.usuarios.personal_services import habilitar_caja_personal
@@ -151,7 +152,10 @@ class PagoIntegradoTests(RegistroHTTPBase):
         self.assertEqual(Decimal(recibo.detalle['total']),esperado)
         self.assertEqual(PagoMensualidad.objects.count(),2)
         self.assertEqual(MovimientoCaja.objects.count(),3)
-        self.assertContains(self.client.get(reverse('pagos:recepcion_integrada',args=[recibo.pago_inscripcion.identificador])),'No constituye factura fiscal')
+        recepcion = self.client.get(reverse('pagos:recepcion_integrada',args=[recibo.pago_inscripcion.identificador]))
+        self.assertContains(recepcion, 'Imprimir convenio')
+        self.assertContains(recepcion, 'Imprimir comprobante')
+        self.assertLess(recepcion.content.index(b'Imprimir convenio'), recepcion.content.index(b'Imprimir comprobante'))
         self.assertEqual(self.client.post(reverse('inscripciones:nueva'),raw).status_code,302)
         self.assertEqual(MovimientoCaja.objects.count(),3)
 
@@ -232,12 +236,17 @@ class PagoIntegradoTests(RegistroHTTPBase):
         _,datos,_,firma=self.preparar(meses)
         _,pago,_=self.cobrar_integrado(datos,firma,meses)
         recibo=RecepcionInscripcion.objects.get(pago_inscripcion=pago)
-        respuesta=self.client.get(reverse('pagos:recepcion_integrada',args=[pago.identificador]))
+        with override_settings(CSA_SYSTEM_URL='https://csa.ejemplo.edu.gt'):
+            respuesta=self.client.get(reverse('pagos:recepcion_integrada',args=[pago.identificador]))
         self.assertEqual(respuesta.status_code,200)
         self.assertContains(respuesta,'class="pre03-copy"',count=2)
         self.assertContains(respuesta,'Mensualidades enero–octubre',count=2)
-        self.assertContains(respuesta,'TOTAL EFECTIVO RECIBIDO',count=2)
-        self.assertContains(respuesta,'No constituye factura fiscal')
+        self.assertContains(respuesta,'<th scope="row">TOTAL</th>',count=2)
+        self.assertNotContains(respuesta,'No constituye factura fiscal')
+        self.assertContains(respuesta,'Atendido por',count=1)
+        self.assertContains(respuesta,f'<dt>Atendido por</dt><dd>{self.caja.username}</dd>',count=1)
+        self.assertContains(respuesta,'pre03-copy-label">Estudiante',count=1)
+        self.assertContains(respuesta,'https://csa.ejemplo.edu.gt/',count=2)
         for mensualidad in PagoMensualidad.objects.all():
             self.assertNotContains(respuesta,mensualidad.referencia)
         esperado=pago.monto+sum(PagoMensualidad.objects.values_list('monto',flat=True),Decimal('0.00'))

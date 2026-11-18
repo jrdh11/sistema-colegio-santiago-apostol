@@ -23,6 +23,7 @@ from apps.academico.models import CicloEscolar
 from apps.core.permissions import has_institutional_permission, institutional_permission_required
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
 from apps.estudiantes.models import Encargado
+from apps.estudiantes.nomenclatura import nombre_documento_estudiante
 from apps.pagos.models import PagoInscripcion
 from .convenios_documento import convertir_pdf, preparar_docx, validar_importes_modelo
 from .models import ConvenioEscolar, Inscripcion
@@ -168,8 +169,15 @@ def convenio(request, pk):
         except ValidationError as exc:
             error = "; ".join(exc.messages)
     relacion = inscripcion.estudiante.encargados.select_related("encargado").filter(principal=True).first()
+    try:
+        nombre_archivo = nombre_documento_estudiante(inscripcion)
+        aviso_nombre_archivo = ""
+    except ValidationError as exc:
+        nombre_archivo = ""
+        aviso_nombre_archivo = "; ".join(exc.messages)
     return render(request, "inscripciones/convenio.html", {"inscripcion": inscripcion,
         "emitido": emitido, "error": error, "encargado": relacion.encargado if relacion else None,
+        "nombre_archivo": nombre_archivo, "aviso_nombre_archivo": aviso_nombre_archivo,
         "puede_completar_cui": has_institutional_permission(request.user, "usuarios.autorizar_correcciones_inscripcion")})
 
 
@@ -179,9 +187,16 @@ def convenio(request, pk):
 def convenio_pdf(request, identificador):
     if not puede_consultar_convenio(request.user):
         raise PermissionDenied
-    documento = get_object_or_404(ConvenioEscolar, identificador=identificador)
+    documento = get_object_or_404(ConvenioEscolar.objects.select_related(
+        "inscripcion__estudiante", "inscripcion__oferta__nivel", "inscripcion__oferta__grado",
+        "inscripcion__oferta__carrera"), identificador=identificador)
+    try:
+        nombre_archivo = nombre_documento_estudiante(documento.inscripcion)
+    except ValidationError:
+        # El PDF histórico sigue accesible aunque falten campos para renombrarlo.
+        nombre_archivo = f"CSA-convenio-{documento.identificador}"
     respuesta = HttpResponse(bytes(documento.pdf), content_type="application/pdf")
-    respuesta["Content-Disposition"] = f'inline; filename="CSA-convenio-{documento.identificador}.pdf"'
+    respuesta["Content-Disposition"] = f'inline; filename="{nombre_archivo}.pdf"'
     respuesta["Cache-Control"] = "private, no-store, max-age=0"
     respuesta["X-Content-Type-Options"] = "nosniff"
     return respuesta

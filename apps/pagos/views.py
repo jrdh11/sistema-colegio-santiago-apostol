@@ -160,7 +160,8 @@ def comprobante(request, identificador):
 @require_http_methods(('GET',))
 def recepcion_integrada(request, identificador):
     from .recepcion_models import RecepcionInscripcion
-    from .recepcion_presentacion import conceptos_mensuales
+    from .recepcion_presentacion import conceptos_mensuales, direccion_sistema
+    from apps.inscripciones.convenios import puede_consultar_convenio
     from .policy import puede_registrar_mensualidad
     from apps.core.role_catalog import DIRECTION
     if not puede_consultar_pagos(request.user):
@@ -179,4 +180,6 @@ def recepcion_integrada(request, identificador):
     return render(request, 'pagos/recepcion_integrada.html', _context(request,
         pago=pago, inscripcion=pago.inscripcion, recibo=recibo,
         conceptos_mensuales=conceptos_mensuales(recibo.detalle),
+        direccion_sistema=direccion_sistema(request),
+        puede_imprimir_convenio=pago.inscripcion.ciclo_escolar.anio == 2027 and puede_consultar_convenio(request.user),
         puede_consultar_inscripciones=has_institutional_permission(request.user, 'usuarios.consultar_inscripciones')))

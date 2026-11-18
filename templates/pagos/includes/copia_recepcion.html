@@ -8,14 +8,14 @@
     <div><dt>Ciclo y grado</dt><dd>{{ inscripcion.ciclo_escolar.anio }} · {{ inscripcion.oferta.nivel.nombre }} · {{ inscripcion.oferta.grado.nombre }}{% if inscripcion.oferta.carrera_id %} · {{ inscripcion.oferta.carrera.nombre }}{% endif %}</dd></div>
     <div><dt>Inscripción</dt><dd>{{ inscripcion.fecha_formalizacion|date:"d/m/Y" }}</dd></div>
     <div><dt>Cobro</dt><dd>{{ pago.fecha_confirmacion|date:"d/m/Y H:i" }}</dd></div>
-    <div><dt>Cajero</dt><dd>{{ pago.recibido_por.get_full_name|default:pago.recibido_por.username }}</dd></div>
+    {% if not copia_familia %}<div><dt>Atendido por</dt><dd>{{ pago.recibido_por.username }}</dd></div>{% endif %}
   </dl>
   <table class="pre03-conceptos"><caption class="visually-hidden">Conceptos cobrados</caption>
     <thead><tr><th scope="col">Concepto</th><th scope="col">Importe</th></tr></thead>
     <tbody><tr><td>Inscripción</td><td>Q{{ pago.monto|floatformat:"2u" }}</td></tr>
       {% for grupo in conceptos_mensuales %}<tr><td>Mensualidades {{ grupo.periodo|lower }}{% if grupo.descuento or grupo.mora %}<small>Tarifa mensual Q{{ grupo.tarifa|floatformat:"2u" }}{% if grupo.descuento %} · Descuento mensual Q{{ grupo.descuento|floatformat:"2u" }}{% endif %}{% if grupo.mora %} · Mora mensual Q{{ grupo.mora|floatformat:"2u" }}{% endif %}</small>{% endif %}</td><td>Q{{ grupo.total|floatformat:"2u" }}</td></tr>{% endfor %}
     </tbody>
-    <tfoot><tr><th scope="row">TOTAL EFECTIVO RECIBIDO</th><td>Q{{ recibo.detalle.total|floatformat:"2u" }}</td></tr></tfoot>
+    <tfoot><tr><th scope="row">TOTAL</th><td>Q{{ recibo.detalle.total|floatformat:"2u" }}</td></tr></tfoot>
   </table>
   {% if copia_familia and credenciales %}
   <section class="pre03-accesos" aria-label="Entrega inicial de accesos">
@@ -24,5 +24,5 @@
     <p>La contraseña inicial debe cambiarse al ingresar.</p>
   </section>
   {% endif %}
-  <p class="pre03-leyenda">Comprobante interno. No constituye factura fiscal.</p>
+  <p class="pre03-leyenda">Acceso al sistema: {{ direccion_sistema }}</p>
 </article>

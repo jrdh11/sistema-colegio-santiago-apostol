@@ -16,7 +16,7 @@ from django.urls import reverse
 from apps.academico.horarios import guardar_horario, horario_vigente
 from apps.academico.models import CambioHorarioAcademico, HORARIOS_INICIALES_2027, TarifaAcademica
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
-from apps.estudiantes.models import Encargado
+from apps.estudiantes.models import Encargado, Estudiante
 from apps.pagos.testing import asegurar_caja_general_pruebas, asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 
@@ -156,6 +156,13 @@ class ConveniosYHorariosFicticiosTests(RegistroHTTPBase):
         self.assertEqual(emitir_convenio(actor=self.cajero, inscripcion_id=inscripcion.pk).pk, documento.pk)
         self.assertEqual(self.client.get(reverse("inscripciones:convenio_pdf", args=[documento.identificador])).content,
                          b"%PDF-1.4 ficticio")
+        descarga = self.client.get(reverse("inscripciones:convenio_pdf", args=[documento.identificador]))
+        self.assertIn(f"CSA-convenio-{documento.identificador}.pdf", descarga["Content-Disposition"])
+        self.assertContains(self.client.get(reverse("inscripciones:convenio", args=[inscripcion.pk])),
+                            "no tiene código personal")
+        Estudiante.objects.filter(pk=inscripcion.estudiante_id).update(codigo_personal="1234567890123")
+        descarga = self.client.get(reverse("inscripciones:convenio_pdf", args=[documento.identificador]))
+        self.assertIn("Elena Prueba HTTP - 1234567890123 - pk.pdf", descarga["Content-Disposition"])
         self.client.force_login(self.tecnico)
         self.assertEqual(self.client.get(reverse("inscripciones:convenio_pdf", args=[documento.identificador])).status_code, 403)
 

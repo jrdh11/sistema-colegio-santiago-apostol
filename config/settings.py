@@ -52,6 +52,10 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Dirección impresa en comprobantes; si no se configura, se utiliza el origen
+# validado de la solicitud actual (útil para desarrollo y entornos de prueba).
+CSA_SYSTEM_URL = os.environ.get("CSA_SYSTEM_URL", "").strip()
+
 
 # Application definition
 
