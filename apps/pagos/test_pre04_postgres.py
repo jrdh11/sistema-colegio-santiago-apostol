@@ -24,8 +24,6 @@ from .testing import asegurar_caja_general_pruebas, verificar_base_aislada_prueb
 
 
 class RetirosPostgreSQLTests(TransactionTestCase):
-    serialized_rollback = True
-
     @classmethod
     def setUpClass(cls):
         verificar_base_aislada_pruebas()
