@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -66,6 +67,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "axes",
 
     # Aplicaciones del Colegio Santiago Apóstol
     "apps.usuarios.apps.UsuariosConfig",
@@ -89,7 +91,34 @@ MIDDLEWARE = [
     'apps.usuarios.middleware.ContextoFamiliarMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'axes.middleware.AxesMiddleware',
 ]
+
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+
+def _login_security_integer(name, default, maximum):
+    value = os.environ.get(name, str(default)).strip()
+    if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= maximum:
+        raise ImproperlyConfigured(f"{name} debe ser un entero entre 1 y {maximum}.")
+    return int(value)
+
+
+AXES_FAILURE_LIMIT = _login_security_integer("CSA_LOGIN_FAILURE_LIMIT", 5, 20)
+AXES_COOLOFF_TIME = timedelta(minutes=_login_security_integer("CSA_LOGIN_LOCKOUT_MINUTES", 15, 1440))
+AXES_USE_ATTEMPT_EXPIRATION = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+AXES_RESET_ON_SUCCESS = True
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_HANDLER = "axes.handlers.database.AxesDatabaseHandler"
+AXES_CLIENT_IP_CALLABLE = "apps.usuarios.login_security.client_ip_from_trusted_proxy"
+AXES_ENABLE_ACCESS_FAILURE_LOG = True
+AXES_SENSITIVE_PARAMETERS = ["username", "ip_address", "csrfmiddlewaretoken"]
+AXES_NEVER_LOCKOUT_GET = True
+AXES_COOLOFF_MESSAGE = "No fue posible iniciar sesión. Espera unos minutos antes de intentarlo nuevamente."
 
 ROOT_URLCONF = 'config.urls'
 

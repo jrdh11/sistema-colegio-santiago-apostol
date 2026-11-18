@@ -26,7 +26,7 @@ class LoginInstitucionalForm(AuthenticationForm):
     )
     error_messages = {
         "invalid_login": "El usuario o la contraseña no son correctos. Revisa tus datos e inténtalo de nuevo.",
-        "inactive": "No fue posible iniciar sesión. Consulta con la administración del colegio.",
+        "inactive": "El usuario o la contraseña no son correctos. Revisa tus datos e inténtalo de nuevo.",
     }
 
     def __init__(self, *args, **kwargs):

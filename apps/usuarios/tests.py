@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import SESSION_KEY, authenticate, get_user_model
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import AbstractUser
-from django.test import SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 
 from .models import Usuario
@@ -51,6 +51,7 @@ class AutenticacionUsuarioTests(TestCase):
 
     def test_autentica_usuario_con_credenciales_correctas(self):
         usuario = authenticate(
+            request=RequestFactory().post("/login/"),
             username=self.usuario.username, password=self.clave_prueba
         )
         self.assertEqual(usuario, self.usuario)
@@ -58,6 +59,7 @@ class AutenticacionUsuarioTests(TestCase):
     def test_rechaza_una_clave_incorrecta(self):
         self.assertIsNone(
             authenticate(
+                request=RequestFactory().post("/login/"),
                 username=self.usuario.username,
                 password="clave-incorrecta-solo-pruebas",
             )
@@ -67,13 +69,12 @@ class AutenticacionUsuarioTests(TestCase):
         self.usuario.is_active = False
         self.usuario.save(update_fields=["is_active"])
         self.assertIsNone(
-            authenticate(username=self.usuario.username, password=self.clave_prueba)
+            authenticate(request=RequestFactory().post("/login/"),
+                         username=self.usuario.username, password=self.clave_prueba)
         )
 
     def test_inicio_de_sesion_del_usuario(self):
-        self.assertTrue(
-            self.client.login(
-                username=self.usuario.username, password=self.clave_prueba
-            )
-        )
+        self.assertEqual(self.client.post(reverse("usuarios:login"), {
+            "username": self.usuario.username, "password": self.clave_prueba,
+        }).status_code, 302)
         self.assertEqual(self.client.session[SESSION_KEY], str(self.usuario.pk))

@@ -97,7 +97,7 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 SECURE_SSL_REDIRECT = True
-# Solo con Nginx local que sobrescribe este encabezado y Gunicorn inaccesible desde Internet.
+# Solo con Caddy local que sobrescribe este encabezado y Gunicorn inaccesible desde Internet.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = False
 
