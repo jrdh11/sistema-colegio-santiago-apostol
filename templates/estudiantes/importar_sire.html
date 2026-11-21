@@ -10,12 +10,6 @@
       <label for="archivo">Archivo XLSX o PDF SIRE 2026</label><input class="form-control" type="file" id="archivo" name="archivo" accept=".xlsx,.pdf" required>
       <button class="btn btn-primary mt-3" type="submit" name="accion" value="CARGAR">Cargar para revisión</button>
     </form>
-    {% if lotes_recientes %}<section class="mt-4" aria-labelledby="sire-lotes-title">
-      <h2 class="h5" id="sire-lotes-title">Lotes anteriores de tu cuenta</h2>
-      <ul class="list-unstyled">{% for anterior in lotes_recientes %}
-        <li class="mb-2"><a href="?lote={{ anterior.identificador }}">{{ anterior.nombre_archivo }}</a> · {{ anterior.get_estado_display }} · {{ anterior.creada_en|date:"d/m/Y H:i" }}</li>
-      {% endfor %}</ul>
-    </section>{% endif %}
   {% else %}
     <p>Archivo: {{ lote.nombre_archivo }} · {{ lote.get_estado_display }} · <a href="?lote={{ lote.identificador }}">Enlace a este lote</a></p>
     {% if lote.estado == "BORRADOR" %}
@@ -32,24 +26,24 @@
       {% if lote.correspondencia %}
         <h2 class="h4 mt-4">Vista previa de antecedentes</h2>
         <p>{{ total_filas }} registros en el archivo · Página {{ pagina_obj.number }} de {{ pagina_obj.paginator.num_pages }} · Omitidos: {{ conteo_omitidos }} · Con incidencias: {{ conteo_incidencias }}</p>
-        <p class="text-muted">Al cambiar de página se guardan y validan los apellidos visibles. Los apellidos originales se conservan.</p>
+        <p class="text-muted">Al cambiar de página se guardan y validan las correcciones visibles. Los valores originales SIRE se conservan.</p>
         <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote.identificador }}"><input type="hidden" name="pagina" value="{{ pagina_obj.number }}">
-          <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th scope="col">Fila</th><th scope="col">Estudiante</th><th scope="col">Procedencia</th><th scope="col">Apellidos SIRE</th><th scope="col">Primer apellido</th><th scope="col">Segundo apellido</th><th scope="col">Resultado</th></tr></thead><tbody>
-            {% for fila in muestra %}<tr{% if fila.revision_apellidos %} class="table-warning"{% endif %}>
+          <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th scope="col">Fila</th><th scope="col">Estudiante y nombres SIRE</th><th scope="col">Procedencia</th><th scope="col">Apellidos SIRE</th><th scope="col">Primer apellido</th><th scope="col">Segundo apellido</th><th scope="col">Resultado</th></tr></thead><tbody>
+            {% for fila in muestra %}<tr{% if fila.revision_apellidos or fila.revisable_nombres %} class="table-warning"{% endif %}>
               <td>{{ fila.fila }}{% if fila.datos.pagina_origen %}<small class="d-block text-muted">PDF {{ fila.datos.pagina_origen }}</small>{% endif %}</td>
-              <td><strong>{{ fila.datos.nombres|default:"Sin nombre" }}</strong><small class="d-block">{{ fila.codigo|default:"Sin código" }}{% if fila.datos.fecha_nacimiento %} · {{ fila.datos.fecha_nacimiento }}{% endif %}{% if fila.datos.sexo %} · {{ fila.datos.sexo }}{% endif %}{% if fila.datos.cui_estudiante %} · CUI {{ fila.datos.cui_estudiante }}{% endif %}</small></td>
+              <td><small class="d-block text-muted">Original: {{ fila.nombres_originales|default:"Sin nombre" }}</small>{% if fila.revisable_nombres %}<label class="visually-hidden" for="nombres-{{ fila.fila }}">Nombres verificados de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="nombres-{{ fila.fila }}" name="nombres_{{ fila.fila }}" value="{{ fila.nombres_edicion }}" maxlength="120" required>{% else %}<strong>{{ fila.datos.nombres|default:"Sin nombre" }}</strong>{% endif %}<small class="d-block">{{ fila.codigo|default:"Sin código" }}{% if fila.datos.fecha_nacimiento %} · {{ fila.datos.fecha_nacimiento }}{% endif %}{% if fila.datos.sexo %} · {{ fila.datos.sexo }}{% endif %}{% if fila.datos.cui_estudiante %} · CUI {{ fila.datos.cui_estudiante }}{% endif %}</small></td>
               <td>{{ fila.datos.nivel_2026 }} {{ fila.datos.grado_2026 }}{% if fila.datos.carrera_2026 %}<small class="d-block">{{ fila.datos.carrera_2026 }}</small>{% endif %}</td>
               <td>{{ fila.apellidos_originales|default:"Sin apellidos" }}</td>
-              <td>{% if fila.apellidos_originales %}<label class="visually-hidden" for="primer-apellido-{{ fila.fila }}">Primer apellido de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="primer-apellido-{{ fila.fila }}" name="primer_apellido_{{ fila.fila }}" value="{{ fila.primer_apellido }}" maxlength="120" required>{% endif %}</td>
-              <td>{% if fila.apellidos_originales %}<label class="visually-hidden" for="segundo-apellido-{{ fila.fila }}">Segundo apellido de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="segundo-apellido-{{ fila.fila }}" name="segundo_apellido_{{ fila.fila }}" value="{{ fila.segundo_apellido }}" maxlength="120">{% endif %}</td>
-              <td>{% if fila.omitido %}Omitir{% elif fila.incidencias %}Revisar{% else %}Válido{% endif %}{% for incidencia in fila.incidencias %}<small class="d-block">{{ incidencia }}</small>{% endfor %}</td>
+              <td>{% if fila.apellidos_originales or fila.revisable_nombres %}<label class="visually-hidden" for="primer-apellido-{{ fila.fila }}">Primer apellido de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="primer-apellido-{{ fila.fila }}" name="primer_apellido_{{ fila.fila }}" value="{{ fila.primer_apellido }}" maxlength="120" required>{% endif %}</td>
+              <td>{% if fila.apellidos_originales or fila.revisable_nombres %}<label class="visually-hidden" for="segundo-apellido-{{ fila.fila }}">Segundo apellido de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="segundo-apellido-{{ fila.fila }}" name="segundo_apellido_{{ fila.fila }}" value="{{ fila.segundo_apellido }}" maxlength="120">{% endif %}</td>
+              <td>{% if fila.omitido %}Omitir{% elif fila.incidencias %}Revisar{% else %}Válido{% endif %}{% if fila.revision_identidad %}<small class="d-block">Identidad revisada manualmente.</small>{% endif %}{% for incidencia in fila.incidencias %}<small class="d-block">{{ incidencia }}</small>{% endfor %}{% if fila.revisable_nombres %}<label class="d-block mt-1"><input type="checkbox" name="verificado_{{ fila.fila }}" {% if fila.revision_identidad %}checked{% endif %}> Verifiqué nombres y apellidos con el documento SIRE original.</label>{% endif %}</td>
             </tr>{% endfor %}
           </tbody></table></div>
-          <button class="btn btn-outline-primary" type="submit" name="accion" value="GUARDAR_APELLIDOS">Guardar apellidos de esta página</button>
+          <button class="btn btn-outline-primary" type="submit" name="accion" value="GUARDAR_APELLIDOS">Guardar correcciones de esta página</button>
           <nav aria-label="Páginas de antecedentes" class="d-flex gap-3 align-items-center mt-3">
             {% if pagina_obj.has_previous %}<button class="btn btn-link p-0" type="submit" name="accion" value="GUARDAR_APELLIDOS" formaction="?ir_a={{ pagina_obj.previous_page_number }}">Anterior</button>{% endif %}
             <span>Página {{ pagina_obj.number }} de {{ pagina_obj.paginator.num_pages }}</span>
-            {% if pagina_obj.has_next %}<button class="btn btn-link p-0" type="submit" name="accion" value="GUARDAR_APELLIDOS" formaction="?ir_a={{ pagina_obj.next_page_number }}">Siguiente</button>{% endif %}
+            {% if pagina_obj.has_next %}<button class="btn btn-primary" type="submit" name="accion" value="GUARDAR_APELLIDOS" formaction="?ir_a={{ pagina_obj.next_page_number }}">Guardar correcciones y pasar a la siguiente página</button>{% endif %}
           </nav>
           <div class="mt-3"><label><input type="checkbox" name="confirmar"> Confirmo la importación del archivo completo; no se crean matrículas ni pagos.</label></div>
           <button class="btn btn-primary mt-2" type="submit" name="accion" value="CONFIRMAR">Importar {{ total_filas }} antecedentes</button>

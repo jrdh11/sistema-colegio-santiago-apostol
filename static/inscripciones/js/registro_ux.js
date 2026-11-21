@@ -39,6 +39,19 @@
               ? ` · ${item.nivel_2026} ${item.grado_2026}${item.grado_csa_2026 ? ` (${item.grado_csa_2026} CSA)` : ""}${item.carrera_2026 ? ` · ${item.carrera_2026}` : ""} (2026)` : "";
             button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}${antecedente}`;
             button.disabled = !item.seleccionable;
+            if (!item.seleccionable) {
+              const reason = document.createElement("small");
+              reason.className = "d-block text-danger mt-1";
+              reason.textContent = item.motivo_no_seleccionable || "Antecedente pendiente de revisión.";
+              li.append(reason);
+              if (item.revision_url) {
+                const review = document.createElement("a");
+                review.href = item.revision_url;
+                review.className = "d-inline-block mt-1";
+                review.textContent = "Revisar identidad SIRE";
+                li.append(review);
+              }
+            }
             button.addEventListener("click", () => {
               ++serial; clearTimeout(timer);
               if (item.tipo === "EXPEDIENTE") {
@@ -80,7 +93,7 @@
                 ? "Antecedente seleccionado. Revisa la separación de los apellidos compuestos y completa los datos faltantes."
                 : "Antecedente seleccionado. Verifica identidad, procedencia y grado antes de inscribir.";
             });
-            li.append(button); results.append(li);
+            li.prepend(button); results.append(li);
           });
           status.textContent = data.resultados.length ? "Selecciona el antecedente correcto." : "Sin antecedentes coincidentes.";
         } catch { if (serial === current) status.textContent = "No se pudo consultar la precarga."; }

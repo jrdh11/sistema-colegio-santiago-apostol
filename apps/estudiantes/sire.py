@@ -1,6 +1,7 @@
 """Precarga privada de antecedentes SIRE, sin crear matrículas ni pagos."""
 
 import hashlib
+import re
 import unicodedata
 from zipfile import BadZipFile
 from datetime import date, datetime
@@ -11,11 +12,12 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError, models, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from apps.core.permissions import institutional_permission_required
+from apps.core.permissions import has_institutional_permission, institutional_permission_required
 from .models import Estudiante, ImportacionSIRE, RegistroSIRE
 from .sire_pdf import CORRESPONDENCIA as CORRESPONDENCIA_PDF, leer_pdf_sire
 from .sire_grados import carrera_sire, clave, dividir_apellidos, nombre_presentacion, procedencia_y_sugerencia
@@ -25,6 +27,43 @@ CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originale
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 3000
 SELECCION_SALT = "estudiantes.sire.seleccion.v1"
+INCIDENCIA_PDF = re.compile(r"(?=Fila \d+ de p[aá]gina \d+:)", re.I)
+
+
+def _incidencias_lectura(texto, *, revisar_nombres=False):
+    partes = [parte.strip() for parte in INCIDENCIA_PDF.split(texto or "") if parte.strip()]
+    return [parte for parte in partes if not (revisar_nombres and any(
+            palabra in parte.casefold() for palabra in ("nombre", "apellido"))
+            and "fecha" not in parte.casefold() and "cui" not in parte.casefold())]
+
+
+def _incidencia_nombres(datos):
+    return len(_incidencias_lectura(datos.get("incidencia_lectura", ""), revisar_nombres=True)) < len(
+        _incidencias_lectura(datos.get("incidencia_lectura", "")))
+
+
+def _motivos_no_seleccionable(registro):
+    datos = registro.datos
+    motivos = []
+    if not registro.codigo_personal or datos.get("codigo_fuente_pendiente"):
+        motivos.append("Falta un código personal SIRE verificable.")
+    if not datos.get("nombres"):
+        motivos.append("Faltan nombres verificados.")
+    if not (datos.get("primer_apellido") or datos.get("apellidos_originales")):
+        motivos.append("Faltan apellidos verificados.")
+    try:
+        fecha = date.fromisoformat(datos.get("fecha_nacimiento") or "")
+        if fecha > timezone.localdate():
+            raise ValueError
+    except (TypeError, ValueError):
+        motivos.append("Falta una fecha de nacimiento válida.")
+    cui = (datos.get("cui_estudiante") or "").strip()
+    if cui and not _cui_valido(cui):
+        motivos.append("El CUI extraído requiere revisión.")
+    motivos.extend(_incidencias_lectura(datos.get("incidencia_lectura", "")))
+    motivos.extend(inc for inc in registro.incidencias if inc.startswith((
+        "Los apellidos separados no coinciden", "La corrección de apellidos ya no coincide")))
+    return motivos
 
 
 def _cui_valido(valor):
@@ -106,15 +145,25 @@ def validar_correspondencia(encabezados, propuesta):
 
 def evaluar_filas(lote):
     mapeadas = []
+    originales_por_fila = {fila["fila"]: mapear(fila, lote.correspondencia) for fila in lote.filas}
     for fila in lote.filas:
-        datos = mapear(fila, lote.correspondencia)
+        datos = originales_por_fila[fila["fila"]].copy()
         originales = _apellidos_fuente(datos)
         datos["apellidos_originales"] = originales
+        revision_identidad = fila.get("revision_identidad")
+        if revision_identidad:
+            actual = revision_identidad["actual"]
+            datos.update({campo: actual[campo] for campo in ("nombres", "primer_apellido", "segundo_apellido")})
+            datos["incidencia_lectura"] = " ".join(_incidencias_lectura(
+                datos.get("incidencia_lectura"), revisar_nombres=True))
+            datos["revision_identidad"] = revision_identidad
         automatico = dividir_apellidos(originales)
         correccion = fila.get("apellidos_revisados")
         pendiente = automatico[2]
         incidencia_apellidos = ""
-        if correccion:
+        if revision_identidad:
+            pendiente = False
+        elif correccion:
             primero = correccion.get("primer_apellido", "")
             segundo = correccion.get("segundo_apellido", "")
             if _mismos_apellidos(primero, segundo, originales):
@@ -163,8 +212,7 @@ def evaluar_filas(lote):
             incidencias.append("Sin código personal verificable; no se vincula automáticamente.")
         if not datos.get("nombres"):
             incidencias.append("Nombres pendientes.")
-        if datos.get("incidencia_lectura"):
-            incidencias.append(datos["incidencia_lectura"])
+        incidencias.extend(_incidencias_lectura(datos.get("incidencia_lectura")))
         if clave(datos.get("nivel_2026")) == "DIVERSIFICADO" and not carrera_sire(datos.get("carrera_2026")):
             incidencias.append("Carrera SIRE sin correspondencia verificable; seleccionar manualmente la oferta 2027.")
         if not (datos.get("primer_apellido") or datos.get("apellidos_originales")):
@@ -184,6 +232,10 @@ def evaluar_filas(lote):
         evaluados.append({"fila": numero, "datos": datos, "codigo": codigo,
                           "omitido": omitido, "incidencias": incidencias,
                           "apellidos_originales": originales,
+                          "nombres_originales": originales_por_fila[numero].get("nombres", ""),
+                          "nombres_edicion": datos.get("nombres", ""),
+                          "revision_identidad": bool(revision_identidad),
+                          "revisable_nombres": _incidencia_nombres(originales_por_fila[numero]) or bool(revision_identidad),
                           "primer_apellido": datos.get("primer_apellido") or automatico[0],
                           "segundo_apellido": datos.get("segundo_apellido") or (automatico[1] if not datos.get("primer_apellido") else ""),
                           "revision_apellidos": bool(incidencia_apellidos or pendiente and not datos.get("primer_apellido"))})
@@ -191,7 +243,7 @@ def evaluar_filas(lote):
 
 
 def guardar_apellidos(importacion, actor, pagina, enviados, *, obligatorio=False):
-    """Guarda solo la página visible; compara siempre con las celdas originales."""
+    """Valida y guarda de forma atómica las correcciones de la página visible."""
     with transaction.atomic():
         lote = ImportacionSIRE.objects.select_for_update().get(pk=importacion.pk)
         if lote.creada_por_id != actor.pk or lote.estado != "BORRADOR" or not lote.correspondencia:
@@ -205,23 +257,53 @@ def guardar_apellidos(importacion, actor, pagina, enviados, *, obligatorio=False
         if numero_pagina < 1 or numero_pagina > paginador.num_pages:
             raise ValidationError("Selecciona una página válida del archivo.")
         pagina_actual = paginador.page(numero_pagina)
-        campos = {clave for clave in enviados if clave.startswith(("primer_apellido_", "segundo_apellido_"))}
+        campos = {clave for clave in enviados if clave.startswith(("nombres_", "primer_apellido_", "segundo_apellido_", "verificado_"))}
         if not campos and not obligatorio:
             return lote
-        esperados = {f"{prefijo}_{fila['fila']}" for fila in pagina_actual if fila["apellidos_originales"]
+        esperados = {f"{prefijo}_{fila['fila']}" for fila in pagina_actual if fila["apellidos_originales"] or fila["revisable_nombres"]
                      for prefijo in ("primer_apellido", "segundo_apellido")}
-        if campos != esperados or any(len(enviados.getlist(campo)) != 1 for campo in campos):
-            raise ValidationError("La página de apellidos está incompleta o contiene filas ajenas.")
+        esperados.update(f"nombres_{fila['fila']}" for fila in pagina_actual if fila["revisable_nombres"])
+        verificaciones = {f"verificado_{fila['fila']}" for fila in pagina_actual if fila["revisable_nombres"]}
+        if not esperados.issubset(campos) or campos - esperados - verificaciones or any(
+                len(enviados.getlist(campo)) != 1 for campo in campos):
+            raise ValidationError("La página de correcciones está incompleta o contiene filas ajenas.")
         por_fila = {fila["fila"]: fila for fila in lote.filas}
         for fila in pagina_actual:
             originales = fila["apellidos_originales"]
-            if not originales:
+            if not originales and not fila["revisable_nombres"]:
                 continue
             primero = " ".join(enviados[f"primer_apellido_{fila['fila']}"].split())
             segundo = " ".join(enviados[f"segundo_apellido_{fila['fila']}"].split())
-            if not primero or not _mismos_apellidos(primero, segundo, originales):
-                raise ValidationError(f"Fila {fila['fila']}: los apellidos deben reproducir exactamente el texto original.")
             destino = por_fila[fila["fila"]]
+            if fila["revisable_nombres"]:
+                nombres = " ".join(enviados[f"nombres_{fila['fila']}"].split())
+                if not nombres or len(nombres) > 120 or not any(c.isalpha() for c in nombres):
+                    raise ValidationError(f"Fila {fila['fila']}, Nombres: escribe un valor válido de hasta 120 caracteres.")
+                if not primero or len(primero) > 120 or not any(c.isalpha() for c in primero):
+                    raise ValidationError(f"Fila {fila['fila']}, Primer apellido: escribe un valor válido de hasta 120 caracteres.")
+                if len(segundo) > 120 or len(f"{primero} {segundo}".strip()) > 120:
+                    raise ValidationError(f"Fila {fila['fila']}, Segundo apellido: revisa la longitud de los apellidos.")
+                anterior = destino.get("revision_identidad")
+                actual = {"nombres": nombres, "primer_apellido": primero, "segundo_apellido": segundo}
+                if anterior and anterior["actual"] == actual:
+                    continue
+                if enviados.get(f"verificado_{fila['fila']}") != "on":
+                    raise ValidationError(f"Fila {fila['fila']}: confirma que Nombres y Apellidos se verificaron contra el PDF SIRE original.")
+                originales_fila = mapear(destino, lote.correspondencia)
+                evento = {"actual": actual, "actor_id": actor.pk, "fecha": timezone.now().isoformat(),
+                          "verificado_con_pdf": True}
+                destino["revision_identidad"] = {
+                    "originales": anterior["originales"] if anterior else {
+                        "nombres": originales_fila.get("nombres", ""),
+                        "apellidos": _apellidos_fuente(originales_fila),
+                        "incidencia_lectura": originales_fila.get("incidencia_lectura", "")},
+                    **evento, "historial": [*(anterior.get("historial", []) if anterior else []), evento]}
+                destino.pop("apellidos_revisados", None)
+                continue
+            if not primero:
+                raise ValidationError(f"Fila {fila['fila']}, Primer apellido: este campo es obligatorio.")
+            if not _mismos_apellidos(primero, segundo, originales):
+                raise ValidationError(f"Fila {fila['fila']}, Primer y Segundo apellido: deben reproducir exactamente el texto original.")
             originales_separados = mapear(destino, lote.correspondencia)
             originales_separados = tuple(" ".join((originales_separados.get(campo) or "").split())
                                          for campo in ("primer_apellido", "segundo_apellido"))
@@ -264,6 +346,48 @@ def confirmar_importacion(importacion, actor):
         return lote
 
 
+def revisar_identidad_confirmada(registro, actor, nombres, primero, segundo, confirmado):
+    """Rectifica una extracción nominal sin alterar la fuente ni otros identificadores."""
+    if confirmado != "on":
+        raise ValidationError("Confirma que verificaste la identidad contra el documento SIRE original.")
+    valores = {"nombres": " ".join(nombres.split()), "primer_apellido": " ".join(primero.split()),
+               "segundo_apellido": " ".join(segundo.split())}
+    if (not valores["nombres"] or not valores["primer_apellido"] or
+            any(len(valor) > 120 for valor in valores.values()) or
+            len(" ".join((valores["primer_apellido"], valores["segundo_apellido"])).strip()) > 120 or
+            not all(any(c.isalpha() for c in valores[campo]) for campo in ("nombres", "primer_apellido"))):
+        raise ValidationError("Revisa Nombres, Primer apellido y Segundo apellido; deben ser válidos.")
+    with transaction.atomic():
+        actual = RegistroSIRE.objects.select_for_update().select_related("importacion").get(pk=registro.pk)
+        if actual.importacion.estado != "CONFIRMADA" or actual.estudiante_id:
+            raise ValidationError("Este antecedente ya no admite revisión de identidad.")
+        datos = actual.datos.copy()
+        if not _incidencia_nombres(datos):
+            raise ValidationError("El antecedente no tiene una incidencia nominal pendiente.")
+        anterior = datos.get("revision_identidad")
+        evento = {"actual": valores, "actor_id": actor.pk, "fecha": timezone.now().isoformat(),
+                  "verificado_con_pdf": True}
+        datos["revision_identidad"] = {
+            "originales": anterior["originales"] if anterior else {
+                "nombres": datos.get("nombres", ""),
+                "apellidos": datos.get("apellidos_originales") or " ".join(
+                    (datos.get("primer_apellido", ""), datos.get("segundo_apellido", ""))).strip(),
+                "incidencia_lectura": datos.get("incidencia_lectura", "")},
+            **evento, "historial": [*(anterior.get("historial", []) if anterior else []), evento]}
+        incidencia_original = datos.get("incidencia_lectura", "")
+        datos.update(valores)
+        datos["incidencia_lectura"] = " ".join(_incidencias_lectura(
+            incidencia_original, revisar_nombres=True))
+        actual.datos = datos
+        pendientes = []
+        for incidencia in actual.incidencias:
+            if incidencia not in ("Nombres pendientes.", "Apellidos pendientes.", "Apellidos pendientes de revisión."):
+                pendientes.extend(_incidencias_lectura(incidencia, revisar_nombres=True))
+        actual.incidencias = list(dict.fromkeys(pendientes))
+        actual.save(update_fields=["datos", "incidencias"])
+        return actual
+
+
 def validar_seleccion(*, actor, seleccion, token, datos):
     try:
         firma = signing.loads(seleccion, salt=SELECCION_SALT, max_age=7200)
@@ -271,9 +395,7 @@ def validar_seleccion(*, actor, seleccion, token, datos):
             raise ValueError
         registro = RegistroSIRE.objects.get(pk=firma["registro"], importacion__estado="CONFIRMADA",
                                             estudiante__isnull=True, codigo_personal=firma["codigo"])
-        if not registro.codigo_personal:
-            raise ValueError
-        if registro.datos.get("incidencia_lectura"):
+        if _motivos_no_seleccionable(registro):
             raise ValueError
         originales = registro.datos
         for campo in ("nombres", "primer_apellido", "segundo_apellido", "fecha_nacimiento", "codigo_personal", "sexo"):
@@ -348,6 +470,8 @@ def importar(request):
                         raise ValidationError("Este archivo ya fue confirmado.")
                     filas = bloqueado.filas
                     if correspondencia != bloqueado.correspondencia:
+                        if any(fila.get("revision_identidad") for fila in filas):
+                            raise ValidationError("Este borrador ya contiene identidades revisadas; conserva la correspondencia o solicita una revisión institucional.")
                         filas = [{clave: valor for clave, valor in fila.items() if clave != "apellidos_revisados"}
                                  for fila in filas]
                     models.QuerySet(model=ImportacionSIRE).filter(pk=bloqueado.pk).update(
@@ -369,17 +493,51 @@ def importar(request):
         except ValidationError as exc:
             error = "; ".join(exc.messages)
     evaluados = evaluar_filas(importacion) if importacion and importacion.correspondencia and importacion.estado == "BORRADOR" else []
-    pagina_solicitada = (pagina_destino or request.POST.get("pagina")) if request.method == "POST" else request.GET.get("pagina")
+    pagina_solicitada = (((pagina_destino if not error else None) or request.POST.get("pagina"))
+        if request.method == "POST" else request.GET.get("pagina"))
     pagina_obj = Paginator(evaluados, 25).get_page(pagina_solicitada or 1) if evaluados else None
     muestra = pagina_obj.object_list if pagina_obj else []
+    if error and request.method == "POST" and request.POST.get("accion") in ("GUARDAR_APELLIDOS", "CONFIRMAR"):
+        for fila in muestra:
+            numero = fila["fila"]
+            if fila["revisable_nombres"]:
+                fila["nombres_edicion"] = request.POST.get(f"nombres_{numero}", fila["datos"].get("nombres", ""))
+            for campo in ("primer_apellido", "segundo_apellido"):
+                fila[campo] = request.POST.get(f"{campo}_{numero}", fila[campo])
     return render(request, "estudiantes/importar_sire.html", {
         "lote": importacion, "campos": CAMPOS, "muestra": muestra, "pagina_obj": pagina_obj,
         "total_filas": len(evaluados), "error": error, "aviso_lote": aviso_lote,
-        "lotes_recientes": ImportacionSIRE.objects.filter(creada_por=request.user).order_by("-creada_en")[:20]
-            if not importacion else (),
         "pdf_fijo": bool(importacion and importacion.nombre_archivo.lower().endswith(".pdf")),
         "conteo_omitidos": sum(f["omitido"] for f in evaluados),
         "conteo_incidencias": sum(bool(f["incidencias"]) and not f["omitido"] for f in evaluados),
+    })
+
+
+@institutional_permission_required("usuarios.autorizar_correcciones_inscripcion")
+@never_cache
+@require_http_methods(("GET", "POST"))
+def revisar_registro(request, registro_id):
+    registro = get_object_or_404(RegistroSIRE.objects.select_related("importacion"),
+                                 pk=registro_id, importacion__estado="CONFIRMADA")
+    error = ""
+    if request.method == "POST":
+        try:
+            registro = revisar_identidad_confirmada(registro, request.user,
+                request.POST.get("nombres", ""), request.POST.get("primer_apellido", ""),
+                request.POST.get("segundo_apellido", ""), request.POST.get("confirmar_verificacion"))
+        except ValidationError as exc:
+            error = "; ".join(exc.messages)
+        else:
+            return render(request, "estudiantes/revisar_sire.html", {
+                "registro": registro, "guardado": True, "error": "",
+                "originales": registro.datos["revision_identidad"]["originales"]})
+    return render(request, "estudiantes/revisar_sire.html", {
+        "registro": registro, "guardado": False, "error": error,
+        "originales": registro.datos.get("revision_identidad", {}).get("originales") or {
+            "nombres": registro.datos.get("nombres", ""),
+            "apellidos": registro.datos.get("apellidos_originales", ""),
+            "incidencia_lectura": registro.datos.get("incidencia_lectura", "")},
+        "revisable": _incidencia_nombres(registro.datos) and not registro.estudiante_id,
     })
 
 
@@ -403,11 +561,15 @@ def buscar_precarga(request):
     from apps.academico.models import OfertaAcademica
     ofertas = list(OfertaAcademica.objects.disponibles().filter(ciclo_escolar__anio=2027, tarifas__activo=True).distinct())
     precarga = []
+    puede_revisar = has_institutional_permission(request.user, "usuarios.autorizar_correcciones_inscripcion")
     for f in filas:
         datos = f.datos
-        apellidos = datos.get("apellidos_originales") or " ".join((datos.get("primer_apellido", ""), datos.get("segundo_apellido", ""))).strip()
+        apellidos = (" ".join((datos.get("primer_apellido", ""), datos.get("segundo_apellido", ""))).strip()
+            if datos.get("revision_identidad") else datos.get("apellidos_originales") or
+            " ".join((datos.get("primer_apellido", ""), datos.get("segundo_apellido", ""))).strip())
         primero, segundo, revisar = (dividir_apellidos(apellidos) if not datos.get("primer_apellido") else
             (datos.get("primer_apellido"), datos.get("segundo_apellido", ""), False))
+        primero, segundo = nombre_presentacion(primero), nombre_presentacion(segundo)
         interpretacion = procedencia_y_sugerencia(datos)
         establecimiento_2026 = (datos.get("establecimiento_2026") or "").strip() if datos.get("ciclo_procedencia") == "2026" else ""
         estudia_en_colegio = clave(establecimiento_2026) in (
@@ -433,6 +595,7 @@ def buscar_precarga(request):
                 "Selecciona y verifica la jornada manualmente.")
         else:
             recomendacion = "No hay oferta activa de 2027 para el grado y carrera sugeridos. Selecciona y verifica la oferta manualmente."
+        motivos = _motivos_no_seleccionable(f)
         precarga.append({"tipo": "SIRE", "id": f.pk, "nombres": nombre_presentacion(datos.get("nombres")),
             "primer_apellido": primero, "segundo_apellido": segundo, "apellidos": nombre_presentacion(apellidos),
             "revisar_apellidos": revisar, "fecha_nacimiento": datos.get("fecha_nacimiento", ""),
@@ -445,7 +608,10 @@ def buscar_precarga(request):
             "estudia_en_colegio": estudia_en_colegio,
             "establecimiento_origen": establecimiento_2026,
             "tipo_establecimiento": "PRIVADO" if estudia_en_colegio else "",
-            "codigo": f.codigo_personal, "seleccionable": bool(f.codigo_personal and datos.get("fecha_nacimiento") and datos.get("nombres") and not datos.get("incidencia_lectura")),
+            "codigo": f.codigo_personal, "seleccionable": not motivos,
+            "motivo_no_seleccionable": " ".join(motivos),
+            "revision_url": reverse("inscripciones:revisar_sire", kwargs={"registro_id": f.pk})
+                if motivos and puede_revisar and _incidencia_nombres(datos) else "",
             "seleccion": signing.dumps({"actor": request.user.pk, "token": token, "registro": f.pk,
                 "codigo": f.codigo_personal}, salt=SELECCION_SALT) if f.codigo_personal else ""})
     return JsonResponse({"resultados": (previos + precarga)[:10]})

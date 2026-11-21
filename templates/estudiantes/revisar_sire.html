@@ -1,0 +1,24 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Revisión de identidad SIRE{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <h1 class="h3">Revisión puntual de identidad SIRE</h1>
+  <p>Archivo: {{ registro.importacion.nombre_archivo }} · Fila {{ registro.fila }}{% if registro.datos.pagina_origen %} · Página PDF {{ registro.datos.pagina_origen }}{% endif %}</p>
+  {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+  {% if guardado %}<p class="alert alert-success" role="status">Corrección registrada. La identidad revisada ya puede consultarse de nuevo en la inscripción si no quedan otras incidencias.</p>{% endif %}
+  <section class="card mb-3"><div class="card-body">
+    <h2 class="h5">Extracción original (sin cambios)</h2>
+    <dl class="row mb-0"><dt class="col-sm-3">Nombres</dt><dd class="col-sm-9">{{ originales.nombres|default:"Sin dato" }}</dd>
+      <dt class="col-sm-3">Apellidos</dt><dd class="col-sm-9">{{ originales.apellidos|default:"Sin dato" }}</dd>
+      <dt class="col-sm-3">Incidencia de lectura</dt><dd class="col-sm-9">{{ originales.incidencia_lectura|default:"Ninguna" }}</dd></dl>
+  </div></section>
+  {% if revisable %}<form method="post" class="card"><div class="card-body">{% csrf_token %}
+    <p>Transcribe únicamente la identidad verificada en el documento SIRE original. El código personal, CUI y fecha no se modifican aquí.</p>
+    <div class="row g-2"><div class="col-md-4"><label class="form-label" for="sire-nombres">Nombres</label><input class="form-control" id="sire-nombres" name="nombres" value="{{ registro.datos.nombres }}" maxlength="120" required></div>
+      <div class="col-md-4"><label class="form-label" for="sire-primero">Primer apellido</label><input class="form-control" id="sire-primero" name="primer_apellido" value="{{ registro.datos.primer_apellido }}" maxlength="120" required></div>
+      <div class="col-md-4"><label class="form-label" for="sire-segundo">Segundo apellido</label><input class="form-control" id="sire-segundo" name="segundo_apellido" value="{{ registro.datos.segundo_apellido }}" maxlength="120"></div></div>
+    <label class="d-block my-3"><input type="checkbox" name="confirmar_verificacion" required> Confirmo que verifiqué estos nombres y apellidos contra el documento SIRE original.</label>
+    <button class="btn btn-primary" type="submit">Guardar corrección verificada</button>
+  </div></form>{% else %}<p class="alert alert-info">Este antecedente no tiene una incidencia nominal pendiente o ya está vinculado a un expediente.</p>{% endif %}
+</main>
+{% endblock %}

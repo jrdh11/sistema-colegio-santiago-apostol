@@ -113,7 +113,7 @@ class PrecargaIntegradaTests(TestCase):
             correspondencia={"nombres": 0, "apellidos_originales": 1})
         self.client.force_login(self.actor)
         url = reverse("inscripciones:importar_sire")
-        self.assertContains(self.client.get(url), f"?lote={lote.identificador}")
+        self.assertNotContains(self.client.get(url), "Lotes anteriores de tu cuenta")
         respuesta = self.client.post(url, {"accion": "CARGAR", "archivo": SimpleUploadedFile("otra-copia.xlsx", contenido)})
         self.assertEqual(respuesta.context["lote"].pk, lote.pk)
         self.assertContains(respuesta, "Se recuperó el borrador existente")

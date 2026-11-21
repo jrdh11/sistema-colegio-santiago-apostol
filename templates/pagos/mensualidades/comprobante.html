@@ -1,7 +1,7 @@
 {% extends "pagos/mensualidades/base.html" %}
 {% load static %}
 {% block title %}Comprobante {{ referencia }}{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis03-20261121">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis04-20261121">{% endblock %}
 {% block enrollment_content %}
 {% if pago.url_solicitar_anulacion %}<div class="enrollment-actions receipt-actions"><a class="enrollment-link" href="{{ pago.url_solicitar_anulacion }}">Solicitar anulación</a></div>{% endif %}
 {% include "pagos/anulaciones/includes/estado.html" %}
