@@ -76,7 +76,7 @@ class AjustesFormularioTests(RegistroHTTPBase):
         self.assertFalse(InscripcionPagoForm(raw,actor=self.caja).is_valid())
         listado=self.client.get(reverse('inscripciones:listado'),{'q':'Segundo','ciclo_escolar':nuevo.ciclo_escolar_id})
         self.assertEqual(listado.context['page_obj'].paginator.count,1)
-        self.assertContains(listado,'listado_filtros.js?v=csaaj01')
+        self.assertContains(listado,'listado_filtros.js?v=csarev04c1')
         self.assertContains(listado,'data-back-top')
 
     def test_origen_simplificado_desconocidos_y_limite(self):

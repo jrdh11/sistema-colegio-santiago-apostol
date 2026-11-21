@@ -7,12 +7,14 @@
 {% if retiro_registrado %}<p class="caja-notice">Retiro registrado: Q{{ retiro_registrado.monto|floatformat:"2u" }}. El monto depositado debe coincidir.</p>{% endif %}
 {% if corte_pendiente %}<section class="enrollment-panel"><h3 class="section-title">Resumen del corte al {% now "d/m/Y H:i" %}</h3><dl class="caja-summary"><div><dt>Saldo anterior</dt><dd>Q{{ corte_pendiente.saldo_anterior|floatformat:"2u" }}</dd></div><div><dt>Ingresos registrados</dt><dd>Q{{ corte_pendiente.ingresos|floatformat:"2u" }}</dd></div><div><dt>Retiros realizados</dt><dd>Q{{ corte_pendiente.retiros|floatformat:"2u" }}</dd></div><div><dt>Saldo actual</dt><dd>Q{{ corte_pendiente.saldo_actual|floatformat:"2u" }}</dd></div></dl>{% if not corte_pendiente.ingresos %}<p class="caja-notice">No hubo ingresos desde el último corte; no es obligatorio registrar uno.</p>{% endif %}{% if not corte_pendiente.puede_cortar %}<p class="caja-notice">No hay movimientos nuevos desde el último corte.</p>{% elif not corte_habilitado %}<p class="caja-notice">El corte diario puede registrarse desde las 16:00, hora de Guatemala.</p>{% endif %}</section>{% endif %}
 {% if resumen and not disponible %}{% include "pagos/caja/includes/resumen.html" with datos=resumen %}{% endif %}
-<form method="post" class="enrollment-panel payment-form{% if corte_pendiente %} caja-count-form{% endif %}" data-caja-submit{% if corte_pendiente %} data-caja-arqueo data-esperado="{{ corte_pendiente.saldo_actual|floatformat:'2u' }}"{% endif %}>{% csrf_token %}{{ form.token_operacion }}
+<form method="post" class="enrollment-panel payment-form{% if corte_pendiente %} caja-count-form{% endif %}" data-caja-submit{% if corte_pendiente %} data-caja-arqueo data-esperado="{{ corte_pendiente.saldo_actual|floatformat:'2u' }}" data-caja-posted="{{ form.is_bound|yesno:'true,false' }}"{% endif %}>{% csrf_token %}{{ form.token_operacion }}
   {% if form.non_field_errors %}<div class="enrollment-field-error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
   {% if corte_pendiente %}{% include "pagos/caja/includes/formulario_conteo.html" with esperado=corte_pendiente.saldo_actual ocultar_confirmacion=True %}
   <section class="caja-corte-retiro" data-caja-retiro>
     <h3 class="section-title">Después del conteo</h3>
     <label class="enrollment-check" for="{{ form.retirar_deposito.id_for_label }}">{{ form.retirar_deposito }}<span>{{ form.retirar_deposito.label }}</span></label>
+    <p class="field-help">Máximo sugerido para depósito: <strong data-caja-retiro-maximo>Q0.00</strong>, calculado con el menor importe entre el efectivo esperado y el contado, dejando Q500.00 en caja.</p>
+    <p class="caja-notice" data-caja-retiro-no-disponible>Sin importe disponible para depósito; puedes registrar solo el corte.</p>
     {% if form.retirar_deposito.errors %}<div class="enrollment-field-error" role="alert">{{ form.retirar_deposito.errors }}</div>{% endif %}
     <div class="enrollment-form-grid caja-corte-retiro-fields" data-caja-retiro-fields>
       {% include "inscripciones/includes/campo.html" with field=form.monto_retiro %}

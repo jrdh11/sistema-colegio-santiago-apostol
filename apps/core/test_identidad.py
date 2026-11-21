@@ -270,7 +270,10 @@ class IdentidadInstitucionalTests(RegistroHTTPBase):
                     self.assertContains(respuesta, importe)
                     self.assertContains(respuesta, identidad.nombre)
                     self.assertTemplateUsed(respuesta, "includes/encabezado_institucional.html")
-                    self.assertContains(respuesta, "factura fiscal")
+                    if "comprobante" in ruta:
+                        self.assertNotContains(respuesta, "factura fiscal")
+                    else:
+                        self.assertContains(respuesta, "factura fiscal")
                     if tiene_logo:
                         self.assertContains(respuesta, identidad.logo_url)
                     else:

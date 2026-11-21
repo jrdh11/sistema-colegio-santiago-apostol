@@ -19,6 +19,9 @@ from .reportes_financieros import (
     estado_cuenta, exigir_finanzas, filtros_aplicados, parametros_reporte,
 )
 from .reportes_financieros_excel import exportar_finanzas
+from .mensual_lote import filas_cobrables
+from .mensual_policy import puede_consultar_mensualidades
+from .policy import puede_registrar_mensualidad
 
 
 def _respuesta(request, datos, contexto, formato):
@@ -97,6 +100,13 @@ def cuenta(request, pk, formato="pantalla"):
     registro = get_object_or_404(Inscripcion, pk=pk)
     with transaction.atomic():
         datos = estado_cuenta(actor=actor, inscripcion=registro)
+        puede_cobrar_mensualidades = False
+        if (formato == "pantalla" and registro.estado == Inscripcion.Estado.INSCRITO
+                and puede_consultar_mensualidades(actor) and puede_registrar_mensualidad(actor)):
+            try:
+                puede_cobrar_mensualidades = bool(filas_cobrables(registro))
+            except ValidationError:
+                pass  # La vista de cobro conserva la validación definitiva.
         filas_cuenta = None
         if formato == "pantalla":
             if tab == "resumen":
@@ -110,6 +120,7 @@ def cuenta(request, pk, formato="pantalla"):
         contexto = {**dashboard_context(request), "modulo_actual": "estado-cuenta", "estado_cuenta": True,
                     "pestana_seccion": tab, "cuenta_pk": registro.pk,
                     "filas_cuenta": filas_cuenta,
+                    "puede_cobrar_mensualidades": puede_cobrar_mensualidades,
                     "inscripcion": datos["inscripcion"], "generado": timezone.localtime(),
                     "filtros_aplicados": [{"nombre": "Ciclo", "valor": str(datos["inscripcion"].ciclo_escolar.anio)}]}
         try:

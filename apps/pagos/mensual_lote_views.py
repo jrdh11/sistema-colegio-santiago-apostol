@@ -17,7 +17,6 @@ from .mensual_lote import (
 )
 from .mensual_policy import puede_consultar_mensualidades
 from .policy import puede_registrar_mensualidad
-from .recepcion_presentacion import direccion_sistema
 
 
 def _context(request, **extra):
@@ -100,6 +99,5 @@ def comprobante(request, pk, token):
     return render(request, "pagos/mensualidades/lote_comprobante.html", _context(
         request, inscripcion=inscripcion, pagos=pagos, total=total,
         pago=pagos[0], referencia=f"CSA-MC-{token.hex.upper()}",
-        direccion_sistema=direccion_sistema(request),
         **presentacion_comprobante(pagos),
     ))

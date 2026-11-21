@@ -6,6 +6,7 @@
     <div class="login-form-wrap">
       <h1 id="login-title" class="login-title">{% include "includes/brand.html" %}</h1>
       {% include "includes/messages.html" %}
+      {% if sesion_expirada %}<div class="login-error" role="alert">Tu sesión se cerró por inactividad. Inicia sesión nuevamente para continuar</div>{% endif %}
       {% if form.non_field_errors %}
         <div class="login-error" role="alert" id="login-errors">
           {% include "includes/icon.html" with name="info" %}

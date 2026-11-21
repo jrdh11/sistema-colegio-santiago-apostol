@@ -5,6 +5,7 @@
 {% block enrollment_content %}
 <div class="enrollment-actions receipt-actions">
   {% if puede_consultar_inscripciones %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>{% endif %}
+  {% if pago.url_solicitar_anulacion %}<a class="enrollment-link" href="{{ pago.url_solicitar_anulacion }}">Solicitar anulación</a>{% endif %}
   {% if puede_imprimir_convenio %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:convenio' inscripcion.pk %}">Imprimir convenio</a>{% endif %}
   <button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir comprobante</button>
 </div>

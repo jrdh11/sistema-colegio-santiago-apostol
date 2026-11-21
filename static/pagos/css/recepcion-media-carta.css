@@ -2,10 +2,12 @@
 .pre03-screen-title{font-size:1.25rem;margin:0 0 .5rem}
 .pre03-copy{min-width:0;min-height:128mm;padding:8mm 10mm;box-sizing:border-box;display:flex;flex-direction:column;gap:2mm;overflow-wrap:anywhere}
 .pre03-copy-label{align-self:flex-end;font-size:.7rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
-.pre03-copy .institution-document-heading{padding:0;margin:0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:left}
+.pre03-copy .institution-document-heading{padding:0 0 1mm;margin:0;min-height:0;display:flex;flex-direction:column;align-items:flex-start;gap:0;text-align:left;border-bottom:1px solid #f5b800}
 .pre03-copy .institution-document-heading:has(.institution-document-logo){display:grid;grid-template-columns:36mm minmax(0,1fr);align-content:center;column-gap:3mm}
 .pre03-copy .institution-document-logo{width:36mm;height:36mm;max-width:36mm;max-height:36mm;object-fit:contain;grid-column:1;grid-row:1 / span 3}
-.pre03-copy .institution-document-heading:has(.institution-document-logo)>:not(.institution-document-logo){grid-column:2}
+.pre03-copy .institution-document-logo-frame{display:block;width:36mm;height:34mm;overflow:hidden;grid-column:1;grid-row:1 / span 3}
+.pre03-copy .institution-document-logo-frame .institution-document-logo{display:block;width:54mm;height:auto;max-width:none;max-height:none;margin-left:-9mm}
+.pre03-copy .institution-document-heading:has(.institution-document-logo)>:not(.institution-document-logo):not(.institution-document-logo-frame){grid-column:2}
 .pre03-copy .institution-document-name{font-size:1rem;line-height:1.15;margin:0}
 .pre03-copy .institution-document-subtitle{font-size:.7rem;margin:0}
 .pre03-copy .institution-document-reference{font-size:.7rem;overflow-wrap:anywhere}
@@ -19,17 +21,20 @@
 .pre03-accesos{padding:1.5mm 2mm;border:1px solid #101E3B;font-size:.7rem;line-height:1.25}
 .pre03-accesos p{margin:0 0 .5mm}.pre03-accesos p:last-child{margin-bottom:0}
 .pre03-leyenda{margin:auto 0 0;font-size:.64rem;color:#44516a;overflow-wrap:anywhere}
+.pre03-pie-institucional{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .5rem;padding-top:1mm;border-top:1px solid #f5b800}
 .pre03-payment-note{margin:0;font-size:.67rem;line-height:1.2;overflow-wrap:anywhere}
 .pre03-corte{height:0;border-top:1px dashed #718099;position:relative;text-align:center;font-size:.62rem;color:#44516a}
 .pre03-corte::before{content:"✂";position:absolute;left:0;top:-.65rem;background:#fff;padding-right:.2rem}
 .pre03-corte::after{content:"Cortar aquí";position:absolute;left:50%;transform:translateX(-50%);top:-.55rem;background:#fff;padding:0 .3rem;white-space:nowrap}
-@media(max-width:600px){.pre03-hoja{width:100%;box-shadow:none}.pre03-copy{min-height:0;padding:1rem .65rem;gap:.35rem}.pre03-identidad{grid-template-columns:1fr}.pre03-copy .institution-document-heading:has(.institution-document-logo){grid-template-columns:95px minmax(0,1fr)}.pre03-copy .institution-document-logo{width:95px;height:95px;max-width:95px;max-height:95px}.pre03-copy .institution-document-name{font-size:.9rem}}
+@media(max-width:600px){.pre03-hoja{width:100%;box-shadow:none}.pre03-copy{min-height:0;padding:1rem .65rem;gap:.35rem}.pre03-identidad{grid-template-columns:1fr}.pre03-copy .institution-document-heading:has(.institution-document-logo){grid-template-columns:95px minmax(0,1fr)}.pre03-copy .institution-document-logo{width:95px;height:95px;max-width:95px;max-height:95px}.pre03-copy .institution-document-logo-frame{width:95px;height:90px}.pre03-copy .institution-document-logo-frame .institution-document-logo{width:143px;height:auto;max-width:none;max-height:none;margin-left:-24px}.pre03-copy .institution-document-name{font-size:.9rem}}
 @page{size:letter portrait;margin:10mm}
 @media print{
   .pre03-hoja{width:190mm;max-width:100%;margin:0;box-shadow:none;break-inside:avoid}
   .pre03-copy{height:127mm;min-height:0;padding:5mm 7mm;gap:1.3mm;break-inside:avoid;font-size:8pt}
   .pre03-copy .institution-document-heading:has(.institution-document-logo){grid-template-columns:33mm minmax(0,1fr)}
   .pre03-copy .institution-document-logo{width:33mm;height:33mm;max-width:33mm;max-height:33mm}
+  .pre03-copy .institution-document-logo-frame{width:33mm;height:31mm}
+  .pre03-copy .institution-document-logo-frame .institution-document-logo{width:50mm;height:auto;max-width:none;max-height:none;margin-left:-8.5mm}
   .pre03-copy .institution-document-name{font-size:11pt}
   .pre03-identidad,.pre03-conceptos{font-size:7.2pt}
   .pre03-identidad{grid-template-columns:repeat(2,minmax(0,1fr))}

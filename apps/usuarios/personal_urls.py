@@ -12,6 +12,7 @@ urlpatterns = [
     path("", personal_views.listado, name="listado"),
     path("nuevo/", personal_views.crear, name="crear"),
     path("<int:pk>/", personal_views.detalle, name="detalle"),
+    path("<int:pk>/permisos/", personal_views.permisos, name="permisos"),
     path("<int:pk>/estado/", personal_views.estado, name="estado"),
     path("<int:pk>/credenciales/", personal_views.restablecer, name="restablecer"),
     path("<int:pk>/caja/", personal_views.caja, name="caja"),

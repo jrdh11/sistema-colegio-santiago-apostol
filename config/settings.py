@@ -87,6 +87,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.usuarios.middleware.InactividadSesionMiddleware',
     'apps.usuarios.middleware.CambioPasswordObligatorioMiddleware',
     'apps.usuarios.middleware.ContextoFamiliarMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -201,6 +202,7 @@ AUTH_USER_MODEL = "usuarios.Usuario"
 LOGIN_URL = "usuarios:login"
 LOGIN_REDIRECT_URL = "core:dashboard"
 LOGOUT_REDIRECT_URL = "usuarios:login"
+CSA_SESSION_IDLE_SECONDS = 600
 
 # Fotografías privadas: se sirven únicamente por una vista autenticada.
 MEDIA_ROOT = BASE_DIR / "media"

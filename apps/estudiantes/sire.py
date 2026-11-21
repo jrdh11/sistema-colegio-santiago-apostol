@@ -1,11 +1,13 @@
 """Precarga privada de antecedentes SIRE, sin crear matrículas ni pagos."""
 
 import hashlib
+import unicodedata
 from zipfile import BadZipFile
 from datetime import date, datetime
 
 from django.core.exceptions import ValidationError
 from django.core import signing
+from django.core.paginator import Paginator
 from django.db import models, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -16,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.permissions import institutional_permission_required
 from .models import Estudiante, ImportacionSIRE, RegistroSIRE
 from .sire_pdf import CORRESPONDENCIA as CORRESPONDENCIA_PDF, leer_pdf_sire
-from .sire_grados import clave, dividir_apellidos, nombre_presentacion, procedencia_y_sugerencia
+from .sire_grados import carrera_sire, clave, dividir_apellidos, nombre_presentacion, procedencia_y_sugerencia
 
 
 CAMPOS = ("nombres", "primer_apellido", "segundo_apellido", "apellidos_originales", "fecha_nacimiento", "codigo_personal", "sexo", "nivel_2026", "grado_2026", "carrera_2026", "ciclo_procedencia", "pagina_origen", "numero_origen", "codigo_fuente_pendiente", "cui_estudiante", "establecimiento_2026", "incidencia_lectura")
@@ -73,6 +75,17 @@ def mapear(fila, correspondencia):
     return {campo: valores[indice] if indice < len(valores) else "" for campo, indice in correspondencia.items()}
 
 
+def _apellidos_fuente(datos):
+    return " ".join((datos.get("apellidos_originales") or " ".join(
+        (datos.get("primer_apellido", ""), datos.get("segundo_apellido", "")))).split())
+
+
+def _mismos_apellidos(primero, segundo, originales):
+    unidos = " ".join((primero, segundo))
+    normalizar = lambda texto: unicodedata.normalize("NFC", " ".join(texto.split())).casefold()
+    return normalizar(unidos) == normalizar(originales)
+
+
 def validar_correspondencia(encabezados, propuesta):
     resultado = {}
     for campo in CAMPOS:
@@ -92,12 +105,36 @@ def validar_correspondencia(encabezados, propuesta):
 
 
 def evaluar_filas(lote):
-    mapeadas = [(fila["fila"], mapear(fila, lote.correspondencia)) for fila in lote.filas]
-    codigos = {datos.get("codigo_personal", "").strip().upper() for _, datos in mapeadas}
+    mapeadas = []
+    for fila in lote.filas:
+        datos = mapear(fila, lote.correspondencia)
+        originales = _apellidos_fuente(datos)
+        datos["apellidos_originales"] = originales
+        automatico = dividir_apellidos(originales)
+        correccion = fila.get("apellidos_revisados")
+        pendiente = automatico[2]
+        incidencia_apellidos = ""
+        if correccion:
+            primero = correccion.get("primer_apellido", "")
+            segundo = correccion.get("segundo_apellido", "")
+            if _mismos_apellidos(primero, segundo, originales):
+                datos["primer_apellido"], datos["segundo_apellido"] = primero, segundo
+                pendiente = False
+            else:
+                incidencia_apellidos = "La corrección de apellidos ya no coincide con el texto original."
+                datos["primer_apellido"] = datos["segundo_apellido"] = ""
+        elif not datos.get("primer_apellido") and not pendiente:
+            datos["primer_apellido"], datos["segundo_apellido"] = automatico[:2]
+        elif datos.get("primer_apellido") and not _mismos_apellidos(
+                datos["primer_apellido"], datos.get("segundo_apellido", ""), originales):
+            incidencia_apellidos = "Los apellidos separados no coinciden con el texto original."
+            datos["primer_apellido"] = datos["segundo_apellido"] = ""
+        mapeadas.append((fila["fila"], datos, originales, automatico, pendiente, incidencia_apellidos))
+    codigos = {datos.get("codigo_personal", "").strip().upper() for _, datos, *_ in mapeadas}
     codigos.discard("")
     registrados = set(Estudiante.objects.filter(codigo_personal__in=codigos).values_list("codigo_personal", flat=True))
     registrados.update(RegistroSIRE.objects.filter(codigo_personal__in=codigos).values_list("codigo_personal", flat=True))
-    cuis = {datos.get("cui_estudiante", "").strip() for _, datos in mapeadas
+    cuis = {datos.get("cui_estudiante", "").strip() for _, datos, *_ in mapeadas
             if _cui_valido(datos.get("cui_estudiante", "").strip())}
     cuis.discard("")
     cuis_registrados = set(Estudiante.objects.filter(cui__in=cuis).values_list("cui", flat=True))
@@ -105,7 +142,7 @@ def evaluar_filas(lote):
     vistos = set()
     cuis_vistos = set()
     evaluados = []
-    for numero, datos in mapeadas:
+    for numero, datos, originales, automatico, pendiente, incidencia_apellidos in mapeadas:
         codigo = datos.get("codigo_personal", "").strip().upper()
         cui = datos.get("cui_estudiante", "").strip()
         incidencias = []
@@ -128,6 +165,8 @@ def evaluar_filas(lote):
             incidencias.append("Nombres pendientes.")
         if datos.get("incidencia_lectura"):
             incidencias.append(datos["incidencia_lectura"])
+        if clave(datos.get("nivel_2026")) == "DIVERSIFICADO" and not carrera_sire(datos.get("carrera_2026")):
+            incidencias.append("Carrera SIRE sin correspondencia verificable; seleccionar manualmente la oferta 2027.")
         if not (datos.get("primer_apellido") or datos.get("apellidos_originales")):
             incidencias.append("Apellidos pendientes.")
         fecha = datos.get("fecha_nacimiento")
@@ -138,12 +177,63 @@ def evaluar_filas(lote):
                 incidencias.append("Fecha de nacimiento pendiente.")
         except ValueError:
             incidencias.append("Fecha de nacimiento sin formato ISO fiable.")
-        if (not datos.get("primer_apellido") and datos.get("apellidos_originales")
-                and dividir_apellidos(datos["apellidos_originales"])[2]):
-            incidencias.append("Apellidos originales sin división verificada.")
+        if incidencia_apellidos:
+            incidencias.append(incidencia_apellidos)
+        elif pendiente and originales and not datos.get("primer_apellido"):
+            incidencias.append("Apellidos pendientes de revisión.")
         evaluados.append({"fila": numero, "datos": datos, "codigo": codigo,
-                          "omitido": omitido, "incidencias": incidencias})
+                          "omitido": omitido, "incidencias": incidencias,
+                          "apellidos_originales": originales,
+                          "primer_apellido": datos.get("primer_apellido") or automatico[0],
+                          "segundo_apellido": datos.get("segundo_apellido") or (automatico[1] if not datos.get("primer_apellido") else ""),
+                          "revision_apellidos": bool(incidencia_apellidos or pendiente and not datos.get("primer_apellido"))})
     return evaluados
+
+
+def guardar_apellidos(importacion, actor, pagina, enviados, *, obligatorio=False):
+    """Guarda solo la página visible; compara siempre con las celdas originales."""
+    with transaction.atomic():
+        lote = ImportacionSIRE.objects.select_for_update().get(pk=importacion.pk)
+        if lote.creada_por_id != actor.pk or lote.estado != "BORRADOR" or not lote.correspondencia:
+            raise ValidationError("Este borrador ya no admite correcciones.")
+        try:
+            numero_pagina = int(pagina)
+        except (TypeError, ValueError) as error:
+            raise ValidationError("Selecciona una página válida del archivo.") from error
+        evaluados = evaluar_filas(lote)
+        paginador = Paginator(evaluados, 25)
+        if numero_pagina < 1 or numero_pagina > paginador.num_pages:
+            raise ValidationError("Selecciona una página válida del archivo.")
+        pagina_actual = paginador.page(numero_pagina)
+        campos = {clave for clave in enviados if clave.startswith(("primer_apellido_", "segundo_apellido_"))}
+        if not campos and not obligatorio:
+            return lote
+        esperados = {f"{prefijo}_{fila['fila']}" for fila in pagina_actual if fila["apellidos_originales"]
+                     for prefijo in ("primer_apellido", "segundo_apellido")}
+        if campos != esperados or any(len(enviados.getlist(campo)) != 1 for campo in campos):
+            raise ValidationError("La página de apellidos está incompleta o contiene filas ajenas.")
+        por_fila = {fila["fila"]: fila for fila in lote.filas}
+        for fila in pagina_actual:
+            originales = fila["apellidos_originales"]
+            if not originales:
+                continue
+            primero = " ".join(enviados[f"primer_apellido_{fila['fila']}"].split())
+            segundo = " ".join(enviados[f"segundo_apellido_{fila['fila']}"].split())
+            if not primero or not _mismos_apellidos(primero, segundo, originales):
+                raise ValidationError(f"Fila {fila['fila']}: los apellidos deben reproducir exactamente el texto original.")
+            destino = por_fila[fila["fila"]]
+            originales_separados = mapear(destino, lote.correspondencia)
+            originales_separados = tuple(" ".join((originales_separados.get(campo) or "").split())
+                                         for campo in ("primer_apellido", "segundo_apellido"))
+            if (primero, segundo) == dividir_apellidos(originales)[:2] or (
+                    originales_separados[0] and (primero, segundo) == originales_separados):
+                destino.pop("apellidos_revisados", None)
+            else:
+                if len(primero) > 120 or len(segundo) > 120:
+                    raise ValidationError(f"Fila {fila['fila']}: cada apellido debe tener como máximo 120 caracteres.")
+                destino["apellidos_revisados"] = {"primer_apellido": primero, "segundo_apellido": segundo}
+        lote.save(update_fields=["filas"])
+        return lote
 
 
 def confirmar_importacion(importacion, actor):
@@ -210,6 +300,7 @@ def validar_seleccion(*, actor, seleccion, token, datos):
 def importar(request):
     importacion = None
     error = ""
+    pagina_destino = None
     referencia = request.GET.get("lote") or request.POST.get("lote")
     if referencia:
         importacion = get_object_or_404(ImportacionSIRE, identificador=referencia, creada_por=request.user)
@@ -236,20 +327,39 @@ def importar(request):
             elif accion == "MAPEAR" and importacion and importacion.estado == "BORRADOR" and not importacion.nombre_archivo.lower().endswith(".pdf"):
                 propuesta = {campo: request.POST.get(campo, "") for campo in CAMPOS}
                 correspondencia = validar_correspondencia(importacion.encabezados, propuesta)
-                models.QuerySet(model=ImportacionSIRE).filter(pk=importacion.pk).update(correspondencia=correspondencia)
+                with transaction.atomic():
+                    bloqueado = ImportacionSIRE.objects.select_for_update().get(pk=importacion.pk)
+                    if bloqueado.estado != "BORRADOR":
+                        raise ValidationError("Este archivo ya fue confirmado.")
+                    filas = bloqueado.filas
+                    if correspondencia != bloqueado.correspondencia:
+                        filas = [{clave: valor for clave, valor in fila.items() if clave != "apellidos_revisados"}
+                                 for fila in filas]
+                    models.QuerySet(model=ImportacionSIRE).filter(pk=bloqueado.pk).update(
+                        correspondencia=correspondencia, filas=filas)
                 importacion.refresh_from_db()
+            elif accion == "GUARDAR_APELLIDOS" and importacion:
+                importacion = guardar_apellidos(importacion, request.user, request.POST.get("pagina", "1"),
+                    request.POST, obligatorio=True)
+                pagina_destino = request.GET.get("ir_a")
             elif accion == "CONFIRMAR" and importacion:
                 if request.POST.get("confirmar") != "on":
                     raise ValidationError("Confirma explícitamente la importación de antecedentes.")
-                importacion = confirmar_importacion(importacion, request.user)
+                with transaction.atomic():
+                    if importacion.estado == "BORRADOR":
+                        importacion = guardar_apellidos(importacion, request.user, request.POST.get("pagina", "1"), request.POST)
+                    importacion = confirmar_importacion(importacion, request.user)
             else:
                 raise ValidationError("Acción no válida.")
         except ValidationError as exc:
             error = "; ".join(exc.messages)
     evaluados = evaluar_filas(importacion) if importacion and importacion.correspondencia and importacion.estado == "BORRADOR" else []
-    muestra = evaluados[:25]
+    pagina_solicitada = (pagina_destino or request.POST.get("pagina")) if request.method == "POST" else request.GET.get("pagina")
+    pagina_obj = Paginator(evaluados, 25).get_page(pagina_solicitada or 1) if evaluados else None
+    muestra = pagina_obj.object_list if pagina_obj else []
     return render(request, "estudiantes/importar_sire.html", {
-        "lote": importacion, "campos": CAMPOS, "muestra": muestra, "error": error,
+        "lote": importacion, "campos": CAMPOS, "muestra": muestra, "pagina_obj": pagina_obj,
+        "total_filas": len(evaluados), "error": error,
         "pdf_fijo": bool(importacion and importacion.nombre_archivo.lower().endswith(".pdf")),
         "conteo_omitidos": sum(f["omitido"] for f in evaluados),
         "conteo_incidencias": sum(bool(f["incidencias"]) and not f["omitido"] for f in evaluados),
@@ -280,11 +390,32 @@ def buscar_precarga(request):
         datos = f.datos
         apellidos = datos.get("apellidos_originales") or " ".join((datos.get("primer_apellido", ""), datos.get("segundo_apellido", ""))).strip()
         primero, segundo, revisar = (dividir_apellidos(apellidos) if not datos.get("primer_apellido") else
-            (nombre_presentacion(datos.get("primer_apellido")), nombre_presentacion(datos.get("segundo_apellido")), False))
+            (datos.get("primer_apellido"), datos.get("segundo_apellido", ""), False))
         interpretacion = procedencia_y_sugerencia(datos)
+        establecimiento_2026 = (datos.get("establecimiento_2026") or "").strip() if datos.get("ciclo_procedencia") == "2026" else ""
+        estudia_en_colegio = clave(establecimiento_2026) in (
+            "COLEGIO SANTIAGO APOSTOL", "COLEGIO PRIVADO MIXTO SANTIAGO APOSTOL")
         compatibles = [oferta for oferta in ofertas if interpretacion and interpretacion["nivel"]
             and oferta.nivel.codigo == interpretacion["nivel"] and oferta.grado.codigo == interpretacion["grado"]
             and (oferta.carrera.codigo if oferta.carrera_id else None) == interpretacion["carrera"]]
+        if not interpretacion:
+            recomendacion = "No se pudo verificar el grado o la carrera SIRE. Selecciona manualmente la oferta de 2027."
+        elif not interpretacion["grado"]:
+            recomendacion = ("Después de Tercero Básico debes elegir la carrera de Diversificado."
+                if interpretacion["nivel_anterior"] == "basico" else
+                "Este es el último grado de la carrera; selecciona manualmente una oferta si corresponde.")
+        elif len(compatibles) == 1:
+            oferta = compatibles[0]
+            carrera = f" de {oferta.carrera.nombre}" if oferta.carrera_id else ""
+            recomendacion = (f"Sugerencia 2027: {oferta.grado.nombre} de {oferta.nivel.nombre}{carrera}, "
+                f"jornada {oferta.jornada.nombre}. Verifica la situación académica antes de inscribir.")
+        elif compatibles:
+            oferta = compatibles[0]
+            carrera = f" de {oferta.carrera.nombre}" if oferta.carrera_id else ""
+            recomendacion = (f"Hay varias ofertas de 2027 para {oferta.grado.nombre} de {oferta.nivel.nombre}{carrera}. "
+                "Selecciona y verifica la jornada manualmente.")
+        else:
+            recomendacion = "No hay oferta activa de 2027 para el grado y carrera sugeridos. Selecciona y verifica la oferta manualmente."
         precarga.append({"tipo": "SIRE", "id": f.pk, "nombres": nombre_presentacion(datos.get("nombres")),
             "primer_apellido": primero, "segundo_apellido": segundo, "apellidos": nombre_presentacion(apellidos),
             "revisar_apellidos": revisar, "fecha_nacimiento": datos.get("fecha_nacimiento", ""),
@@ -293,8 +424,10 @@ def buscar_precarga(request):
             "grado_csa_2026": ({"prekinder": "Prekínder", "kinder": "Kinder", "preparatoria": "Preparatoria"}.get(interpretacion["grado_anterior"])
                 if interpretacion and interpretacion["nivel_anterior"] == "preprimaria" else ""),
             "carrera_2026": datos.get("carrera_2026", ""), "oferta_sugerida": compatibles[0].pk if len(compatibles) == 1 else None,
-            "estudia_en_colegio": bool(datos.get("ciclo_procedencia") == "2026" and
-                clave(datos.get("establecimiento_2026")) in ("COLEGIO SANTIAGO APOSTOL", "COLEGIO PRIVADO MIXTO SANTIAGO APOSTOL")),
+            "recomendacion": recomendacion,
+            "estudia_en_colegio": estudia_en_colegio,
+            "establecimiento_origen": establecimiento_2026,
+            "tipo_establecimiento": "PRIVADO" if estudia_en_colegio else "",
             "codigo": f.codigo_personal, "seleccionable": bool(f.codigo_personal and datos.get("fecha_nacimiento") and datos.get("nombres") and not datos.get("incidencia_lectura")),
             "seleccion": signing.dumps({"actor": request.user.pk, "token": token, "registro": f.pk,
                 "codigo": f.codigo_personal}, salt=SELECCION_SALT) if f.codigo_personal else ""})

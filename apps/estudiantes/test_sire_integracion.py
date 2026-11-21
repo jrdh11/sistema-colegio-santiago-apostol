@@ -9,7 +9,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
-from apps.academico.models import OfertaAcademica
+from apps.academico.models import Jornada, OfertaAcademica, TarifaAcademica
 from apps.core.role_catalog import ACADEMIC_COORDINATION
 from apps.estudiantes.models import Estudiante, ImportacionSIRE, RegistroSIRE
 from apps.estudiantes.sire import evaluar_filas, validar_seleccion
@@ -21,7 +21,7 @@ class InterpretacionSIRETests(SimpleTestCase):
         self.assertEqual(nombre_presentacion("MARÍA JOSÉ ÑÁÑEZ"), "María José Ñáñez")
         self.assertEqual(dividir_apellidos("LÓPEZ"), ("López", "", False))
         self.assertEqual(dividir_apellidos("LÓPEZ GARCÍA"), ("López", "García", False))
-        self.assertEqual(dividir_apellidos("DE LEÓN GARCÍA"), ("De León García", "", True))
+        self.assertEqual(dividir_apellidos("DE LEÓN GARCÍA"), ("De León", "García", False))
 
     def test_equivalencias_y_promociones_sin_inventar_carrera(self):
         casos = (
@@ -40,6 +40,40 @@ class InterpretacionSIRETests(SimpleTestCase):
                 self.assertEqual(tuple(resultado[k] for k in ("nivel_anterior", "grado_anterior", "nivel", "grado")), esperado)
         self.assertIsNone(procedencia_y_sugerencia({"ciclo_procedencia": "2026", "nivel_2026": "Diversificado",
             "grado_2026": "CUARTO", "carrera_2026": "999 - CARRERA DESCONOCIDA"}))
+
+    def test_duracion_real_de_carreras_y_fin_de_ciclo(self):
+        carreras = (
+            ("182 - PERITO CONTADOR CON ORIENTACIÓN EN COMPUTACIÓN", "perito-contador", True),
+            ("064 - PERITO EN ADMINISTRACIÓN DE EMPRESAS CON ORIENTACIÓN EN COMPUTACIÓN", "perito-administracion", True),
+            ("187 - MAGISTERIO INFANTIL INTERCULTURAL", "magisterio-infantil", True),
+            ("269 - BACHILLERATO EN CIENCIAS Y LETRAS CON ORIENTACIÓN EN CIENCIAS BIOLÓGICAS", "bachillerato-biologicas", False),
+        )
+        for texto, codigo, tiene_sexto in carreras:
+            with self.subTest(carrera=codigo):
+                for grado, siguiente in (("CUARTO", "quinto"), ("QUINTO", "sexto" if tiene_sexto else None), ("SEXTO", None)):
+                    resultado = procedencia_y_sugerencia({"ciclo_procedencia": "2026", "nivel_2026": "Diversificado",
+                        "grado_2026": grado, "carrera_2026": texto})
+                    self.assertEqual(resultado["carrera"], codigo)
+                    self.assertEqual(resultado["grado"], siguiente)
+
+    def test_equivalencias_de_niveles_completas(self):
+        casos = (
+            ("Preprimaria", "PÁRVULOS 1", "preprimaria", "kinder"),
+            ("Preprimaria", "PÁRVULOS 2", "preprimaria", "preparatoria"),
+            ("Preprimaria", "PÁRVULOS 3", "primaria", "primero"),
+            *(("Primaria", grado, nivel, siguiente) for grado, nivel, siguiente in (
+                ("PRIMERO", "primaria", "segundo"), ("SEGUNDO", "primaria", "tercero"),
+                ("TERCERO", "primaria", "cuarto"), ("CUARTO", "primaria", "quinto"),
+                ("QUINTO", "primaria", "sexto"), ("SEXTO", "basico", "primero"))),
+            ("Básico", "PRIMERO", "basico", "segundo"),
+            ("Básico", "SEGUNDO", "basico", "tercero"),
+            ("Básico", "TERCERO", None, None),
+        )
+        for nivel, grado, destino, siguiente in casos:
+            with self.subTest(nivel=nivel, grado=grado):
+                resultado = procedencia_y_sugerencia({"ciclo_procedencia": "2026", "nivel_2026": nivel,
+                    "grado_2026": grado})
+                self.assertEqual((resultado["nivel"], resultado["grado"]), (destino, siguiente))
 
 
 class PrecargaIntegradaTests(TestCase):
@@ -71,6 +105,8 @@ class PrecargaIntegradaTests(TestCase):
         self.assertEqual((encontrado["nombres"], encontrado["primer_apellido"], encontrado["segundo_apellido"]),
             ("María José", "López", "García"))
         self.assertTrue(encontrado["estudia_en_colegio"])
+        self.assertEqual(encontrado["establecimiento_origen"], "Colegio Santiago Apóstol")
+        self.assertEqual(encontrado["tipo_establecimiento"], "PRIVADO")
         self.assertEqual(encontrado["oferta_sugerida"], OfertaAcademica.objects.get(
             nivel__codigo="primaria", grado__codigo="segundo").pk)
         self.assertEqual(encontrado["cui"], datos["cui_estudiante"])
@@ -113,8 +149,11 @@ class PrecargaIntegradaTests(TestCase):
         antecedente = respuesta.json()["resultados"][0]
         self.assertIsNone(antecedente["oferta_sugerida"])
         self.assertFalse(antecedente["estudia_en_colegio"])
-        self.assertTrue(antecedente["revisar_apellidos"])
-        self.assertEqual((antecedente["primer_apellido"], antecedente["segundo_apellido"]), ("De León García", ""))
+        self.assertEqual(antecedente["establecimiento_origen"], "Otro colegio ficticio")
+        self.assertEqual(antecedente["tipo_establecimiento"], "")
+        self.assertEqual(antecedente["cui"], "")
+        self.assertFalse(antecedente["revisar_apellidos"])
+        self.assertEqual((antecedente["primer_apellido"], antecedente["segundo_apellido"]), ("De León", "García"))
         self.assertIsNotNone(validar_seleccion(actor=self.actor, seleccion=antecedente["seleccion"], token="ficticio",
             datos={"nombres": "Elena María", "primer_apellido": "De León", "segundo_apellido": "García",
                 "fecha_nacimiento": "2011-01-02", "codigo_personal": "FIC9876", "sexo": "MUJER"}))
@@ -136,3 +175,45 @@ class PrecargaIntegradaTests(TestCase):
         self.assertEqual(antecedente["oferta_sugerida"], OfertaAcademica.objects.get(
             nivel__codigo="diversificado", grado__codigo="quinto",
             carrera__codigo="bachillerato-biologicas").pk)
+
+    def test_sin_oferta_activa_exige_seleccion_manual(self):
+        oferta = OfertaAcademica.objects.get(nivel__codigo="diversificado", grado__codigo="quinto",
+            carrera__codigo="bachillerato-biologicas")
+        oferta.disponible = False
+        oferta.save(update_fields=["disponible"])
+        self.crear_lote({"nombres": "MARTA FICTICIA", "apellidos_originales": "LÓPEZ GARCÍA",
+            "fecha_nacimiento": "2009-03-04", "codigo_personal": "FIC2345", "sexo": "MUJER",
+            "nivel_2026": "Diversificado", "grado_2026": "CUARTO",
+            "carrera_2026": "269 - BACHILLERATO EN CIENCIAS Y LETRAS CON ORIENTACIÓN EN CIENCIAS BIOLÓGICAS",
+            "ciclo_procedencia": "2026"})
+        self.client.force_login(self.actor)
+        antecedente = self.client.get(reverse("inscripciones:buscar_sire"),
+            {"q": "FIC2345", "token": "ficticio"}).json()["resultados"][0]
+        self.assertIsNone(antecedente["oferta_sugerida"])
+        self.assertIn("No hay oferta activa", antecedente["recomendacion"])
+
+    def test_varias_ofertas_no_preseleccionan_jornada(self):
+        original = OfertaAcademica.objects.get(nivel__codigo="primaria", grado__codigo="segundo")
+        jornada = Jornada.objects.create(codigo="alternativa", nombre="Alternativa", activo=True)
+        original.nivel.jornadas_permitidas.add(jornada)
+        adicional = OfertaAcademica.objects.create(ciclo_escolar=original.ciclo_escolar,
+            jornada=jornada, nivel=original.nivel, grado=original.grado, disponible=True)
+        TarifaAcademica.objects.create(oferta=adicional, inscripcion="260.00", mensualidad="150.00")
+        self.crear_lote({"nombres": "MARTA FICTICIA", "apellidos_originales": "LÓPEZ GARCÍA",
+            "fecha_nacimiento": "2018-03-04", "codigo_personal": "FIC2345", "sexo": "MUJER",
+            "nivel_2026": "Primaria", "grado_2026": "PRIMERO", "ciclo_procedencia": "2026"})
+        self.client.force_login(self.actor)
+        antecedente = self.client.get(reverse("inscripciones:buscar_sire"),
+            {"q": "FIC2345", "token": "ficticio"}).json()["resultados"][0]
+        self.assertIsNone(antecedente["oferta_sugerida"])
+        self.assertIn("varias ofertas", antecedente["recomendacion"])
+
+    def test_carrera_desconocida_conserva_original_y_muestra_incidencia(self):
+        datos = {"nombres": "MARTA FICTICIA", "apellidos_originales": "LÓPEZ GARCÍA",
+            "fecha_nacimiento": "2009-03-04", "codigo_personal": "FIC2345", "sexo": "MUJER",
+            "nivel_2026": "Diversificado", "grado_2026": "CUARTO",
+            "carrera_2026": "999 - CARRERA FICTICIA DESCONOCIDA", "ciclo_procedencia": "2026"}
+        lote, _ = self.crear_lote(datos)
+        fila = evaluar_filas(lote)[0]
+        self.assertEqual(fila["datos"]["carrera_2026"], datos["carrera_2026"])
+        self.assertTrue(any("Carrera SIRE sin correspondencia" in aviso for aviso in fila["incidencias"]))

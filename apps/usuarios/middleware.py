@@ -1,12 +1,52 @@
-"""Bloquea cualquier vista privada hasta sustituir la contraseña temporal."""
+"""Controles de sesión y acceso a las vistas privadas."""
 
+import time
+
+from django.conf import settings
+from django.contrib.auth import logout
+from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.core.exceptions import PermissionDenied
+from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
 from django.utils.deprecation import MiddlewareMixin
 from .familia_access import tipo_contexto
 
 from .privacy import CredencialesExceptionReporterFilter
+
+
+ULTIMA_ACTIVIDAD = "_csa_ultima_actividad"
+
+
+class InactividadSesionMiddleware:
+    """Caduca la sesión antes de CSRF y de cualquier operación privada."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if not request.user.is_authenticated:
+            return self.get_response(request)
+
+        ahora = time.time()
+        ultima = request.session.get(ULTIMA_ACTIVIDAD)
+        if not isinstance(ultima, (int, float)) or ahora - ultima >= settings.CSA_SESSION_IDLE_SECONDS:
+            logout(request)
+            if request.headers.get("Sec-Fetch-Mode") == "cors" or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                respuesta = JsonResponse({"sesion_expirada": True}, status=401)
+            else:
+                respuesta = redirect(f'{reverse("usuarios:login")}?sesion=expirada')
+            add_never_cache_headers(respuesta)
+            return respuesta
+
+        respuesta = self.get_response(request)
+        modo = request.headers.get("Sec-Fetch-Mode")
+        navegacion = modo == "navigate" or (modo is None and "text/html" in request.headers.get("Accept", ""))
+        aviso = request.path == reverse("usuarios:actividad") and request.method == "POST"
+        if respuesta.status_code < 400 and (navegacion or aviso) and request.user.is_authenticated:
+            request.session[ULTIMA_ACTIVIDAD] = time.time()
+        add_never_cache_headers(respuesta)
+        return respuesta
 
 
 class CambioPasswordObligatorioMiddleware(MiddlewareMixin):

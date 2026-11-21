@@ -13,6 +13,10 @@
   {% block extra_css %}{% endblock %}
   <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}" defer></script>
   <script src="{% static 'core/js/csa.js' %}?v=csaaj01" defer></script>
+  {% if request.user.is_authenticated %}<script src="{% static 'usuarios/js/inactividad.js' %}?v=csaaj09" defer
+    data-idle-seconds="600" data-user-id="{{ request.user.pk }}"
+    data-activity-url="{% url 'usuarios:actividad' %}" data-logout-url="{% url 'usuarios:logout' %}"
+    data-login-url="{% url 'usuarios:login' %}?sesion=expirada" data-csrf="{{ csrf_token }}"></script>{% endif %}
   {% block extra_js %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">

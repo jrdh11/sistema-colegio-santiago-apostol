@@ -3,6 +3,8 @@
 import re
 import unicodedata
 
+from apps.academico.catalogo_2027 import CARRERAS_2027
+
 
 def clave(texto):
     normal = unicodedata.normalize("NFKD", str(texto or "").upper())
@@ -17,9 +19,39 @@ def nombre_presentacion(texto):
 
 def dividir_apellidos(texto):
     partes = nombre_presentacion(texto).split()
-    if len(partes) == 2:
-        return partes[0], partes[1], False
-    return " ".join(partes), "", len(partes) >= 3
+    if not partes:
+        return "", "", True
+
+    def apellido(desde):
+        if desde >= len(partes):
+            return None, desde
+        palabra = clave(partes[desde])
+        if palabra == "DE":
+            siguiente = desde + 1
+            if siguiente < len(partes) and clave(partes[siguiente]) == "LA":
+                siguiente += 1
+            if siguiente >= len(partes) or clave(partes[siguiente]) in ("DE", "DEL", "Y", "LOS"):
+                return None, desde
+            componentes = partes[desde:siguiente + 1]
+            if len(componentes) == 3:
+                componentes[1] = "la"
+            return " ".join(componentes), siguiente + 1
+        if palabra == "DEL":
+            if desde + 1 >= len(partes) or clave(partes[desde + 1]) in ("DE", "DEL", "Y"):
+                return None, desde
+            return " ".join(partes[desde:desde + 2]), desde + 2
+        if palabra in ("Y", "LA", "LOS"):
+            return None, desde
+        return partes[desde], desde + 1
+
+    primero, indice = apellido(0)
+    if primero and indice == len(partes):
+        return primero, "", False
+    con_y = indice < len(partes) and clave(partes[indice]) == "Y"
+    segundo, final = apellido(indice + int(con_y))
+    if primero and segundo and final == len(partes):
+        return primero, ("y " if con_y else "") + segundo, False
+    return " ".join(partes), "", True
 
 
 GRADOS = {
@@ -50,6 +82,14 @@ CARRERAS = {
     "187": ("MAGISTERIO", "magisterio-infantil"),
     "269": ("CIENCIAS BIOLOGICAS", "bachillerato-biologicas"),
 }
+DURACION_2027 = {carrera["codigo"]: (carrera["ordinal_inicial"], carrera["duracion_anios"])
+                 for carrera in CARRERAS_2027}
+
+
+def carrera_sire(texto):
+    codigo, separador, nombre = clave(texto).partition(" - ")
+    conocida = CARRERAS.get(codigo)
+    return conocida[1] if separador and conocida and conocida[0] in nombre else None
 
 
 def procedencia_y_sugerencia(datos):
@@ -62,11 +102,12 @@ def procedencia_y_sugerencia(datos):
         return None
     carrera = None
     if nivel == "DIVERSIFICADO":
-        texto = clave(datos.get("carrera_2026"))
-        codigo, _, nombre = texto.partition(" - ")
-        conocida = CARRERAS.get(codigo)
-        if not conocida or conocida[0] not in nombre:
+        carrera = carrera_sire(datos.get("carrera_2026"))
+        if not carrera:
             return None
-        carrera = conocida[1]
+        inicio, duracion = DURACION_2027.get(carrera, (0, 0))
+        ordinal = {"cuarto": 4, "quinto": 5, "sexto": 6}[par[1]]
+        if par[3] and not inicio <= ordinal + 1 < inicio + duracion:
+            par = (par[0], par[1], None, None)
     return {"nivel_anterior": par[0], "grado_anterior": par[1],
             "nivel": par[2], "grado": par[3], "carrera": carrera}

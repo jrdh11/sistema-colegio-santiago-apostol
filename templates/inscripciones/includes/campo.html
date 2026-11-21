@@ -1,5 +1,5 @@
 <div class="enrollment-field{% if wide %} enrollment-field-wide{% endif %}">
-  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="field-required" aria-hidden="true"> *</span>{% endif %}</label>
+  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}<span class="field-required" aria-hidden="true"{% if not field.field.required %} hidden{% endif %}> *</span></label>
   {{ field }}
   {% if field.help_text %}<div class="field-help" id="{{ field.name }}-help">{{ field.help_text }}</div>{% endif %}
   {% if field.errors %}<div class="enrollment-field-error" id="{{ field.name }}-errors" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}

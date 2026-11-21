@@ -6,6 +6,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const radios = [...campos.querySelectorAll('[name="beca_modalidad"], [name="modalidad"]')];
   const porcentaje = campos.querySelector('[name="beca_porcentaje"], [name="porcentaje"]');
   const monto = campos.querySelector('[name="beca_monto_fijo"], [name="monto_fijo"]');
+  const inicio = campos.querySelector('[name="beca_mes_inicial"]');
+  const fin = campos.querySelector('[name="beca_mes_final"]');
+  const motivo = campos.querySelector('[name="beca_motivo"]');
   const oferta = document.querySelector('[name="oferta"]');
   const ofertas = JSON.parse(document.getElementById("academic-offers-data")?.textContent || "[]");
   const centavos = valor => {
@@ -26,10 +29,13 @@ document.addEventListener("DOMContentLoaded", () => {
     campos.querySelectorAll("input,select,textarea").forEach(input => {
       input.disabled = !visible;
     });
+    radios.forEach(input => { input.required = visible; });
+    [inicio, fin, motivo].forEach(input => { if (input) input.required = visible; });
     for (const [input, activa] of [[porcentaje, modalidad === "PORCENTAJE"], [monto, modalidad === "MONTO_FIJO"]]) {
       if (!input) continue;
       input.closest(".enrollment-field").hidden = visible && !activa;
       input.disabled = !visible || !activa;
+      input.required = visible && activa;
     }
     const mensual = tarifa();
     const valorPorcentaje = Number(porcentaje?.value || 0);

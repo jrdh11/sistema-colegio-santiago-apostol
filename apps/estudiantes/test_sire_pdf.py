@@ -44,7 +44,7 @@ class PrecargaPDFSIREFicticiaTests(TestCase):
         self.assertEqual(self.client.post(url, {"lote": str(lote.identificador),
             "accion": "CONFIRMAR", "confirmar": "on"}).status_code, 200)
         lote.refresh_from_db()
-        self.assertEqual((lote.importados, lote.omitidos, lote.errores), (1, 1, 1))
+        self.assertEqual((lote.importados, lote.omitidos, lote.errores), (1, 1, 0))
         self.assertEqual(RegistroSIRE.objects.count(), 1)
         self.client.post(url, {"lote": str(lote.identificador), "accion": "CONFIRMAR", "confirmar": "on"})
         self.assertEqual(RegistroSIRE.objects.count(), 1)

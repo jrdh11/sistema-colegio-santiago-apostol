@@ -155,3 +155,22 @@ class DelegarEventoForm(PersonalForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.preparar_campos()
+
+
+class PermisosUnificadosForm(forms.Form):
+    permisos = forms.MultipleChoiceField(required=False, widget=forms.CheckboxSelectMultiple)
+    version = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, editables=(), version="", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["permisos"].choices = [(codigo, codigo) for codigo in sorted(editables)]
+        if not self.is_bound:
+            self.fields["version"].initial = version
+
+    def clean(self):
+        datos = super().clean()
+        if self.is_bound and (set(self.data) - {"permisos", "version", "csrfmiddlewaretoken"}
+                              or len(self.data.getlist("version")) != 1
+                              or len(self.data.getlist("permisos")) != len(set(self.data.getlist("permisos")))):
+            raise forms.ValidationError("La solicitud contiene campos no permitidos.")
+        return datos

@@ -22,14 +22,29 @@
         <button class="btn btn-primary mt-3" type="submit" name="accion" value="MAPEAR">Revisar correspondencia</button>
       </form>{% endif %}
       {% if lote.correspondencia %}
-        <h2 class="h4 mt-4">Vista previa: primeras 25 filas</h2>
-        <p>Omitidos por código duplicado: {{ conteo_omitidos }} · Con datos para revisar: {{ conteo_incidencias }}</p>
-        <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Fila</th><th>Datos reconocidos</th><th>Resultado</th></tr></thead><tbody>
-          {% for fila in muestra %}<tr><td>{{ fila.fila }}</td><td>{{ fila.datos }}</td><td>{% if fila.omitido %}Omitir{% elif fila.incidencias %}Precarga con incidencias{% else %}Precarga válida{% endif %}{% for incidencia in fila.incidencias %}<br>{{ incidencia }}{% endfor %}</td></tr>{% endfor %}
-        </tbody></table></div>
-        <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote.identificador }}">
-          <label><input type="checkbox" name="confirmar" required> Confirmo la importación de estos antecedentes; no se crean matrículas ni pagos.</label>
-          <button class="btn btn-primary" type="submit" name="accion" value="CONFIRMAR">Importar antecedentes</button>
+        <h2 class="h4 mt-4">Vista previa de antecedentes</h2>
+        <p>{{ total_filas }} registros en el archivo · Página {{ pagina_obj.number }} de {{ pagina_obj.paginator.num_pages }} · Omitidos: {{ conteo_omitidos }} · Con incidencias: {{ conteo_incidencias }}</p>
+        <p class="text-muted">Al cambiar de página se guardan y validan los apellidos visibles. Los apellidos originales se conservan.</p>
+        <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote.identificador }}"><input type="hidden" name="pagina" value="{{ pagina_obj.number }}">
+          <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th scope="col">Fila</th><th scope="col">Estudiante</th><th scope="col">Procedencia</th><th scope="col">Apellidos SIRE</th><th scope="col">Primer apellido</th><th scope="col">Segundo apellido</th><th scope="col">Resultado</th></tr></thead><tbody>
+            {% for fila in muestra %}<tr{% if fila.revision_apellidos %} class="table-warning"{% endif %}>
+              <td>{{ fila.fila }}{% if fila.datos.pagina_origen %}<small class="d-block text-muted">PDF {{ fila.datos.pagina_origen }}</small>{% endif %}</td>
+              <td><strong>{{ fila.datos.nombres|default:"Sin nombre" }}</strong><small class="d-block">{{ fila.codigo|default:"Sin código" }}{% if fila.datos.fecha_nacimiento %} · {{ fila.datos.fecha_nacimiento }}{% endif %}{% if fila.datos.sexo %} · {{ fila.datos.sexo }}{% endif %}{% if fila.datos.cui_estudiante %} · CUI {{ fila.datos.cui_estudiante }}{% endif %}</small></td>
+              <td>{{ fila.datos.nivel_2026 }} {{ fila.datos.grado_2026 }}{% if fila.datos.carrera_2026 %}<small class="d-block">{{ fila.datos.carrera_2026 }}</small>{% endif %}</td>
+              <td>{{ fila.apellidos_originales|default:"Sin apellidos" }}</td>
+              <td>{% if fila.apellidos_originales %}<label class="visually-hidden" for="primer-apellido-{{ fila.fila }}">Primer apellido de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="primer-apellido-{{ fila.fila }}" name="primer_apellido_{{ fila.fila }}" value="{{ fila.primer_apellido }}" maxlength="120" required>{% endif %}</td>
+              <td>{% if fila.apellidos_originales %}<label class="visually-hidden" for="segundo-apellido-{{ fila.fila }}">Segundo apellido de la fila {{ fila.fila }}</label><input class="form-control form-control-sm" id="segundo-apellido-{{ fila.fila }}" name="segundo_apellido_{{ fila.fila }}" value="{{ fila.segundo_apellido }}" maxlength="120">{% endif %}</td>
+              <td>{% if fila.omitido %}Omitir{% elif fila.incidencias %}Revisar{% else %}Válido{% endif %}{% for incidencia in fila.incidencias %}<small class="d-block">{{ incidencia }}</small>{% endfor %}</td>
+            </tr>{% endfor %}
+          </tbody></table></div>
+          <button class="btn btn-outline-primary" type="submit" name="accion" value="GUARDAR_APELLIDOS">Guardar apellidos de esta página</button>
+          <nav aria-label="Páginas de antecedentes" class="d-flex gap-3 align-items-center mt-3">
+            {% if pagina_obj.has_previous %}<button class="btn btn-link p-0" type="submit" name="accion" value="GUARDAR_APELLIDOS" formaction="?ir_a={{ pagina_obj.previous_page_number }}">Anterior</button>{% endif %}
+            <span>Página {{ pagina_obj.number }} de {{ pagina_obj.paginator.num_pages }}</span>
+            {% if pagina_obj.has_next %}<button class="btn btn-link p-0" type="submit" name="accion" value="GUARDAR_APELLIDOS" formaction="?ir_a={{ pagina_obj.next_page_number }}">Siguiente</button>{% endif %}
+          </nav>
+          <div class="mt-3"><label><input type="checkbox" name="confirmar"> Confirmo la importación del archivo completo; no se crean matrículas ni pagos.</label></div>
+          <button class="btn btn-primary mt-2" type="submit" name="accion" value="CONFIRMAR">Importar {{ total_filas }} antecedentes</button>
         </form>
       {% endif %}
     {% else %}<p>Importados: {{ lote.importados }} · Omitidos: {{ lote.omitidos }} · Con incidencias: {{ lote.errores }}</p>{% endif %}

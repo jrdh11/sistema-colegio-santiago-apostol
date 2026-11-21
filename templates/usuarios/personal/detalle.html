@@ -7,38 +7,5 @@
 {% if form_estado.errors %}<div class="personal-alert" role="alert">{% for error in form_estado.non_field_errors %}<p>{{ error }}</p>{% endfor %}{% for error in form_estado.is_active.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
 <div class="personal-actions">{% if puede_gestionar_estado %}<form method="post" action="{% url 'personal:estado' cuenta.pk %}">{% csrf_token %}<input type="hidden" name="is_active" value="{% if cuenta.is_active %}false{% else %}true{% endif %}"><button type="submit" class="personal-button personal-secondary">{% if cuenta.is_active %}Desactivar cuenta{% else %}Activar cuenta{% endif %}</button></form>{% endif %}{% if puede_restablecer %}<a class="personal-button personal-secondary" href="{% url 'personal:restablecer' cuenta.pk %}">Restablecer credenciales</a>{% endif %}</div>
 </section>
-{% if rol_cuenta == "Secretaría" %}
-{% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar inscripciones" titulo_id="cashier-title" nombre_cobro="inscripción" caja_habilitada=caja_habilitada ultima_caja=ultima_autorizacion_caja form_caja=form_caja ruta_caja="personal:caja" %}
-{% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar mensualidades" titulo_id="monthly-cashier-title" nombre_cobro="mensualidades" caja_habilitada=caja_mensualidad_habilitada ultima_caja=ultima_autorizacion_caja_mensualidad form_caja=form_caja_mensualidad ruta_caja="personal:caja_mensualidad" %}
-{% include "usuarios/personal/caja.html" with titulo_caja="Puede cobrar cuotas extraordinarias" titulo_id="event-cashier-title" nombre_cobro="cuotas extraordinarias" caja_habilitada=caja_evento_habilitada ultima_caja=ultima_autorizacion_caja_evento form_caja=form_caja_evento ruta_caja="personal:caja_evento" %}
-{% endif %}
-{% if puede_delegar_cierre %}<section class="personal-panel mt-3" aria-labelledby="supervision-cierre-title"><div class="personal-section-heading"><h3 id="supervision-cierre-title">Supervisión de cierres de Caja General</h3><span class="personal-status{% if not supervision_habilitada %} personal-inactive{% endif %}">{% if supervision_habilitada %}Habilitada{% else %}No habilitada{% endif %}</span></div>
-{% if ultima_delegacion_cierre %}<p class="personal-help">Última decisión: {{ ultima_delegacion_cierre.fecha|date:"d/m/Y H:i" }} por {{ ultima_delegacion_cierre.autorizado_por.get_full_name|default:ultima_delegacion_cierre.autorizado_por.username }}.</p>{% endif %}
-{% if form_supervision.errors %}<div class="personal-alert" role="alert">{{ form_supervision.errors }}</div>{% endif %}
-<form method="post" action="{% url 'personal:supervision_cierre' cuenta.pk %}">{% csrf_token %}<div class="personal-actions">{% if supervision_habilitada %}<button class="personal-button personal-secondary" type="submit" name="accion" value="REVOCAR">Revocar supervisión</button>{% else %}<button class="personal-button personal-primary" type="submit" name="accion" value="HABILITAR">Habilitar supervisión</button>{% endif %}</div></form></section>{% endif %}
-
-{% if puede_delegar_evento %}
-<section class="personal-panel mt-3" aria-labelledby="permisos-eventos-title">
-  <div class="personal-section-heading"><h3 id="permisos-eventos-title">Permisos de cuotas extraordinarias</h3></div>
-  <p class="personal-help">Cada autorización es individual. El cobro en efectivo se habilita por separado en Caja.</p>
-  {% if form_evento.errors %}<div class="personal-alert" role="alert">{{ form_evento.errors }}</div>{% endif %}
-  {% for permiso in permisos_evento %}
-  <div class="personal-section-heading">
-    <div><strong>{{ permiso.etiqueta }}</strong>
-      {% if permiso.ultima %}<p class="personal-help">Última decisión: {{ permiso.ultima.fecha|date:"d/m/Y H:i" }} por {{ permiso.ultima.autorizado_por.get_full_name|default:permiso.ultima.autorizado_por.username }}.</p>{% endif %}
-    </div>
-    <span class="personal-status{% if not permiso.habilitado %} personal-inactive{% endif %}">{% if permiso.habilitado %}Habilitado{% else %}No habilitado{% endif %}</span>
-    <form method="post" action="{% url 'personal:eventos' cuenta.pk %}">
-      {% csrf_token %}
-      <input type="hidden" name="codigo" value="{{ permiso.codigo }}">
-      {% if permiso.habilitado %}
-        <button class="personal-button personal-secondary" type="submit" name="accion" value="REVOCAR">Revocar</button>
-      {% else %}
-        <button class="personal-button personal-primary" type="submit" name="accion" value="HABILITAR">Habilitar</button>
-      {% endif %}
-    </form>
-  </div>
-  {% endfor %}
-</section>
-{% endif %}
+{% include "usuarios/personal/includes/permisos.html" %}
 {% endblock %}

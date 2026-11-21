@@ -6,7 +6,7 @@
   const field = name => form.elements.namedItem(name);
   const sire = form.querySelector("[data-sire-search]");
   if (sire) {
-    const queryInput = sire.querySelector("[data-sire-query]");
+    const queryInput = field("nombres");
     const results = sire.querySelector("[data-sire-results]");
     const status = sire.querySelector("[data-sire-status]");
     const selection = field("sire_seleccion");
@@ -23,6 +23,7 @@
       clearTimeout(timer); const current = ++serial, q = queryInput.value.trim();
       results.replaceChildren();
       if (q.length < 3) { status.textContent = "Escribe al menos tres caracteres para buscar antecedentes."; return; }
+      status.textContent = "Buscando antecedentes…";
       timer = setTimeout(async () => {
         try {
           const params = new URLSearchParams({q, token: field("token_registro").value});
@@ -39,6 +40,7 @@
             button.textContent = `${item.nombres} ${item.apellidos} · ${item.codigo || "sin código"} · ${item.tipo}${antecedente}`;
             button.disabled = !item.seleccionable;
             button.addEventListener("click", () => {
+              ++serial; clearTimeout(timer);
               if (item.tipo === "EXPEDIENTE") {
                 window.location.assign(`${window.location.pathname}?estudiante=${encodeURIComponent(item.expediente)}`);
                 return;
@@ -49,13 +51,19 @@
                 apellidos: ""};
               for (const [name, value] of Object.entries(values)) if (field(name)) field(name).value = value;
               field("fecha_nacimiento")?.dispatchEvent(new Event("input", {bubbles: true}));
-              form.dispatchEvent(new CustomEvent("sire:selected", {detail: {oferta: item.oferta_sugerida}}));
+              form.dispatchEvent(new CustomEvent("sire:selected", {detail: {
+                oferta: item.oferta_sugerida, recomendacion: item.recomendacion
+              }}));
               const ownSchool = field("estudia_en_colegio"), ingress = field("tipo_ingreso");
               const transfer = field("es_traslado"), firstIngress = field("primer_ingreso_escolar");
               if (transfer) transfer.checked = false;
               if (firstIngress) firstIngress.checked = false;
               if (ownSchool) { ownSchool.checked = Boolean(item.estudia_en_colegio); ownSchool.dispatchEvent(new Event("change", {bubbles: true})); }
               if (ingress) { ingress.value = item.estudia_en_colegio ? "REINGRESO" : ""; ingress.dispatchEvent(new Event("change", {bubbles: true})); }
+              const origin = field("establecimiento_origen"), originType = field("tipo_establecimiento");
+              if (!item.estudia_en_colegio && origin) origin.value = item.establecimiento_origen || "";
+              if (!item.estudia_en_colegio && originType) originType.value = item.tipo_establecimiento || "";
+              origin?.dispatchEvent(new Event("input", {bubbles: true}));
               originalSurnames = item.apellidos;
               selection.value = item.seleccion; results.replaceChildren();
               status.textContent = item.revisar_apellidos
@@ -97,6 +105,7 @@
     const lock = selected => {
       phones.forEach(name => { field(`encargado_${name}`).readOnly = selected; });
       surnameFields.forEach(item => { item.readOnly = selected; });
+      if (surnameFields[0]) surnameFields[0].required = !selected;
       if (cui) cui.required = !selected;
       if (cuiWrap) cuiWrap.hidden = selected && !cuiWrap.querySelector(".enrollment-field-error");
       clear.hidden = shared.hidden = !selected;

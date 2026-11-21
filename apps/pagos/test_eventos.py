@@ -128,7 +128,7 @@ class EventosTests(TransactionTestCase):
         self.assertEqual(self.pago(s,p.token_operacion).pk,p.pk)
         self.assertEqual(MovimientoCaja.objects.count(),antes+1)
         self.client.force_login(self.caja);response=self.client.get(reverse("pagos:evento_comprobante",args=[p.identificador]))
-        self.assertContains(response,"Comprobante interno no fiscal");self.assertContains(response,p.referencia)
+        self.assertContains(response,"Comprobante de recepción");self.assertContains(response,p.referencia)
         self.assertEqual(p.movimiento_caja.monto,50)
         resumen=resumen_jornada(actor=self.direccion,jornada=p.movimiento_caja.jornada)
         self.assertEqual(resumen["ingresos_evento"],50)

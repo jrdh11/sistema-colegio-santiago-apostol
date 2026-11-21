@@ -7,6 +7,7 @@ from django import forms
 from .mensual_forms import FormularioMensual
 from .forms import _estilizar
 from .denominaciones import DENOMINACIONES, MAX_CANTIDAD, cantidad_validada, normalizar_desglose, total_desglose, totales_desglose
+from .caja_control_services import ENTIDADES_DEPOSITO_CORTE
 
 
 def campo_importe(etiqueta):
@@ -224,7 +225,10 @@ class CorteCajaForm(ArqueoCajaForm):
     monto_retiro = forms.DecimalField(label="Monto del retiro", max_digits=10, decimal_places=2,
                                       min_value=Decimal("0.01"), required=False,
                                       widget=forms.NumberInput(attrs={"min": "0.01", "step": "0.01"}))
-    entidad_financiera = forms.CharField(label="Entidad financiera", max_length=200, required=False)
+    entidad_financiera = forms.ChoiceField(
+        label="Entidad financiera", required=False,
+        choices=[("", "Selecciona una entidad financiera")] + [(nombre, nombre) for nombre in ENTIDADES_DEPOSITO_CORTE],
+    )
     observaciones_retiro = forms.CharField(label="Observaciones del retiro", max_length=2000,
                                            required=False, widget=forms.Textarea(attrs={"rows": 2}))
     confirmado = forms.BooleanField(label="Confirmo el registro del corte de caja", required=True)

@@ -93,6 +93,28 @@ class CierreUnificadoTests(RegistroHTTPBase):
         }).status_code, 302)
         self.jornada.refresh_from_db()
         self.assertEqual(self.jornada.estado, "CERRADA")
+        self.client.force_login(self.cajero)
+        manana = timezone.localdate() + timedelta(days=1)
+        with patch("apps.pagos.caja_views.timezone.localdate", return_value=manana):
+            revision = self.client.get(reverse("pagos:caja_revision", args=[self.jornada.pk]), follow=True)
+            self.assertEqual(revision.status_code, 200)
+            self.assertContains(revision, "Jornada cerrada y aprobada")
+            self.assertEqual(self.client.get(reverse("pagos:caja_arqueo", args=[self.jornada.pk]), follow=True).status_code, 200)
+            self.assertEqual(self.client.get(reverse("pagos:caja_reporte", args=[self.jornada.pk]), follow=True).status_code, 200)
+            self.assertEqual(self.client.post(reverse("pagos:caja_resolver_cierre", args=[self.jornada.pk]), {}).status_code, 403)
+        otro_cajero = get_user_model().objects.create_user(username="otro_cajero_cierre_ficticio")
+        otro_cajero.groups.add(Group.objects.get(name=SECRETARIAT))
+        habilitar_caja_personal(actor=self.direccion, objetivo_pk=otro_cajero.pk,
+                                habilitada=True, tipo_cobro="INSCRIPCION")
+        self.client.force_login(otro_cajero)
+        with patch("apps.pagos.caja_views.timezone.localdate", return_value=manana):
+            self.assertEqual(self.client.get(reverse("pagos:caja_reporte", args=[self.jornada.pk])).status_code, 403)
+            self.assertNotContains(self.client.get(reverse("pagos:caja_estado") + f"?cierre={self.jornada.pk}"),
+                                   "Jornada cerrada y aprobada")
+        self.client.force_login(self.direccion)
+        with patch("apps.pagos.caja_views.timezone.localdate", return_value=manana):
+            self.assertEqual(self.client.get(reverse("pagos:caja_reporte", args=[self.jornada.pk])).status_code, 200)
+        self.assertEqual(SolicitudCierreCaja.objects.filter(jornada=self.jornada, estado="APROBADA").count(), 1)
 
     def test_errores_y_diferencia_no_dejan_arqueo_parcial(self):
         datos = self.formulario()

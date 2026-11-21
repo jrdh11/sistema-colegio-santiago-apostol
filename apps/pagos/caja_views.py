@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -102,11 +103,30 @@ def _arqueos(jornada):
     return ArqueoCaja.objects.filter(jornada=jornada).select_related("contado_por").prefetch_related("denominaciones").order_by("-version")
 
 
+def _cierre_aprobado_del_cajero(actor, jornada_id):
+    return SolicitudCierreCaja.objects.filter(
+        jornada_id=jornada_id, jornada__estado=JornadaCaja.Estado.CERRADA, estado="APROBADA",
+    ).filter(Q(solicitado_por_id=actor.pk) | Q(arqueo__contado_por_id=actor.pk)).select_related(
+        "jornada", "arqueo", "decidido_por",
+    ).first()
+
+
+def _redirigir_a_cierre_propio(request, jornada):
+    if not _cierre_aprobado_del_cajero(request.user, jornada.pk):
+        raise PermissionDenied
+    return redirect(f"{reverse('pagos:caja_estado')}?cierre={jornada.pk}")
+
+
 @active_login_required
 @never_cache
 @require_GET
 def estado(request):
     _exigir_consulta(request.user)
+    try:
+        cierre_id = int(request.GET.get("cierre", ""))
+    except (TypeError, ValueError):
+        cierre_id = None
+    cierre_aprobado_propio = _cierre_aprobado_del_cajero(request.user, cierre_id) if cierre_id and 0 < cierre_id < 2**63 else None
     jornadas = jornadas_visibles(request.user).select_related("abierta_por", "cerrada_por")
     jornada = jornadas.filter(estado__in=("ABIERTA", "EN_ARQUEO")).first()
     recientes = jornadas.filter(estado="CERRADA").order_by("-fecha_apertura", "-pk")[:10] if es_direccion_caja(request.user) else ()
@@ -121,6 +141,12 @@ def estado(request):
     if not consulta_global:
         cortes = cortes.filter(registrado_por=request.user)
         retiros = retiros.filter(recibido_por=request.user)
+    depositos_pendientes = MovimientoCaja.objects.filter(
+        tipo_retiro=MovimientoCaja.TipoRetiro.DEPOSITO,
+        evidencia_deposito__isnull=True,
+    ).select_related("jornada").order_by("-fecha", "-pk")
+    if not consulta_global:
+        depositos_pendientes = depositos_pendientes.filter(recibido_por=request.user) if puede_abrir_caja(request.user) else MovimientoCaja.objects.none()
     operaciones_caja = list(operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor").order_by("-fecha_inicio")[:20]) if jornada else []
     entrega_pendiente = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="ENTREGA", estado__in=("BORRADOR", "PENDIENTE"), vence_en__gt=timezone.now()).only("vence_en", "iniciado_por_id", "receptor_id", "identificador").first() if jornada else None
     corte_pendiente = datos_corte(jornada) if jornada and jornada.estado == "ABIERTA" and jornada.fecha_operativa == timezone.localdate() and puede_abrir_caja(request.user) else None
@@ -133,7 +159,7 @@ def estado(request):
                                     solicitud_pendiente.arqueo.contado_por_id)
     )
     return render(request, "pagos/caja/estado.html", _context(
-        request, jornada=jornada,
+        request, jornada=jornada, cierre_aprobado_propio=cierre_aprobado_propio,
         resumen=resumen_jornada(actor=request.user, jornada=jornada) if jornada else None,
         jornadas_recientes=recientes, fecha_local=timezone.localdate(),
         fuera_fecha=bool(jornada and jornada.fecha_operativa != timezone.localdate()),
@@ -154,6 +180,7 @@ def estado(request):
         token_supervision=_emitir_token(request, "SUPERVISAR", jornada, solicitud_pendiente.identificador) if puede_decidir_cierre else None,
         cortes=cortes.order_by("-fecha")[:5],
         retiros=retiros.order_by("-fecha")[:10],
+        depositos_pendientes=depositos_pendientes,
         fondo_minimo=FONDO_MINIMO,
         corte_pendiente=corte_pendiente, hora_corte=timezone.localtime().hour >= 16,
     ))
@@ -260,7 +287,9 @@ def arqueo(request, pk):
         raise PermissionDenied
     jornada = _jornada(request, pk)
     if jornada.estado == "CERRADA":
-        return redirect("pagos:caja_reporte", pk=jornada.pk)
+        if es_direccion_caja(request.user):
+            return redirect("pagos:caja_reporte", pk=jornada.pk)
+        return _redirigir_a_cierre_propio(request, jornada)
     if SolicitudCierreCaja.objects.filter(jornada=jornada, estado="PENDIENTE").exists():
         return redirect("pagos:caja_revision", pk=jornada.pk)
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
@@ -361,7 +390,9 @@ def revision(request, pk):
         raise PermissionDenied
     jornada = _jornada(request, pk)
     if jornada.estado == "CERRADA":
-        return redirect("pagos:caja_reporte", pk=jornada.pk)
+        if es_direccion_caja(request.user):
+            return redirect("pagos:caja_reporte", pk=jornada.pk)
+        return _redirigir_a_cierre_propio(request, jornada)
     return _render_revision(request, jornada)
 
 
@@ -613,7 +644,7 @@ def reporte(request, pk):
     _exigir_consulta(request.user)
     jornada = _jornada(request, pk)
     if not es_direccion_caja(request.user) and jornada.estado == JornadaCaja.Estado.CERRADA and jornada.fecha_operativa != timezone.localdate():
-        raise PermissionDenied
+        return _redirigir_a_cierre_propio(request, jornada)
     resumen = resumen_jornada(actor=request.user, jornada=jornada)
     consulta_global = es_direccion_caja(request.user)
     cortes = CorteCaja.objects.filter(jornada=jornada).select_related("registrado_por").order_by("fecha", "pk")

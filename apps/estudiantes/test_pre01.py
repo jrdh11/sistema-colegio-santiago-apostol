@@ -68,7 +68,7 @@ class IdentidadYPrecargaTests(TestCase):
         confirmar = self.client.post(url, {"lote": str(lote.identificador), "accion": "CONFIRMAR", "confirmar": "on"})
         self.assertEqual(confirmar.status_code, 200)
         lote.refresh_from_db()
-        self.assertEqual((lote.importados, lote.omitidos, lote.errores), (2, 1, 2))
+        self.assertEqual((lote.importados, lote.omitidos, lote.errores), (2, 1, 1))
         self.assertEqual(RegistroSIRE.objects.count(), 2)
         antecedente = RegistroSIRE.objects.get(codigo_personal="SIRE-001")
         self.assertEqual((antecedente.datos["nivel_2026"], antecedente.datos["grado_2026"]),

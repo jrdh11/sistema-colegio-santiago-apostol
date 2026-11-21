@@ -18,7 +18,7 @@ from apps.inscripciones.test_http import RegistroHTTPBase
 from apps.usuarios.personal_services import habilitar_caja_personal
 
 from .caja_control_models import AutorizacionFondoCaja, CorteCaja, EvidenciaDepositoCaja, SolicitudCierreCaja
-from .caja_control_services import autorizar_fondo_excepcional, datos_corte, registrar_corte, registrar_evidencia_deposito, registrar_retiro
+from .caja_control_services import autorizar_fondo_excepcional, datos_corte, registrar_corte, registrar_corte_con_retiro, registrar_evidencia_deposito, registrar_retiro
 from .caja_models import JornadaCaja, MovimientoCaja
 from .caja_policy import puede_aprobar_cierre
 from .caja_services import abrir_caja, cerrar_caja, registrar_arqueo, solicitar_cierre_caja, resumen_jornada, reportes_rango, cancelar_procedimiento_cierre
@@ -240,7 +240,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
             self.assertEqual(self.client.post(url, datos).status_code, 302)
             cambio = self.client.post(url, {
                 **datos, "retirar_deposito": "on", "monto_retiro": "100.00",
-                "entidad_financiera": "Banco ficticio",
+                "entidad_financiera": "Acredicom R.L.",
             })
             self.assertEqual(cambio.status_code, 200)
             self.assertContains(cambio, "otra selección de retiro")
@@ -259,10 +259,14 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
                 "token_operacion": consulta.context["form"]["token_operacion"].value(),
                 **cantidades_para_arqueo_pruebas("2500.00"), "confirmado": "on",
                 "retirar_deposito": "on", "monto_retiro": "2000.00",
-                "entidad_financiera": "Banco ficticio", "observaciones_retiro": "Traslado de prueba",
+                "entidad_financiera": "Acredicom R.L.", "observaciones_retiro": "Traslado de prueba",
             }
             respuesta = self.client.post(url, datos)
             self.assertEqual(respuesta.status_code, 302, respuesta.context["form"].errors if respuesta.context else "")
+            self.assertRedirects(respuesta, reverse("pagos:caja_estado"))
+            pendiente = self.client.get(reverse("pagos:caja_estado"))
+            self.assertContains(pendiente, "Comprobantes bancarios pendientes")
+            self.assertContains(pendiente, "Aún no consta un depósito comprobado")
             self.assertEqual(self.client.post(url, datos).status_code, 302)
             cambio = self.client.post(url, {**datos, "monto_retiro": "1900.00"})
             self.assertEqual(cambio.status_code, 200)
@@ -282,6 +286,80 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         reporte = self.client.get(reverse("pagos:caja_reporte", args=[jornada.pk]))
         self.assertContains(reporte, "Depósito pendiente de comprobante")
         self.assertContains(reporte, "Saldo actual Q2500.00")
+
+    def test_retiro_sugerido_respeta_contado_esperado_y_banco_permitido(self):
+        jornada = self.abrir("2500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        instante = datetime.combine(jornada.fecha_operativa, time(16), tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=instante):
+            consulta = self.client.get(url)
+            self.assertContains(consulta, "data-caja-retiro-maximo")
+            self.assertContains(consulta, "Acredicom R.L.")
+            datos = {
+                "token_operacion": consulta.context["form"]["token_operacion"].value(),
+                **cantidades_para_arqueo_pruebas("2400.00"),
+                "observaciones": "Faltante ficticio de Q100", "confirmado": "on",
+                "retirar_deposito": "on", "monto_retiro": "1900.00",
+                "entidad_financiera": "Acredicom R.L.",
+            }
+            self.assertEqual(self.client.post(url, {**datos, "entidad_financiera": "Banco no autorizado"}).status_code, 200)
+            self.assertEqual(CorteCaja.objects.count(), 0)
+            with self.assertRaisesMessage(ValidationError, "entidad financiera permitida"):
+                registrar_corte_con_retiro(
+                    actor=self.cajero, jornada=jornada, token_operacion=uuid.uuid4(),
+                    observaciones=datos["observaciones"], confirmado=True,
+                    desglose=cantidades_para_arqueo_pruebas("2400.00"),
+                    retirar_deposito=True, monto_retiro="1900.00",
+                    entidad_financiera="Banco no autorizado",
+                )
+            self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(MovimientoCaja.objects.get().monto, Decimal("1900.00"))
+
+    def test_corte_con_fondo_minimo_se_registra_sin_retiro(self):
+        jornada = self.abrir("500.00")
+        self.client.force_login(self.cajero)
+        url = reverse("pagos:caja_corte", args=[jornada.pk])
+        instante = datetime.combine(jornada.fecha_operativa, time(16), tzinfo=ZoneInfo("America/Guatemala"))
+        with patch("django.utils.timezone.now", return_value=instante):
+            consulta = self.client.get(url)
+            datos = {
+                "token_operacion": consulta.context["form"]["token_operacion"].value(),
+                **cantidades_para_arqueo_pruebas("500.00"), "confirmado": "on",
+            }
+            self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(CorteCaja.objects.count(), 1)
+        self.assertFalse(MovimientoCaja.objects.exists())
+
+    def test_evidencia_pendiente_continua_visible_tras_cierre(self):
+        jornada = self.abrir("2500.00")
+        retiro, _ = registrar_retiro(
+            actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="2000.00",
+            destinatario="Acredicom R.L.", referencia="", motivo="Depósito ficticio",
+            token_operacion=uuid.uuid4(), confirmado=True,
+        )
+        self.cerrar(jornada, "500.00")
+        url_estado = reverse("pagos:caja_estado")
+        url_evidencia = reverse("pagos:caja_deposito_evidencia", args=[retiro.identificador])
+        self.client.force_login(self.cajero)
+        dia_siguiente = timezone.now() + timedelta(days=1)
+        with patch("django.utils.timezone.now", return_value=dia_siguiente):
+            estado = self.client.get(url_estado)
+            self.assertContains(estado, url_evidencia)
+            self.client.force_login(self.direccion)
+            self.assertContains(self.client.get(url_estado), url_evidencia)
+            self.client.force_login(self.coordinacion)
+            self.assertEqual(self.client.get(url_estado).status_code, 403)
+            self.client.force_login(self.cajero)
+            formulario = self.client.get(url_evidencia)
+            self.assertEqual(formulario.status_code, 200)
+            respuesta = self.client.post(url_evidencia, {
+                "token_operacion": formulario.context["form"]["token_operacion"].value(),
+                "numero_boleta": "ACREDICOM-PRUEBA", "fecha_deposito": timezone.localtime(dia_siguiente).date().isoformat(),
+                "monto_depositado": "2000.00", "confirmado": "on",
+            })
+            self.assertRedirects(respuesta, url_estado)
+            self.assertNotContains(self.client.get(url_estado), "Comprobantes bancarios pendientes")
 
     def test_retiro_independiente_pide_solo_datos_operativos_y_conserva_limite(self):
         jornada = self.abrir("2500.00")
@@ -325,7 +403,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
                 "token_operacion": consulta.context["form"]["token_operacion"].value(),
                 **cantidades_para_arqueo_pruebas("2400.00"), "confirmado": "on",
                 "observaciones": "Faltante ficticio de Q100", "retirar_deposito": "on",
-                "monto_retiro": "2000.00", "entidad_financiera": "Banco ficticio",
+                "monto_retiro": "2000.00", "entidad_financiera": "Acredicom R.L.",
             }
             respuesta = self.client.post(url, datos)
             self.assertEqual(respuesta.status_code, 200)

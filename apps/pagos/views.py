@@ -142,15 +142,21 @@ def comprobante(request, identificador):
     )
     preparar_pago(request.user, pago)
     from .recepcion_models import RecepcionInscripcion
+    from .recepcion_presentacion import conceptos_mensuales, direccion_sistema
     from .policy import puede_registrar_mensualidad
     from apps.core.role_catalog import DIRECTION
     recepcion = RecepcionInscripcion.objects.filter(pago_inscripcion=pago).first()
     ver_recepcion = bool(recepcion and (not recepcion.detalle['mensualidades']
         or puede_registrar_mensualidad(request.user)
         or request.user.groups.filter(name=DIRECTION).exists()))
-    return render(request, "pagos/comprobante.html", _context(
-        request, pago=pago, inscripcion=pago.inscripcion,
-        puede_ver_recepcion=ver_recepcion,
+    # La consulta histórica usa las mismas dos copias que la primera entrega.
+    # Si falta el registro consolidado o el alcance mensual, solo se muestra
+    # el importe de inscripción de este pago; nunca se recuperan credenciales.
+    recibo_visible = recepcion if ver_recepcion else {"detalle": {"total": pago.monto}}
+    return render(request, "pagos/recepcion_integrada.html", _context(
+        request, pago=pago, inscripcion=pago.inscripcion, recibo=recibo_visible,
+        conceptos_mensuales=conceptos_mensuales(recepcion.detalle) if ver_recepcion else [],
+        direccion_sistema=direccion_sistema(request),
         puede_consultar_inscripciones=has_institutional_permission(request.user, "usuarios.consultar_inscripciones"),
     ))
 

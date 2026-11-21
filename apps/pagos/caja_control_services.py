@@ -22,6 +22,7 @@ from .caja_services import (
 from .services import _token_validado
 
 FONDO_MINIMO = Decimal("500.00")
+ENTIDADES_DEPOSITO_CORTE = ("Acredicom R.L.",)
 
 
 def _texto_corto(valor, etiqueta, obligatorio=True):
@@ -214,6 +215,8 @@ def registrar_corte_con_retiro(*, actor, jornada, token_operacion, observaciones
         if importe <= CERO:
             raise ValidationError("El retiro debe ser mayor que cero.")
         banco = _texto_corto(entidad_financiera, "El banco")
+        if banco not in ENTIDADES_DEPOSITO_CORTE:
+            raise ValidationError("Selecciona una entidad financiera permitida para el corte.")
         nota_retiro = _texto(observaciones_retiro)
     elif monto_retiro is not None or entidad_financiera or observaciones_retiro:
         raise ValidationError("Selecciona el retiro bancario para registrar sus datos.")

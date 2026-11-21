@@ -246,7 +246,12 @@ class PagoIntegradoTests(RegistroHTTPBase):
         self.assertContains(respuesta,'Atendido por',count=1)
         self.assertContains(respuesta,f'<dt>Atendido por</dt><dd>{self.caja.username}</dd>',count=1)
         self.assertContains(respuesta,'pre03-copy-label">Estudiante',count=1)
-        self.assertContains(respuesta,'https://csa.ejemplo.edu.gt/',count=2)
+        self.assertContains(respuesta,'https://csa.ejemplo.edu.gt/',count=1)
+        with override_settings(CSA_SYSTEM_URL='https://csa.ejemplo.edu.gt'):
+            reimpresion=self.client.get(reverse('pagos:comprobante',args=[pago.identificador]))
+        self.assertContains(reimpresion,'class="pre03-copy"',count=2)
+        self.assertContains(reimpresion,'https://csa.ejemplo.edu.gt/',count=1)
+        self.assertNotContains(reimpresion,'Contraseña temporal')
         for mensualidad in PagoMensualidad.objects.all():
             self.assertNotContains(respuesta,mensualidad.referencia)
         esperado=pago.monto+sum(PagoMensualidad.objects.values_list('monto',flat=True),Decimal('0.00'))

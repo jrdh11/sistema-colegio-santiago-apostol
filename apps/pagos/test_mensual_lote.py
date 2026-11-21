@@ -74,8 +74,10 @@ class CobroLoteMensualTests(RegistroHTTPBase):
         recibo = self.client.get(respuesta.url)
         self.assertEqual(recibo.status_code, 200)
         for texto in ("Enero", "Marzo", "Junio", "Atendido por", "Copia Estudiante",
-                      "Copia Colegio", "Acceso al sistema", "FICTICIO-05E-2027"):
+                      "Copia Colegio", "FICTICIO-05E-2027"):
             self.assertContains(recibo, texto)
+        for texto in ("Acceso al sistema", "Origen del efectivo", "Aporte de familia", "Financiador:", "factura fiscal"):
+            self.assertNotContains(recibo, texto)
         self.assertNotContains(recibo, "Contraseña temporal")
         self.assertEqual(PagoMensualidad.objects.count(), 3)
         self.client.force_login(self.ordinario)
@@ -119,3 +121,32 @@ class CobroLoteMensualTests(RegistroHTTPBase):
         self.assertContains(recibo, "Copia Estudiante")
         self.assertContains(recibo, "Copia Colegio")
         self.assertNotContains(recibo, "Contraseña temporal")
+        self.assertContains(recibo, "Comprobante de recepción", count=2)
+        self.assertNotContains(recibo, "Acceso al sistema")
+        self.assertNotContains(recibo, "Origen del efectivo")
+
+    def test_estado_cuenta_enlaza_cobro_solo_con_permiso_y_cuotas_pendientes(self):
+        inscripcion = self._inscribir()
+        cuenta_url = reverse("pagos:estado_cuenta", args=[inscripcion.pk])
+        cobro_url = reverse("pagos:mensualidades_lote_cobrar", args=[inscripcion.pk])
+        antes = (PagoMensualidad.objects.count(), MovimientoCaja.objects.count())
+        for tab in ("resumen", "pagos"):
+            respuesta = self.client.get(cuenta_url, {"tab": tab})
+            self.assertContains(respuesta, f'href="{cobro_url}">Cobrar mensualidades</a>')
+        self.assertEqual(self.client.get(cobro_url).status_code, 200)
+        self.assertEqual((PagoMensualidad.objects.count(), MovimientoCaja.objects.count()), antes)
+        self.assertNotContains(self.client.get(reverse("pagos:estado_cuenta_imprimir", args=[inscripcion.pk])),
+                               "Cobrar mensualidades")
+
+        self.client.force_login(self.direccion)
+        self.assertNotContains(self.client.get(cuenta_url), "Cobrar mensualidades")
+        self.assertEqual(self.client.get(cobro_url).status_code, 403)
+        self.client.force_login(self.ordinario)
+        self.assertEqual(self.client.get(cuenta_url).status_code, 403)
+
+        self.client.force_login(self.registrador)
+        url, revision = self._seleccionar(inscripcion, tuple(range(1, 11)))
+        self.assertEqual(self.client.post(url, {
+            "revision": revision, "confirmar_cobro": "on", "origen_pago": "FAMILIA",
+        }).status_code, 302)
+        self.assertNotContains(self.client.get(cuenta_url), "Cobrar mensualidades")

@@ -39,6 +39,7 @@ from apps.pagos.beca_forms import CapturaBecaForm
 
 class PreinscripcionForm(CapturaBecaForm):
     exigir_cui_nuevo = False
+    exigir_cui_estudiante = False
     nombres = forms.CharField(label="Nombres", max_length=120)
     apellidos = forms.CharField(label="Apellidos", max_length=120, required=False, widget=forms.HiddenInput)
     primer_apellido = forms.CharField(label="Primer apellido", max_length=120, required=False)
@@ -99,6 +100,8 @@ class PreinscripcionForm(CapturaBecaForm):
         self.estudiante = estudiante_existente
         self.posibles_duplicados = []
         super().__init__(*args, **kwargs)
+        self.fields["cui"].required = self.exigir_cui_estudiante and not self.estudiante
+        self.fields["primer_apellido"].required = self.exigir_cui_estudiante and not self.estudiante
         self.fields["encargado_nombres"].required = not self.estudiante
         self.fields["encargado_primer_apellido"].required = not self.estudiante and not self.data.get("encargado_seleccion")
         seleccion = self.data.get("encargado_seleccion") if self.is_bound else ""
@@ -353,6 +356,7 @@ class FiltrosInscripcionForm(forms.Form):
 
 class InscripcionPagoForm(PreinscripcionForm):
     exigir_cui_nuevo = True
+    exigir_cui_estudiante = True
     from apps.pagos.mensual_models import MESES
     primer_ingreso_escolar = forms.BooleanField(label='Es su primer ingreso a un establecimiento educativo', required=False)
     es_traslado = forms.BooleanField(label='Es traslado', required=False)

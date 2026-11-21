@@ -28,6 +28,10 @@
     const withdrawalAmount = withdrawal?.querySelector('[name="monto_retiro"]');
     const withdrawalBank = withdrawal?.querySelector('[name="entidad_financiera"]');
     const withdrawalNote = withdrawal?.querySelector('[name="observaciones_retiro"]');
+    const withdrawalLimit = withdrawal?.querySelector("[data-caja-retiro-maximo]");
+    const withdrawalUnavailable = withdrawal?.querySelector("[data-caja-retiro-no-disponible]");
+    let withdrawalChoiceEdited = count.dataset.cajaPosted === "true";
+    let withdrawalAmountEdited = count.dataset.cajaPosted === "true";
     const withdrawalSummary = withdrawal ? {
       counted: withdrawal.querySelector("[data-caja-contado-resumen]"),
       amount: withdrawal.querySelector("[data-caja-retiro-resumen]"),
@@ -64,6 +68,30 @@
       outputs.result.classList.remove("caja-count-balanced", "caja-count-shortage", "caja-count-surplus");
       outputs.result.classList.add(difference > 0n ? "caja-count-surplus" : difference < 0n ? "caja-count-shortage" : "caja-count-balanced");
       if (withdrawalSummary) {
+        const maximum = (total < expected ? total : expected) - 50000n;
+        const available = maximum > 0n ? maximum : 0n;
+        withdrawalAmount.max = `${available / 100n}.${String(available % 100n).padStart(2, "0")}`;
+        withdrawalLimit.textContent = money(available);
+        withdrawalUnavailable.hidden = available > 0n;
+        if (available === 0n) {
+          withdrawalToggle.checked = false;
+          withdrawalFields.hidden = true;
+          withdrawalAmount.value = "";
+          withdrawalAmountEdited = false;
+          withdrawalBank.value = "";
+          withdrawalNote.value = "";
+        } else if (!withdrawalChoiceEdited) {
+          withdrawalToggle.checked = true;
+          withdrawalFields.hidden = false;
+        }
+        if (withdrawalToggle.checked && !withdrawalAmountEdited) {
+          withdrawalAmount.value = withdrawalAmount.max;
+        }
+        if (withdrawalToggle.checked && !withdrawalBank.value) {
+          withdrawalBank.value = withdrawalBank.querySelector('option:not([value=""])')?.value || "";
+        }
+        withdrawalAmount.required = withdrawalToggle.checked;
+        withdrawalBank.required = withdrawalToggle.checked;
         const amount = withdrawalToggle.checked ? cents(withdrawalAmount.value) : 0n;
         withdrawalSummary.counted.textContent = money(total);
         withdrawalSummary.amount.textContent = amount === null ? "\u2014" : money(amount);
@@ -71,10 +99,13 @@
       }
     };
     count.addEventListener("input", event => {
+      if (event.target === withdrawalAmount) withdrawalAmountEdited = true;
       if (event.target.closest("[data-denomination-row]") || event.target === withdrawalAmount) update();
     });
     if (withdrawalToggle) {
       const toggleWithdrawal = () => {
+        withdrawalChoiceEdited = true;
+        if (withdrawalToggle.checked) withdrawalAmountEdited = false;
         withdrawalFields.hidden = !withdrawalToggle.checked;
         withdrawalAmount.required = withdrawalToggle.checked;
         withdrawalBank.required = withdrawalToggle.checked;

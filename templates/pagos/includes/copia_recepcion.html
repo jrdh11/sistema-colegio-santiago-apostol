@@ -1,6 +1,6 @@
 <article class="pre03-copy" aria-label="Copia {{ copia_titulo }}">
   <div class="pre03-copy-label">{{ copia_titulo }}</div>
-  {% include "includes/encabezado_institucional.html" with subtitulo="Comprobante interno de pago" referencia=pago.referencia titulo_id=copia_id %}
+  {% include "includes/encabezado_institucional.html" with subtitulo="Comprobante de recepción" referencia=pago.referencia titulo_id=copia_id membrete_compacto=True %}
   {% include "pagos/anulaciones/includes/estado.html" %}
   <dl class="pre03-identidad">
     <div><dt>Estudiante</dt><dd>{{ inscripcion.estudiante.nombre_completo }}</dd></div>
@@ -12,11 +12,12 @@
   </dl>
   <table class="pre03-conceptos"><caption class="visually-hidden">Conceptos cobrados</caption>
     <thead><tr><th scope="col">Concepto</th><th scope="col">Importe</th></tr></thead>
-    <tbody><tr><td>Inscripción</td><td>Q{{ pago.monto|floatformat:"2u" }}</td></tr>
+    <tbody><tr><td>Inscripción {{ inscripcion.ciclo_escolar.anio }}</td><td>Q{{ pago.monto|floatformat:"2u" }}</td></tr>
       {% for grupo in conceptos_mensuales %}<tr><td>Mensualidades {{ grupo.periodo|lower }}{% if grupo.descuento or grupo.mora %}<small>Tarifa mensual Q{{ grupo.tarifa|floatformat:"2u" }}{% if grupo.descuento %} · Descuento mensual Q{{ grupo.descuento|floatformat:"2u" }}{% endif %}{% if grupo.mora %} · Mora mensual Q{{ grupo.mora|floatformat:"2u" }}{% endif %}</small>{% endif %}</td><td>Q{{ grupo.total|floatformat:"2u" }}</td></tr>{% endfor %}
     </tbody>
     <tfoot><tr><th scope="row">TOTAL</th><td>Q{{ recibo.detalle.total|floatformat:"2u" }}</td></tr></tfoot>
   </table>
+  {% if pago.saldo_restante %}<p class="pre03-payment-note">Cuota de inscripción Q{{ pago.costo_inscripcion|floatformat:"2u" }} · Saldo después de este pago Q{{ pago.saldo_restante|floatformat:"2u" }}</p>{% endif %}
   {% if copia_familia and credenciales %}
   <section class="pre03-accesos" aria-label="Entrega inicial de accesos">
     {% if credenciales.estudiante %}<p><strong>Estudiante:</strong> usuario {{ credenciales.estudiante.usuario }}{% if credenciales.estudiante.clave %} · Contraseña temporal <strong>{{ credenciales.estudiante.clave }}</strong>{% else %} · cuenta existente{% endif %}</p>{% endif %}
@@ -24,5 +25,5 @@
     <p>La contraseña inicial debe cambiarse al ingresar.</p>
   </section>
   {% endif %}
-  <p class="pre03-leyenda">Acceso al sistema: {{ direccion_sistema }}</p>
+  {% include "pagos/includes/pie_comprobante.html" with mostrar_acceso=copia_familia %}
 </article>

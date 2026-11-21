@@ -36,15 +36,13 @@
     <dl class="record-data-grid"><div><dt>Fecha de nacimiento</dt><dd>{{ estudiante_existente.fecha_nacimiento|date:"d/m/Y" }}</dd></div><div><dt>Edad</dt><dd>{{ estudiante_existente.edad }} años</dd></div><div><dt>Sexo</dt><dd>{{ estudiante_existente.get_sexo_display }}</dd></div><div><dt>Código personal</dt><dd>{{ estudiante_existente.codigo_personal|default:"Sin registrar" }}</dd></div><div class="record-data-wide"><dt>Dirección</dt><dd>{{ estudiante_existente.direccion }}</dd></div>{% if estudiante_existente.posee_telefono_propio %}<div><dt>Teléfono propio</dt><dd>{{ estudiante_existente.telefono_propio|default:"Sin registrar" }}</dd></div>{% endif %}</dl>
     <p class="field-help">Se utilizará el expediente existente, sin modificar sus datos personales.</p>
     {% else %}
-    <div data-sire-search data-url="{% url 'inscripciones:buscar_sire' %}" class="guardian-search">
-      <label for="sire-query" class="form-label">Buscar antecedente SIRE 2026</label>
-      <input id="sire-query" type="search" data-sire-query class="form-control" autocomplete="off" placeholder="Nombres, apellidos o código personal" aria-describedby="sire-search-help sire-search-status">
-      <p class="field-help" id="sire-search-help">La selección solo completa el formulario; verifica los datos antes de inscribir.</p>
-      <ul data-sire-results class="guardian-results" aria-label="Coincidencias SIRE"></ul>
-      <p data-sire-status role="status" id="sire-search-status"></p>
-    </div>
     <div class="enrollment-form-grid">
-      {% include "inscripciones/includes/campo.html" with field=form.nombres %}
+      <div data-sire-search data-url="{% url 'inscripciones:buscar_sire' %}" class="guardian-search">
+        {% include "inscripciones/includes/campo.html" with field=form.nombres %}
+        <p class="field-help" id="sire-search-help">Escribe tres caracteres en Nombres para buscar por nombre, apellido o código personal. Verifica los datos antes de inscribir.</p>
+        <ul data-sire-results class="guardian-results" aria-label="Coincidencias SIRE y expedientes"></ul>
+        <p data-sire-status role="status" id="sire-search-status"></p>
+      </div>
       {{ form.apellidos }}
       {% include "inscripciones/includes/campo.html" with field=form.primer_apellido %}
       {% include "inscripciones/includes/campo.html" with field=form.segundo_apellido %}

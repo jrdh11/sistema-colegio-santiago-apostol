@@ -5,6 +5,23 @@
   if (!form) return;
   const field = name => form.elements.namedItem(name);
   const show = (container, visible) => { if (container) container.hidden = !visible; };
+  const syncRequired = input => {
+    if (!input.name) return;
+    const label = form.querySelector(`label[for="id_${input.name}"]`);
+    if (!label) return;
+    let marker = label.querySelector(".field-required");
+    if (!marker) {
+      marker = document.createElement("span");
+      marker.className = "field-required";
+      marker.setAttribute("aria-hidden", "true");
+      marker.textContent = " *";
+      label.append(marker);
+    }
+    marker.hidden = !input.required || input.disabled;
+  };
+  form.querySelectorAll("input, select, textarea").forEach(syncRequired);
+  new MutationObserver(changes => changes.forEach(change => syncRequired(change.target)))
+    .observe(form, {subtree: true, attributes: true, attributeFilter: ["required", "disabled"]});
   ["telefono_propio", "encargado_telefono", "encargado_telefono_alternativo"].forEach(name => {
     const input = field(name);
     if (input) {
@@ -28,13 +45,20 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(today || "") || !/^\d{4}-\d{2}-\d{2}$/.test(raw || "")) {
         age.textContent = "Se calcula con la fecha de nacimiento"; return;
       }
-      if (raw > today) { age.textContent = "La fecha no puede ser futura"; return; }
       const [y, m, d] = raw.split("-").map(Number), [cy, cm, cd] = today.split("-").map(Number);
+      const entered = new Date(Date.UTC(y, m - 1, d));
+      if (entered.getUTCFullYear() !== y || entered.getUTCMonth() + 1 !== m || entered.getUTCDate() !== d) {
+        age.textContent = "Introduce una fecha válida"; return;
+      }
+      if (raw > today) { age.textContent = "La fecha no puede ser futura"; return; }
       const years = cy - y - (cm < m || cm === m && cd < d ? 1 : 0);
       age.textContent = `${years} ${years === 1 ? "año" : "años"}`;
     };
     birth.max = form.dataset.localToday || "";
-    birth.addEventListener("input", updateAge); updateAge();
+    birth.addEventListener("input", updateAge);
+    birth.addEventListener("change", updateAge);
+    form.addEventListener("sire:selected", updateAge);
+    updateAge();
   }
 
   const relationship = field("parentesco"), relationshipOther = field("especificacion_parentesco");
@@ -191,9 +215,7 @@
       updateCareers(target ? value(target.carrera) : "", target ? value(target.grado) : "", target ? value(target.jornada) : "");
       if (hint) {
         hint.hidden = false;
-        hint.textContent = target
-          ? "Grado y jornada sugeridos según SIRE 2026 y la oferta activa. Verifica la situación académica antes de inscribir."
-          : "No hay una promoción única disponible. Selecciona y verifica manualmente la oferta de 2027.";
+        hint.textContent = event.detail.recomendacion || "Selecciona y verifica manualmente la oferta de 2027.";
       }
     });
     show(form.querySelector("[data-dependent-selectors]"), true);

@@ -1,0 +1,6 @@
+{% extends "usuarios/personal/base.html" %}
+{% block title %}Permisos de usuario{% endblock %}
+{% block personal_content %}
+<header class="personal-heading"><h2>Permisos de {{ cuenta.get_full_name|default:cuenta.username }}</h2><a class="personal-button personal-quiet" href="{% url 'admin:usuarios_usuario_change' cuenta.pk %}">Volver al administrador técnico</a></header>
+{% include "usuarios/personal/includes/permisos.html" %}
+{% endblock %}

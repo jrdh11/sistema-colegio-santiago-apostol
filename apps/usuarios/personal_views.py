@@ -17,7 +17,8 @@ from apps.core.permissions import active_login_required
 
 from .caja import DelegacionCierreCaja, HabilitacionCaja, tiene_habilitacion_caja, ultima_habilitacion_caja
 from .evento_permisos import DelegacionPermisoEvento, PERMISOS_EVENTO
-from .personal_forms import ConfirmarCajaForm, ConfirmarCredencialesForm, CrearPersonalForm, DelegarCierreForm, DelegarEventoForm, EstadoPersonalForm
+from .personal_forms import ConfirmarCajaForm, ConfirmarCredencialesForm, CrearPersonalForm, DelegarCierreForm, DelegarEventoForm, EstadoPersonalForm, PermisosUnificadosForm
+from .personal_permissions import administrador_tecnico, exigir_consulta_permisos, guardar_permisos, lista_permisos
 from .personal_policy import (
     exigir_administracion_personal, exigir_habilitacion_caja, personal_autorizado,
     puede_administrar_personal, puede_delegar_cierre, puede_delegar_evento, puede_habilitar_caja, rol_personal,
@@ -50,7 +51,8 @@ def _cuenta(request, pk, operacion):
 
 
 def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caja_mensualidad=None,
-                     form_caja_evento=None, form_supervision=None, form_evento=None):
+                     form_caja_evento=None, form_supervision=None, form_evento=None, form_permisos=None):
+    grupos_permisos, editables, version = lista_permisos(request.user, cuenta)
     caja_habilitada = tiene_habilitacion_caja(cuenta)
     caja_mensualidad_habilitada = tiene_habilitacion_caja(cuenta, HabilitacionCaja.TipoCobro.MENSUALIDAD)
     ultima_evento = ultima_habilitacion_caja(cuenta,"EVENTO")
@@ -73,6 +75,8 @@ def _detalle_context(request, cuenta, form_estado=None, form_caja=None, form_caj
     ] if delegacion_eventos else []
     return _context(
         request, cuenta=cuenta, rol_cuenta=rol_personal(cuenta),
+        grupos_permisos=grupos_permisos, puede_guardar_permisos=bool(editables),
+        form_permisos=form_permisos or PermisosUnificadosForm(editables=editables, version=version),
         puede_delegar_cierre=puede_delegar_cierre(request.user, cuenta),
         puede_delegar_evento=delegacion_eventos,
         permisos_evento=permisos_evento,
@@ -158,6 +162,37 @@ def crear(request):
 def detalle(request, pk):
     cuenta = _cuenta(request, pk, "consultar")
     return render(request, "usuarios/personal/detalle.html", _detalle_context(request, cuenta))
+
+
+@active_login_required
+@never_cache
+@require_http_methods(("GET", "POST"))
+@sensitive_post_parameters()
+def permisos(request, pk):
+    cuenta = get_object_or_404(get_user_model(), pk=pk)
+    exigir_consulta_permisos(request.user, cuenta)
+    grupos, editables, version = lista_permisos(request.user, cuenta)
+    form = PermisosUnificadosForm(request.POST if request.method == "POST" else None,
+                                  editables=editables, version=version)
+    if request.method == "POST" and form.is_valid():
+        try:
+            guardar_permisos(actor=request.user, objetivo_pk=cuenta.pk,
+                             seleccion=form.cleaned_data["permisos"],
+                             version=form.cleaned_data["version"])
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            messages.success(request, "Permisos individuales actualizados.")
+            return redirect("personal:permisos" if administrador_tecnico(request.user) else "personal:detalle",
+                            pk=cuenta.pk)
+    if administrador_tecnico(request.user):
+        return render(request, "usuarios/personal/permisos.html", _context(
+            request, cuenta=cuenta, grupos_permisos=grupos, form_permisos=form,
+            puede_guardar_permisos=bool(editables), acceso_tecnico=True,
+        ), status=400 if form.errors else 200)
+    return render(request, "usuarios/personal/detalle.html",
+                  _detalle_context(request, cuenta, form_permisos=form),
+                  status=400 if form.errors else 200)
 
 
 @_personal_required("estado")

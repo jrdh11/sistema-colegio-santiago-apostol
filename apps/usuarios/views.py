@@ -6,21 +6,35 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.db import OperationalError, transaction
+from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.generic.edit import FormView
 
 from .forms import CambioPasswordObligatorioForm, LoginInstitucionalForm
 
 
+@login_required
+@csrf_protect
+@require_POST
+def actividad_sesion(request):
+    """Acuse de una interacción real enviada por la página autenticada."""
+    return HttpResponse(status=204)
+
+
 class InicioSesionView(LoginView):
     template_name = "usuarios/login.html"
     authentication_form = LoginInstitucionalForm
     redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):
+        return {**super().get_context_data(**kwargs),
+                "sesion_expirada": self.request.GET.get("sesion") == "expirada"}
 
     def get_success_url(self):
         if self.request.user.is_authenticated and self.request.user.debe_cambiar_password:
