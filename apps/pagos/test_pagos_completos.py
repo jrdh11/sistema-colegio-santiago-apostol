@@ -165,8 +165,8 @@ class PagosCompletosTests(TransactionTestCase):
         self.assertEqual(p.saldo_restante,0)
         self.assertEqual(PagoMensualidad.objects.filter(pk=viejo.pk).values().get(),evidencia)
         self.client.force_login(self.caja)
-        self.assertEqual(self.client.get(reverse("pagos:mensualidad_solicitar",args=[cuota.pk])).status_code,403)
-        self.assertEqual(self.client.post(reverse("pagos:parcialidad_cobrar",args=[s.identificador]),{}).status_code,403)
+        self.assertEqual(self.client.get(f"/pagos/mensualidad/{cuota.pk}/parcial/").status_code,404)
+        self.assertEqual(self.client.post(f"/pagos/parcialidades/{s.identificador}/cobro/",{}).status_code,404)
 
     def test_mora_reintentos_reversion_y_dos_liquidaciones_concurrentes(self):
         self.configurar()

@@ -1,6 +1,6 @@
 <article class="pre03-copy" aria-label="Copia {{ copia_titulo }}">
   <div class="pre03-copy-label">{{ copia_titulo }}</div>
-  {% include "includes/encabezado_institucional.html" with subtitulo="Comprobante de recepción" referencia=pago.referencia titulo_id=copia_id membrete_compacto=True %}
+  {% include "includes/encabezado_institucional.html" with subtitulo="Comprobante de recepción" referencia=pago.referencia titulo_id=copia_id membrete_compacto=True membrete_comprobante=True %}
   {% include "pagos/anulaciones/includes/estado.html" %}
   <dl class="pre03-identidad">
     <div><dt>Estudiante</dt><dd>{{ inscripcion.estudiante.nombre_completo }}</dd></div>

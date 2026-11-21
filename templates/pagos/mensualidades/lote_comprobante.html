@@ -1,7 +1,7 @@
 {% extends "pagos/base.html" %}
 {% load static %}
 {% block title %}Comprobante {{ referencia }}{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis03-20261121">{% endblock %}
 {% block enrollment_content %}
 <div class="enrollment-actions receipt-actions"><a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}#mensualidades">Volver al expediente</a><button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir comprobante</button></div>
 <div class="pre03-hoja">

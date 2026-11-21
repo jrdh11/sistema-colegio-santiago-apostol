@@ -1,6 +1,6 @@
 {% extends "inscripciones/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}?v=csaaj03">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}?v=csavis03-20261121">{% endblock %}
 {% block title %}Inscripción{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading">
@@ -39,7 +39,6 @@
     <div class="enrollment-form-grid">
       <div data-sire-search data-url="{% url 'inscripciones:buscar_sire' %}" class="guardian-search">
         {% include "inscripciones/includes/campo.html" with field=form.nombres %}
-        <p class="field-help" id="sire-search-help">Escribe tres caracteres en Nombres para buscar por nombre, apellido o código personal. Verifica los datos antes de inscribir.</p>
         <ul data-sire-results class="guardian-results" aria-label="Coincidencias SIRE y expedientes"></ul>
         <p data-sire-status role="status" id="sire-search-status"></p>
       </div>
@@ -87,6 +86,7 @@
       {% include "inscripciones/includes/campo.html" with field=form.establecimiento_origen %}
       {% include "inscripciones/includes/campo.html" with field=form.tipo_establecimiento %}
     </div>
+    <p class="field-help" data-sire-origin-status role="status" hidden></p>
     {{ form.verificacion_traslado }}
   </fieldset>
   <fieldset class="enrollment-panel"><legend><span class="section-number" aria-hidden="true">4</span><span class="section-label">Datos del encargado principal</span></legend>
@@ -142,4 +142,4 @@
 {{ ofertas_data|json_script:"academic-offers-data" }}
 {% endblock %}
 
-{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csarev05f1" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csarev05f1" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj04" defer></script>{% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'inscripciones/js/becas.js' %}?v=csaaj03" defer></script><script src="{% static 'inscripciones/js/registro_ux.js' %}?v=csavis03-20261121" defer></script><script src="{% static 'inscripciones/js/pago_integrado.js' %}?v=csarev05f1" defer></script><script src="{% static 'inscripciones/js/documentacion_previa.js' %}?v=csaaj04" defer></script>{% endblock %}

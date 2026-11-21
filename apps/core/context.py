@@ -11,8 +11,6 @@ from apps.usuarios.personal_policy import puede_administrar_personal
 from apps.correcciones.models import Notificacion
 from apps.correcciones.policy import es_autoridad, puede_solicitar
 from apps.pagos.mensual_models import NotificacionMensualidad
-from apps.pagos.mensual_policy import puede_autorizar_parcialidad
-from apps.pagos.policy import puede_solicitar_parcialidad
 from apps.pagos.anulacion_models import NotificacionAnulacion
 from apps.pagos.anulacion_policy import puede_autorizar_anulacion, puede_solicitar_anulacion
 from apps.pagos.caja_policy import puede_consultar_caja
@@ -55,9 +53,6 @@ def dashboard_context(request):
         "puede_ver_estado_cuenta": cuenta,
         "puede_administrar_usuarios": puede_administrar_personal(request.user, "consultar"),
         "puede_ver_bandeja_correcciones": correcciones,
-        "puede_ver_parcialidades": bool(
-            puede_autorizar_parcialidad(request.user) or puede_solicitar_parcialidad(request.user)
-        ),
         "puede_ver_anulaciones": anulaciones,
         "reportes_tabs_query": filtros_compartidos.urlencode(),
         "puede_ver_caja": puede_consultar_caja(request.user),

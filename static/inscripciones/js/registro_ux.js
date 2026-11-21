@@ -50,10 +50,6 @@
                 codigo_personal: item.codigo, cui: item.cui || "", sexo: item.sexo,
                 apellidos: ""};
               for (const [name, value] of Object.entries(values)) if (field(name)) field(name).value = value;
-              field("fecha_nacimiento")?.dispatchEvent(new Event("input", {bubbles: true}));
-              form.dispatchEvent(new CustomEvent("sire:selected", {detail: {
-                oferta: item.oferta_sugerida, recomendacion: item.recomendacion
-              }}));
               const ownSchool = field("estudia_en_colegio"), ingress = field("tipo_ingreso");
               const transfer = field("es_traslado"), firstIngress = field("primer_ingreso_escolar");
               if (transfer) transfer.checked = false;
@@ -64,6 +60,20 @@
               if (!item.estudia_en_colegio && origin) origin.value = item.establecimiento_origen || "";
               if (!item.estudia_en_colegio && originType) originType.value = item.tipo_establecimiento || "";
               origin?.dispatchEvent(new Event("input", {bubbles: true}));
+              const originStatus = form.querySelector("[data-sire-origin-status]");
+              if (originStatus) {
+                originStatus.hidden = Boolean(item.estudia_en_colegio);
+                originStatus.textContent = !item.establecimiento_origen
+                  ? "El antecedente SIRE no indica el establecimiento de origen; complétalo manualmente junto con su tipo."
+                  : !item.tipo_establecimiento
+                    ? "Verifica y completa manualmente el tipo de establecimiento de origen."
+                    : "";
+                originStatus.hidden = originStatus.hidden || !originStatus.textContent;
+              }
+              field("fecha_nacimiento")?.dispatchEvent(new Event("input", {bubbles: true}));
+              form.dispatchEvent(new CustomEvent("sire:selected", {detail: {
+                oferta: item.oferta_sugerida, recomendacion: item.recomendacion
+              }}));
               originalSurnames = item.apellidos;
               selection.value = item.seleccion; results.replaceChildren();
               status.textContent = item.revisar_apellidos

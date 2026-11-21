@@ -4,14 +4,22 @@
 <main class="container py-4">
   <h1>Precarga SIRE 2026</h1>
   {% if error %}<p role="alert" class="alert alert-danger">{{ error }}</p>{% endif %}
+  {% if aviso_lote %}<p role="status" class="alert alert-info">{{ aviso_lote }}</p>{% endif %}
   {% if not lote %}
     <form method="post" enctype="multipart/form-data">{% csrf_token %}
       <label for="archivo">Archivo XLSX o PDF SIRE 2026</label><input class="form-control" type="file" id="archivo" name="archivo" accept=".xlsx,.pdf" required>
       <button class="btn btn-primary mt-3" type="submit" name="accion" value="CARGAR">Cargar para revisión</button>
     </form>
+    {% if lotes_recientes %}<section class="mt-4" aria-labelledby="sire-lotes-title">
+      <h2 class="h5" id="sire-lotes-title">Lotes anteriores de tu cuenta</h2>
+      <ul class="list-unstyled">{% for anterior in lotes_recientes %}
+        <li class="mb-2"><a href="?lote={{ anterior.identificador }}">{{ anterior.nombre_archivo }}</a> · {{ anterior.get_estado_display }} · {{ anterior.creada_en|date:"d/m/Y H:i" }}</li>
+      {% endfor %}</ul>
+    </section>{% endif %}
   {% else %}
-    <p>Archivo: {{ lote.nombre_archivo }} · {{ lote.get_estado_display }}</p>
+    <p>Archivo: {{ lote.nombre_archivo }} · {{ lote.get_estado_display }} · <a href="?lote={{ lote.identificador }}">Enlace a este lote</a></p>
     {% if lote.estado == "BORRADOR" %}
+      {% if not lote.correspondencia %}<p class="alert alert-info">Borrador pendiente de revisar la correspondencia de columnas. Sus filas siguen conservadas.</p>{% endif %}
       {% if not pdf_fijo %}<form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ lote.identificador }}">
         <div class="row g-2">
           {% for campo in campos %}<div class="col-12 col-md-6"><label for="col-{{ campo }}">{{ campo }}</label>
@@ -47,7 +55,7 @@
           <button class="btn btn-primary mt-2" type="submit" name="accion" value="CONFIRMAR">Importar {{ total_filas }} antecedentes</button>
         </form>
       {% endif %}
-    {% else %}<p>Importados: {{ lote.importados }} · Omitidos: {{ lote.omitidos }} · Con incidencias: {{ lote.errores }}</p>{% endif %}
+    {% else %}<p>Importados: {{ lote.importados }} · Registros disponibles: {{ lote.registros.count }} · Omitidos: {{ lote.omitidos }} · Con incidencias: {{ lote.errores }}</p>{% endif %}
   {% endif %}
 </main>
 {% endblock %}

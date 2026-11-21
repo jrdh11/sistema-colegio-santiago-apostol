@@ -1,4 +1,6 @@
-<footer class="pre03-leyenda pre03-pie-institucional">
-  {% if mostrar_acceso and direccion_sistema %}<span>Acceso al sistema: {{ direccion_sistema }}</span>{% endif %}
-  <span>PREPRIMARIA · PRIMARIA · BÁSICO · DIVERSIFICADO</span>
-</footer>
+<div class="pre03-bottom">
+  {% if mostrar_acceso and direccion_sistema %}<p class="pre03-acceso-sistema">Acceso al sistema: <a href="{{ direccion_sistema }}">{{ direccion_sistema }}</a></p>{% endif %}
+  <footer class="pre03-leyenda pre03-pie-institucional">
+    <span>PREPRIMARIA · PRIMARIA · BÁSICO · DIVERSIFICADO</span>
+  </footer>
+</div>

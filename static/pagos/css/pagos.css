@@ -29,6 +29,9 @@
 .integrated-receipt .receipt-history-note { margin: .5rem 0 0; color: var(--csa-muted); font-size: .75rem; line-height: 1.4; }
 .integrated-receipt .receipt-disclaimer { margin-top: 1rem; }
 @media (max-width: 575.98px) { .payment-summary { grid-template-columns: minmax(0, 1fr); gap: 1rem; } }
+.beca-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.beca-actions .enrollment-button { flex: 0 0 auto; }
+.beca-actions form { margin: 0; }
 @media print {
   @page { size: letter; margin: 18mm; }
   .app-sidebar, .institution-topbar, .skip-link, .receipt-actions, .institution-messages, .csa-back-top { display: none !important; }

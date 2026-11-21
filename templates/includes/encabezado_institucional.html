@@ -2,6 +2,11 @@
 <header class="institution-document-heading{% if clase %} {{ clase }}{% endif %}">
   {% if identidad.logo_url %}<img class="institution-document-logo" src="{{ identidad.logo_url }}" alt="" decoding="async">{% elif membrete_compacto %}<span class="institution-document-logo-frame"><img class="institution-document-logo" src="{% static 'core/img/membrete-escudo-2026.png' %}" alt="" decoding="async"></span>{% endif %}
   <h2 class="institution-document-name" id="{{ titulo_id|default:'receipt-title' }}">{{ identidad.nombre|default:"Colegio Santiago Apóstol" }}</h2>
+  {% if membrete_comprobante %}<div class="institution-receipt-contact">
+    <span>2ª. Ave. 3-15, zona 1, Tejutla, San Marcos.</span>
+    <span>Teléfonos: 7760-0199 / 7760-0425 · WhatsApp: 5606-2969</span>
+    <span>Correo: cosantatejutla2014@gmail.com</span>
+  </div>{% endif %}
   {% if subtitulo %}<p class="institution-document-subtitle">{{ subtitulo }}</p>{% endif %}
   {% if referencia %}<span class="payment-reference institution-document-reference">{{ referencia }}</span>{% endif %}
 </header>

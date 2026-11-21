@@ -8,7 +8,6 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
@@ -18,21 +17,19 @@ from apps.core.permissions import active_login_required
 from apps.inscripciones.models import Inscripcion
 
 from .mensual_forms import (
-    AprobarParcialForm, CobroMensualForm, PrepararMensualidadesForm,
-    RechazarParcialForm, SolicitudParcialForm,
+    CobroMensualForm, PrepararMensualidadesForm,
 )
 from .anulacion_context import preparar_pago, preparar_pagos
 from .context import contexto_operativo_cobros
-from .mensual_models import Mensualidad, NotificacionMensualidad, PagoMensualidad, SolicitudParcialMensualidad
+from .mensual_models import Mensualidad, NotificacionMensualidad, PagoMensualidad
 from .mensual_policy import (
-    puede_autorizar_parcialidad, puede_consultar_mensualidades,
-    puede_generar_mensualidades, puede_ver_solicitud,
+    puede_consultar_mensualidades, puede_generar_mensualidades,
 )
 from .mensual_services import (
-    aprobar_parcialidad, confirmar_pago_mensualidad, generar_mensualidades,
-    rechazar_parcialidad, resumen_mensualidad, resumenes_inscripcion, solicitar_parcialidad,
+    confirmar_pago_mensualidad, generar_mensualidades,
+    resumen_mensualidad, resumenes_inscripcion,
 )
-from .policy import puede_registrar_mensualidad, puede_solicitar_parcialidad
+from .policy import puede_registrar_mensualidad
 
 
 SESSION_TOKENS = "csa_mensualidad_operaciones"
@@ -97,16 +94,6 @@ def _mensualidad(pk):
     ), pk=pk)
 
 
-def _solicitud(request, identificador):
-    solicitud = get_object_or_404(SolicitudParcialMensualidad.objects.select_related(
-        "solicitante", "resuelto_por", "mensualidad__inscripcion__estudiante",
-        "mensualidad__inscripcion__ciclo_escolar",
-    ), identificador=identificador)
-    if not puede_ver_solicitud(request.user, solicitud):
-        raise PermissionDenied
-    return solicitud
-
-
 def contexto_mensualidades(actor, inscripcion):
     """Lee cuentas y pagos; abrir una ficha nunca crea obligaciones."""
     if not puede_consultar_mensualidades(actor):
@@ -116,7 +103,6 @@ def contexto_mensualidades(actor, inscripcion):
         "mensualidades_filas": filas,
         "tiene_mensualidades_registradas": any(fila["mensualidad"] is not None for fila in filas),
         "puede_cobrar_mensualidades": inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and puede_registrar_mensualidad(actor),
-        "puede_solicitar_parcialidad": inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and puede_solicitar_parcialidad(actor),
         "puede_preparar_mensualidades": (
             inscripcion.estado == Inscripcion.Estado.INSCRITO
             and any(fila["mensualidad"] is None for fila in filas)
@@ -192,98 +178,6 @@ def pagar(request, pk):
 
 @active_login_required
 @never_cache
-@require_http_methods(("GET", "POST"))
-@sensitive_post_parameters()
-def solicitar(request, pk):
-    raise PermissionDenied("Solo se admiten pagos completos de mensualidades; esta operación histórica está cerrada.")
-
-
-@active_login_required
-@never_cache
-@require_GET
-def bandeja(request):
-    _exigir_consulta(request.user)
-    autoridad = puede_autorizar_parcialidad(request.user)
-    if not autoridad and not puede_registrar_mensualidad(request.user):
-        raise PermissionDenied
-    solicitudes = SolicitudParcialMensualidad.objects.select_related(
-        "mensualidad__inscripcion__estudiante", "mensualidad__inscripcion__ciclo_escolar", "solicitante",
-    )
-    if not autoridad:
-        solicitudes = solicitudes.filter(solicitante=request.user)
-    estado = request.GET.get("estado", "PENDIENTE")
-    if estado:
-        solicitudes = solicitudes.filter(estado=estado) if estado in SolicitudParcialMensualidad.Estado.values else solicitudes.none()
-    pagina = Paginator(solicitudes.order_by("-fecha_solicitud", "-pk"), 25).get_page(request.GET.get("page"))
-    query = request.GET.copy()
-    query.pop("page", None)
-    return render(request, "pagos/mensualidades/bandeja.html", _context(
-        request, modulo_actual="parcialidades", page_obj=pagina, estado=estado,
-        estados=SolicitudParcialMensualidad.Estado.choices, pagination_query=query.urlencode(),
-    ))
-
-
-def _render_detalle(request, solicitud, form_aprobar=None, form_rechazar=None):
-    puede_resolver = puede_cobrar = False
-    return render(request, "pagos/mensualidades/detalle.html", _context(
-        request, modulo_actual="parcialidades", solicitud=solicitud,
-        mensualidad=solicitud.mensualidad, inscripcion=solicitud.mensualidad.inscripcion,
-        resumen=resumen_mensualidad(solicitud.mensualidad), puede_resolver=puede_resolver,
-        puede_cobrar_parcial=puede_cobrar,
-        autorizacion_caducada=solicitud.estado == "APROBADA" and solicitud.vigente_hasta and solicitud.vigente_hasta <= timezone.now(),
-        form_aprobar=form_aprobar or AprobarParcialForm(auto_id="id_aprobar_%s"),
-        form_rechazar=form_rechazar or RechazarParcialForm(auto_id="id_rechazar_%s"),
-    ))
-
-
-@active_login_required
-@never_cache
-@require_GET
-def detalle(request, identificador):
-    return _render_detalle(request, _solicitud(request, identificador))
-
-
-@active_login_required
-@never_cache
-@require_POST
-@sensitive_post_parameters()
-def aprobar(request, identificador):
-    raise PermissionDenied("Solo se admiten pagos completos de mensualidades; esta operación histórica está cerrada.")
-
-
-@active_login_required
-@never_cache
-@require_POST
-@sensitive_post_parameters()
-def rechazar(request, identificador):
-    if not puede_autorizar_parcialidad(request.user):
-        raise PermissionDenied
-    solicitud = _solicitud(request, identificador)
-    if solicitud.solicitante_id == request.user.pk:
-        raise PermissionDenied
-    form = RechazarParcialForm(request.POST, auto_id="id_rechazar_%s")
-    _validar_envio(request, form)
-    if form.is_valid():
-        try:
-            rechazar_parcialidad(actor=request.user, solicitud=solicitud, observaciones=form.cleaned_data["observaciones"])
-        except ValidationError as error:
-            _error(form, error)
-        else:
-            messages.success(request, "Solicitud rechazada.")
-            return redirect("pagos:parcialidad_detalle", identificador=solicitud.identificador)
-    return _render_detalle(request, solicitud, form_rechazar=form)
-
-
-@active_login_required
-@never_cache
-@require_http_methods(("GET", "POST"))
-@sensitive_post_parameters()
-def cobrar_parcial(request, identificador):
-    raise PermissionDenied("Solo se admiten pagos completos de mensualidades; esta operación histórica está cerrada.")
-
-
-@active_login_required
-@never_cache
 @require_GET
 def historial(request, pk):
     _exigir_consulta(request.user)
@@ -296,7 +190,6 @@ def historial(request, pk):
         resumen=resumen_mensualidad(mensualidad),
         page_obj=pagina,
         puede_cobrar=mensualidad.inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and not mensualidad.suspension_retiro_id and puede_registrar_mensualidad(request.user),
-        puede_solicitar=mensualidad.inscripcion.estado in (Inscripcion.Estado.INSCRITO, Inscripcion.Estado.RETIRADO) and not mensualidad.suspension_retiro_id and puede_solicitar_parcialidad(request.user),
     ))
 
 

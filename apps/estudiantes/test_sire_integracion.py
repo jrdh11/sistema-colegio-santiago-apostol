@@ -1,10 +1,12 @@
 """Precarga y sugerencias SIRE con identidades y base de datos ficticias."""
 
-from io import StringIO
+from io import BytesIO, StringIO
+import hashlib
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -12,7 +14,7 @@ from django.urls import reverse
 from apps.academico.models import Jornada, OfertaAcademica, TarifaAcademica
 from apps.core.role_catalog import ACADEMIC_COORDINATION
 from apps.estudiantes.models import Estudiante, ImportacionSIRE, RegistroSIRE
-from apps.estudiantes.sire import evaluar_filas, validar_seleccion
+from apps.estudiantes.sire import confirmar_importacion, evaluar_filas, validar_seleccion
 from apps.estudiantes.sire_grados import dividir_apellidos, nombre_presentacion, procedencia_y_sugerencia
 
 
@@ -91,6 +93,65 @@ class PrecargaIntegradaTests(TestCase):
         registro = RegistroSIRE.objects.create(importacion=lote, fila=2, datos=datos,
             codigo_personal=datos["codigo_personal"])
         return lote, registro
+
+    def _xlsx_ficticio(self):
+        from openpyxl import Workbook
+
+        libro = Workbook()
+        hoja = libro.active
+        hoja.append(["Nombres", "Apellidos", "Código", "Fecha", "Sexo", "Nivel", "Grado", "Ciclo", "Establecimiento"])
+        hoja.append(["MARTA", "LÓPEZ GARCÍA", "VIS001", "2018-03-04", "MUJER", "Primaria", "PRIMERO", "2026", "Escuela externa ficticia"])
+        salida = BytesIO()
+        libro.save(salida)
+        return salida.getvalue()
+
+    def test_recupera_borrador_propio_sin_releer_ni_duplicar_archivo(self):
+        contenido = self._xlsx_ficticio()
+        lote = ImportacionSIRE.objects.create(nombre_archivo="precarga-ficticia.xlsx",
+            sha256=hashlib.sha256(contenido).hexdigest(), creada_por=self.actor,
+            encabezados=["Nombres", "Apellidos"], filas=[{"fila": 2, "valores": ["MARTA", "LÓPEZ GARCÍA"]}],
+            correspondencia={"nombres": 0, "apellidos_originales": 1})
+        self.client.force_login(self.actor)
+        url = reverse("inscripciones:importar_sire")
+        self.assertContains(self.client.get(url), f"?lote={lote.identificador}")
+        respuesta = self.client.post(url, {"accion": "CARGAR", "archivo": SimpleUploadedFile("otra-copia.xlsx", contenido)})
+        self.assertEqual(respuesta.context["lote"].pk, lote.pk)
+        self.assertContains(respuesta, "Se recuperó el borrador existente")
+        self.assertEqual(respuesta.context["total_filas"], 1)
+        self.assertEqual(ImportacionSIRE.objects.count(), 1)
+
+        ajeno = get_user_model().objects.create_user(username="sire_ajeno_ficticio")
+        ajeno.groups.add(Group.objects.get(name=ACADEMIC_COORDINATION))
+        self.client.force_login(ajeno)
+        respuesta = self.client.post(url, {"accion": "CARGAR", "archivo": SimpleUploadedFile("copia.xlsx", contenido)})
+        self.assertContains(respuesta, "No se pudo crear un lote con este archivo")
+        self.assertNotContains(respuesta, "precarga-ficticia.xlsx")
+        self.assertEqual(self.client.get(url, {"lote": lote.identificador}).status_code, 404)
+
+    def test_confirmado_se_consulta_sin_duplicar_y_conserva_origen_xlsx(self):
+        contenido = self._xlsx_ficticio()
+        encabezados = ["Nombres", "Apellidos", "Código", "Fecha", "Sexo", "Nivel", "Grado", "Ciclo", "Establecimiento"]
+        lote = ImportacionSIRE.objects.create(nombre_archivo="sire-ficticio.xlsx",
+            sha256=hashlib.sha256(contenido).hexdigest(), creada_por=self.actor,
+            encabezados=encabezados,
+            filas=[{"fila": 2, "valores": ["MARTA", "LÓPEZ GARCÍA", "VIS001", "2018-03-04", "MUJER", "Primaria", "PRIMERO", "2026", "Escuela externa ficticia"]}],
+            correspondencia={"nombres": 0, "apellidos_originales": 1, "codigo_personal": 2,
+                "fecha_nacimiento": 3, "sexo": 4, "nivel_2026": 5, "grado_2026": 6,
+                "ciclo_procedencia": 7, "establecimiento_2026": 8})
+        confirmar_importacion(lote, self.actor)
+        registro = RegistroSIRE.objects.get(importacion=lote)
+        self.assertEqual(registro.datos["establecimiento_2026"], "Escuela externa ficticia")
+        self.client.force_login(self.actor)
+        url = reverse("inscripciones:importar_sire")
+        respuesta = self.client.post(url, {"accion": "CARGAR", "archivo": SimpleUploadedFile("sire-ficticio.xlsx", contenido)})
+        self.assertEqual(respuesta.context["lote"].pk, lote.pk)
+        self.assertContains(respuesta, "El archivo ya fue confirmado")
+        self.assertContains(respuesta, "Registros disponibles: 1")
+        self.assertEqual(ImportacionSIRE.objects.count(), 1)
+        encontrado = self.client.get(reverse("inscripciones:buscar_sire"),
+            {"q": "VIS001", "token": "ficticio"}).json()["resultados"][0]
+        self.assertEqual(encontrado["establecimiento_origen"], "Escuela externa ficticia")
+        self.assertEqual(encontrado["tipo_establecimiento"], "")
 
     def test_busqueda_apellidos_cui_procedencia_y_oferta_activa(self):
         datos = {"nombres": "MARÍA JOSÉ", "apellidos_originales": "LÓPEZ GARCÍA",

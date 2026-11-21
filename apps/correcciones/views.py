@@ -275,7 +275,6 @@ def notificaciones(request):
     ).in_bulk(field_name="identificador")
     fuentes = {
         "correccion": (correcciones, puede_ver_solicitud, "correcciones:detalle", "correcciones:leer_notificacion"),
-        "mensualidad": (parcialidades, puede_ver_parcialidad, "pagos:parcialidad_detalle", "pagos:mensualidad_notificacion_leer"),
         "anulacion": (anulaciones, puede_ver_anulacion, "pagos:anulacion_detalle", "pagos:anulacion_notificacion_leer"),
     }
     for aviso in page_obj:
@@ -283,6 +282,15 @@ def notificaciones(request):
             cierre = cierres.get(aviso["solicitud_uuid"])
             aviso["url_solicitud"] = reverse("pagos:caja_estado") if cierre is not None else None
             aviso["url_leer"] = None
+            continue
+        if aviso["origen"] == "mensualidad":
+            solicitud = parcialidades.get(aviso["solicitud_uuid"])
+            aviso["url_solicitud"] = (
+                reverse("pagos:mensualidad_historial", kwargs={"pk": solicitud.mensualidad_id})
+                if solicitud is not None and puede_ver_parcialidad(request.user, solicitud)
+                else None
+            )
+            aviso["url_leer"] = reverse("pagos:mensualidad_notificacion_leer", kwargs={"pk": aviso["pk"]})
             continue
         registros, consultar, ruta_detalle, ruta_leer = fuentes[aviso["origen"]]
         solicitud = registros.get(aviso["solicitud_uuid"])

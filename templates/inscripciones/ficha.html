@@ -1,6 +1,6 @@
 {% extends "inscripciones/base.html" %}
 {% load static %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'documentacion/css/documentacion.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/mensualidades.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/anulaciones.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'documentacion/css/documentacion.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/pagos.css' %}?v=csavis03-20261121"><link rel="stylesheet" href="{% static 'pagos/css/mensualidades.css' %}"><link rel="stylesheet" href="{% static 'pagos/css/anulaciones.css' %}">{% endblock %}
 {% block title %}Expediente de {{ estudiante.nombre_completo }}{% endblock %}
 {% block enrollment_content %}
 <header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'inscripciones:listado' %}">Volver a inscripciones</a><h2>Expediente estudiantil</h2></div><div class="enrollment-actions"><span class="enrollment-status{% if inscripcion.estado == 'INSCRITO' %} enrollment-status-enrolled{% endif %}">{% if inscripcion.estado == 'PREINSCRITO' %}Histórico sin formalizar{% else %}{{ inscripcion.get_estado_display }}{% endif %}</span>{% if puede_solicitar_correccion and inscripcion.estado != 'PREINSCRITO' %}<a class="enrollment-button enrollment-button-primary" href="{% url 'correcciones:solicitar' inscripcion.pk %}">Solicitar corrección</a>{% endif %}</div></header>

@@ -102,6 +102,13 @@
   const offer = field("oferta"), journey = field("jornada"), level = field("nivel"), career = field("carrera"), grade = field("grado");
   let offers;
   try { offers = source ? JSON.parse(source.textContent) : []; } catch { offers = []; }
+  form.addEventListener("sire:selected", event => {
+    const hint = document.getElementById("sire-academic-hint");
+    if (hint) {
+      hint.hidden = false;
+      hint.textContent = event.detail.recomendacion || "Selecciona y verifica manualmente la oferta de 2027.";
+    }
+  });
   const paymentMode = field("modalidad_pago"), initialAmount = field("monto_pago");
   const paymentRemaining = document.getElementById("initial-payment-remaining"), paymentTotal = document.getElementById("initial-payment-total");
   const cents = raw => {
@@ -210,13 +217,8 @@
     journey.addEventListener("change", updateOffer);
     form.addEventListener("sire:selected", event => {
       const target = offers.find(item => String(item.id) === String(event.detail.oferta) && item.ciclo.anio === 2027);
-      const hint = document.getElementById("sire-academic-hint");
       level.value = target ? value(target.nivel) : "";
       updateCareers(target ? value(target.carrera) : "", target ? value(target.grado) : "", target ? value(target.jornada) : "");
-      if (hint) {
-        hint.hidden = false;
-        hint.textContent = event.detail.recomendacion || "Selecciona y verifica manualmente la oferta de 2027.";
-      }
     });
     show(form.querySelector("[data-dependent-selectors]"), true);
     show(form.querySelector("[data-offer-fallback]"), false);

@@ -8,7 +8,7 @@ from datetime import date, datetime
 from django.core.exceptions import ValidationError
 from django.core import signing
 from django.core.paginator import Paginator
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -300,6 +300,7 @@ def validar_seleccion(*, actor, seleccion, token, datos):
 def importar(request):
     importacion = None
     error = ""
+    aviso_lote = ""
     pagina_destino = None
     referencia = request.GET.get("lote") or request.POST.get("lote")
     if referencia:
@@ -314,16 +315,30 @@ def importar(request):
                 contenido = archivo.read(MAX_BYTES + 1)
                 if len(contenido) > MAX_BYTES:
                     raise ValidationError("El archivo excede 5 MiB.")
-                archivo.seek(0)
-                es_pdf = archivo.name.lower().endswith(".pdf")
-                encabezados, filas = (leer_pdf_sire(archivo, max_bytes=MAX_BYTES, max_filas=MAX_FILAS)
-                                      if es_pdf else leer_xlsx(archivo))
                 huella = hashlib.sha256(contenido).hexdigest()
-                if ImportacionSIRE.objects.filter(sha256=huella).exists():
-                    raise ValidationError("Este archivo ya fue cargado; revisa su lote anterior.")
-                importacion = ImportacionSIRE.objects.create(nombre_archivo=archivo.name[:255],
-                    sha256=huella, encabezados=encabezados, filas=filas, creada_por=request.user,
-                    correspondencia=CORRESPONDENCIA_PDF if es_pdf else {})
+                importacion = ImportacionSIRE.objects.filter(sha256=huella).first()
+                if importacion and importacion.creada_por_id != request.user.pk:
+                    importacion = None
+                    raise ValidationError("No se pudo crear un lote con este archivo. Solicita revisión autorizada.")
+                if importacion:
+                    aviso_lote = ("Se recuperó el borrador existente para continuar la revisión." if importacion.estado == "BORRADOR"
+                                  else "El archivo ya fue confirmado; consulta el estado de su lote.")
+                else:
+                    archivo.seek(0)
+                    es_pdf = archivo.name.lower().endswith(".pdf")
+                    encabezados, filas = (leer_pdf_sire(archivo, max_bytes=MAX_BYTES, max_filas=MAX_FILAS)
+                                          if es_pdf else leer_xlsx(archivo))
+                    try:
+                        with transaction.atomic():
+                            importacion = ImportacionSIRE.objects.create(nombre_archivo=archivo.name[:255],
+                                sha256=huella, encabezados=encabezados, filas=filas, creada_por=request.user,
+                                correspondencia=CORRESPONDENCIA_PDF if es_pdf else {})
+                    except IntegrityError as exc:
+                        importacion = ImportacionSIRE.objects.filter(sha256=huella, creada_por=request.user).first()
+                        if not importacion:
+                            raise ValidationError("No se pudo crear un lote con este archivo. Solicita revisión autorizada.") from exc
+                        aviso_lote = ("Se recuperó el borrador existente para continuar la revisión." if importacion.estado == "BORRADOR"
+                                      else "El archivo ya fue confirmado; consulta el estado de su lote.")
             elif accion == "MAPEAR" and importacion and importacion.estado == "BORRADOR" and not importacion.nombre_archivo.lower().endswith(".pdf"):
                 propuesta = {campo: request.POST.get(campo, "") for campo in CAMPOS}
                 correspondencia = validar_correspondencia(importacion.encabezados, propuesta)
@@ -359,7 +374,9 @@ def importar(request):
     muestra = pagina_obj.object_list if pagina_obj else []
     return render(request, "estudiantes/importar_sire.html", {
         "lote": importacion, "campos": CAMPOS, "muestra": muestra, "pagina_obj": pagina_obj,
-        "total_filas": len(evaluados), "error": error,
+        "total_filas": len(evaluados), "error": error, "aviso_lote": aviso_lote,
+        "lotes_recientes": ImportacionSIRE.objects.filter(creada_por=request.user).order_by("-creada_en")[:20]
+            if not importacion else (),
         "pdf_fijo": bool(importacion and importacion.nombre_archivo.lower().endswith(".pdf")),
         "conteo_omitidos": sum(f["omitido"] for f in evaluados),
         "conteo_incidencias": sum(bool(f["incidencias"]) and not f["omitido"] for f in evaluados),
