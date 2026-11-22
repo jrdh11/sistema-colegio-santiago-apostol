@@ -1,11 +1,20 @@
-<dl class="caja-summary">
+{% if resumen_compacto and not datos.es_direccion and not es_direccion_caja %}
+<dl class="caja-summary caja-summary-operativa">
+  <div><dt>Mis cobros de hoy</dt><dd>Q{{ datos.mis_ingresos_dia|floatformat:"2u" }}</dd></div>
+  <div class="caja-summary-main"><dt>Efectivo esperado en Caja General (caja compartida)</dt><dd>Q{{ datos.efectivo_esperado|floatformat:"2u" }}</dd></div>
+</dl>
+<details class="caja-summary-detail"><summary>Ver detalle de caja</summary>
+{% endif %}
+<dl class="caja-summary{% if resumen_compacto and not datos.es_direccion and not es_direccion_caja %} caja-summary-secondary{% endif %}">
   <div><dt>Fondo inicial trasladado</dt><dd>Q{{ datos.fondo_inicial|floatformat:"2u" }}</dd></div>
+  {% if not resumen_compacto or datos.es_direccion or es_direccion_caja %}
   {% if datos.es_direccion or es_direccion_caja %}
     <div><dt>{% if datos.es_periodo %}Ingresos acumulados del período{% else %}Ingresos de la jornada{% endif %}</dt><dd>Q{{ datos.ingresos_brutos|floatformat:"2u" }}</dd></div>
   {% else %}
     <div><dt>Mis ingresos del día</dt><dd>Q{{ datos.mis_ingresos_dia|floatformat:"2u" }}</dd></div>
   {% endif %}
   <div class="caja-summary-main"><dt>Efectivo esperado de la caja compartida</dt><dd>Q{{ datos.efectivo_esperado|floatformat:"2u" }}</dd></div>
+  {% endif %}
   <div><dt>Inscripciones{% if not datos.es_direccion and not es_direccion_caja %} cobradas por mí hoy{% endif %}</dt><dd>Q{{ datos.ingresos_inscripcion|floatformat:"2u" }}</dd></div>
   <div><dt>Mensualidades{% if not datos.es_direccion and not es_direccion_caja %} cobradas por mí hoy{% endif %}</dt><dd>Q{{ datos.ingresos_mensualidad|floatformat:"2u" }}</dd></div>
   <div><dt>Cuotas extraordinarias / eventos{% if not datos.es_direccion and not es_direccion_caja %} cobrados por mí hoy{% endif %}</dt><dd>Q{{ datos.ingresos_evento|default:0|floatformat:"2u" }}</dd></div>
@@ -20,4 +29,8 @@
   {% endif %}
   {% if datos.ultima_operacion %}<div><dt>Última operación visible</dt><dd class="caja-last-operation">{{ datos.ultima_operacion|date:"d/m/Y H:i" }}</dd></div>{% endif %}
 </dl>
-{% if datos.ultimo_arqueo.diferencia or datos.arqueo.diferencia %}<p class="field-help caja-summary-note">La diferencia corresponde a la caja compartida; no se atribuye a un cajero.</p>{% endif %}
+{% if resumen_compacto and not datos.es_direccion and not es_direccion_caja %}</details>{% endif %}
+{% if datos.ultimo_arqueo.diferencia or datos.arqueo.diferencia %}
+  {% if resumen_compacto and not datos.es_direccion and not es_direccion_caja %}<p class="caja-notice caja-summary-note">Diferencia del arqueo de la caja compartida: Q{% if datos.ultimo_arqueo.diferencia %}{{ datos.ultimo_arqueo.diferencia|floatformat:"2u" }}{% else %}{{ datos.arqueo.diferencia|floatformat:"2u" }}{% endif %}. Revisa el detalle del conteo.</p>
+  {% else %}<p class="field-help caja-summary-note">La diferencia corresponde a la caja compartida; no se atribuye a un cajero.</p>{% endif %}
+{% endif %}

@@ -50,6 +50,7 @@
 .dash-section-heading h3, .dash-quick-section h3 { margin: 0; font-size: 1rem; font-weight: 700; }
 .dash-section-heading p { margin: .2rem 0 0; color: #52617b; font-size: .79rem; }
 .dash-finance-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0 0; }
+.dash-finance-values-institutional { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dash-finance-values > div { min-width: 0; padding: .35rem .7rem; border-left: 2px solid #d1dae8; }
 .dash-finance-values dt { color: #52617b; font-size: .76rem; }
 .dash-finance-values dd { margin: .15rem 0 0; font-size: 1.12rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

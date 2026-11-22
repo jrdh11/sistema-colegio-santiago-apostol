@@ -6,6 +6,7 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
 from django.core.paginator import Paginator
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -21,7 +22,7 @@ from apps.core.permissions import active_login_required
 from .caja_forms import (
     AperturaCajaForm, ArqueoCierreUnificadoForm, CompletarSolicitudCierreForm,
     CierreCajaForm, FiltrosCajaForm, RangoCajaForm,
-    DecisionCierreForm, CancelarCierreForm, CorteCajaForm, RetiroCajaForm,
+    DecisionCierreForm, CancelarCierreForm, CorteCajaForm,
     EvidenciaDepositoForm, AutorizacionFondoForm,
 )
 from .caja_models import ArqueoCaja, JornadaCaja, MovimientoCaja
@@ -35,7 +36,7 @@ from .caja_services import (
     registrar_arqueo_y_solicitar_cierre,
     solicitar_cierre_caja, cancelar_procedimiento_cierre, rechazar_cierre_caja, fondo_apertura_propuesto,
 )
-from .caja_control_services import datos_corte, registrar_corte_con_retiro, registrar_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
+from .caja_control_services import datos_corte, registrar_corte_con_retiro, registrar_evidencia_deposito, autorizar_fondo_excepcional, FONDO_MINIMO
 
 
 SESSION_TOKENS = "csa_caja_general_operaciones"
@@ -548,34 +549,7 @@ def corte(request, pk):
 @require_http_methods(("GET", "POST"))
 @sensitive_post_parameters()
 def retiro(request, pk):
-    if not puede_abrir_caja(request.user):
-        raise PermissionDenied
-    jornada = _jornada(request, pk)
-    resumen = resumen_jornada(actor=request.user, jornada=jornada)
-    form = RetiroCajaForm(request.POST if request.method == "POST" else None,
-                          initial={"token_operacion": _emitir_token(request, "RETIRO", jornada)} if request.method == "GET" else None)
-    if request.method == "POST":
-        _validar_envio(request, form)
-        if not _token_valido(request, request.POST.get("token_operacion"), "RETIRO", jornada):
-            form.add_error(None, "Actualiza el formulario de retiro.")
-        if form.is_valid():
-            try:
-                registrar_retiro(
-                    actor=request.user, jornada=jornada, tipo="DEPOSITO",
-                    monto=form.cleaned_data["monto"], destinatario=form.cleaned_data["destinatario"],
-                    referencia="", motivo="Retiro bancario independiente",
-                    observaciones=form.cleaned_data["observaciones"],
-                    token_operacion=form.cleaned_data["token_operacion"],
-                    confirmado=form.cleaned_data["confirmado"],
-                )
-            except ValidationError as error:
-                form.add_error(None, error.messages)
-            else:
-                messages.success(request, "Retiro para depósito bancario registrado.")
-                return redirect("pagos:caja_estado")
-    return render(request, "pagos/caja/accion.html", _context(request, jornada=jornada, form=form,
-                  titulo="Retiro para depósito bancario", boton="Registrar retiro", resumen=resumen,
-                  disponible=max(resumen["efectivo_esperado"] - FONDO_MINIMO, 0)))
+    raise Http404("El retiro independiente ya no está disponible.")
 
 
 @active_login_required

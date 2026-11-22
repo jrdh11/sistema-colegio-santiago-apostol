@@ -1,7 +1,7 @@
 {% extends "dashboard_base.html" %}
 {% load static finanzas %}
 {% block title %}Panel principal{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}?v=csarev04c3a">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/css/dashboard-indicadores.css' %}?v=csaaj11b">{% endblock %}
 {% block content %}
 {% if puede_abrir_familia %}<form method="post" action="{% url 'usuarios:cambiar_contexto' %}">{% csrf_token %}<input type="hidden" name="contexto" value="FAMILIA"><button type="submit" class="btn dash-button">Cambiar a Padre/Encargado</button></form>{% endif %}
 {% if notificaciones_no_leidas %}<div class="dash-notification" role="status"><span><strong>{{ notificaciones_no_leidas }}</strong> aviso{{ notificaciones_no_leidas|pluralize }} pendiente{{ notificaciones_no_leidas|pluralize }}</span><a href="{% url 'correcciones:notificaciones' %}">Ver notificaciones</a></div>{% endif %}
@@ -39,8 +39,8 @@
   </div>
   {% endif %}
   {% if indicadores.finanzas %}<section class="dash-compact-section" aria-labelledby="dash-finance-title">
-    <div class="dash-section-heading"><h3 id="dash-finance-title">{% if indicadores.finanzas.propia %}Mi recaudación{% else %}Recaudación y saldos{% endif %}</h3></div>
-    <dl class="dash-finance-values">{% for nombre, valor in indicadores.finanzas.resumen %}<div><dt>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>
+    {% if not indicadores.finanzas.propia %}<div class="dash-section-heading"><h3 id="dash-finance-title">Recaudación y saldos</h3></div>{% endif %}
+    <dl class="dash-finance-values{% if not indicadores.finanzas.propia %} dash-finance-values-institutional{% endif %}">{% for nombre, valor in indicadores.finanzas.resumen %}<div><dt{% if indicadores.finanzas.propia %} id="dash-finance-title"{% endif %}>{{ nombre }}</dt><dd>{{ valor|valor_financiero }}</dd></div>{% endfor %}</dl>
   </section>{% endif %}
   {% if indicadores.error_financiero %}<p class="dash-error" role="alert">{{ indicadores.error_financiero }}</p>{% endif %}
   {% if indicadores.caja %}<section class="dash-compact-section dash-cash" aria-labelledby="dash-cash-title">

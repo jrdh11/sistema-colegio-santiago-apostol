@@ -1,6 +1,6 @@
 """Cinco verificaciones de indicadores reales con datos exclusivamente aislados."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 import uuid
@@ -19,6 +19,7 @@ from apps.inscripciones import test_reportes as academico_apoyo
 from apps.pagos import test_reportes_financieros as financiero_apoyo
 from apps.pagos.caja_models import ArqueoCaja, JornadaCaja, MovimientoCaja
 from apps.pagos.caja_services import registrar_arqueo
+from apps.pagos import evento_services
 from apps.pagos.custodia_services import confirmar_control, iniciar_control
 from apps.pagos.mensual_models import Mensualidad
 from apps.pagos.reportes_financieros import FiltrosFinancierosForm, construir_reporte
@@ -104,17 +105,19 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
         revertido = self.pago(registro, "2.03"); self.anular(revertido)
         respuesta = self.panel(); datos = respuesta.context["indicadores"]
         importes = dict(datos["finanzas"]["tarjetas"])
+        resumen_dashboard = datos["finanzas"]["resumen"]
+        self.assertEqual([nombre for nombre, _ in resumen_dashboard], ["Neto académico vigente", "Mensualidades pendientes"])
+        self.assertNotContains(respuesta, "Saldo de inscripción")
         filtro = FiltrosFinancierosForm({"ciclo_escolar": str(registro.ciclo_escolar_id)}, actor=self.direccion, apartado="recaudacion")
         reporte = construir_reporte(actor=self.direccion, apartado="recaudacion", filtros=filtro)
         self.assertEqual(importes["Inscripciones recibidas"], dict(reporte["resumen"])["Inscripciones"])
         self.assertEqual(importes["Neto académico vigente"], dict(reporte["resumen"])["Neto académico vigente"])
-        self.assertEqual(importes["Saldo de inscripción"], Decimal("248.70"))
-        self.assertEqual(importes["Saldo mensual habilitado"], Decimal("1260.00"))
+        self.assertEqual(importes["Mensualidades pendientes"], Decimal("1260.00"))
         self.assertEqual(importes["Neto académico vigente"], Decimal("141.30"))
-        for apartado, clave, tarjeta in (("inscripciones", "Saldo pendiente", "Saldo de inscripción"), ("mensualidades", "Saldo habilitado pendiente", "Saldo mensual habilitado")):
+        for apartado, clave, esperado in (("inscripciones", "Saldo pendiente", Decimal("248.70")), ("mensualidades", "Saldo habilitado pendiente", importes["Mensualidades pendientes"])):
             filtro = FiltrosFinancierosForm({"ciclo_escolar": str(registro.ciclo_escolar_id)}, actor=self.direccion, apartado=apartado)
             informe = construir_reporte(actor=self.direccion, apartado=apartado, filtros=filtro)
-            self.assertEqual(importes[tarjeta], dict(informe["resumen"])[clave])
+            self.assertEqual(esperado, dict(informe["resumen"])[clave])
         with CaptureQueriesContext(connection) as corto:
             self.client.get(reverse("core:dashboard"))
         for indice in range(4):
@@ -126,6 +129,7 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
 
     def test_roles_no_reciben_cifras_financieras_ajenas_y_conservan_el_dashboard_docente(self):
         asegurar_jornada_pruebas(actor=self.direccion)
+        self.assertEqual(dict(self.panel(self.caja).context["indicadores"]["finanzas"]["resumen"])["Mi recaudación de hoy"], Decimal("0.00"))
         registro = self.registrar(); self.pago(registro, "41.37"); self.pago(registro, "17.09", self.otra_caja)
         for actor in (self.coordinacion, self.sin_caja):
             with patch("apps.core.dashboard_services.resumen_financiero_ciclo", side_effect=AssertionError("No debe consultar finanzas")):
@@ -134,10 +138,14 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
             self.assertIsNone(respuesta.context["indicadores"]["caja"])
             self.assertNotContains(respuesta, "41.37"); self.assertNotContains(respuesta, "58.46")
         respuesta = self.panel(self.caja)
-        self.assertEqual(dict(respuesta.context["indicadores"]["finanzas"]["tarjetas"])["Inscripciones recibidas"], Decimal("41.37"))
+        self.assertEqual(dict(respuesta.context["indicadores"]["finanzas"]["resumen"])["Mi recaudación de hoy"], Decimal("41.37"))
         self.assertNotContains(respuesta, "58.46"); self.assertNotContains(respuesta, "Saldo de inscripción")
+        otro_ciclo = CicloEscolar.objects.create(anio=2028)
+        self.assertEqual(dict(self.panel(self.caja, ciclo_escolar=otro_ciclo.pk).context["indicadores"]["finanzas"]["resumen"])["Mi recaudación de hoy"], Decimal("41.37"))
+        with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=1)):
+            self.assertEqual(dict(self.panel(self.caja).context["indicadores"]["finanzas"]["resumen"])["Mi recaudación de hoy"], Decimal("0.00"))
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=False, tipo_cobro="MENSUALIDAD")
-        self.assertNotContains(self.panel(self.caja), "Mensualidades recibidas")
+        self.assertNotContains(self.panel(self.caja), "Neto académico propio")
         permiso = Permission.objects.get(content_type__app_label="usuarios", codename="consultar_pagos")
         self.docente.user_permissions.add(permiso)
         for actor in (self.docente, self.tecnico):
@@ -169,6 +177,7 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
     def test_caja_real_independiente_del_ciclo_alertas_y_consulta_sin_escrituras(self):
         asegurar_jornada_pruebas(actor=self.direccion)
         registro = self.registrar(); pago = self.pago(registro, "10.00"); self.anular(pago)
+        self.assertEqual(dict(self.panel(self.caja).context["indicadores"]["finanzas"]["resumen"])["Mi recaudación de hoy"], Decimal("10.00"))
         jornada = JornadaCaja.objects.get()
         control, _ = iniciar_control(actor=self.caja, jornada=jornada, token_operacion=uuid.uuid4())
         confirmar_control(actor=self.caja, operacion=control, desglose=cantidades_para_arqueo_pruebas("11.00"), confirmado=True, token_operacion=uuid.uuid4(), observaciones="Sobrante ficticio para revisión")
@@ -188,3 +197,35 @@ class DashboardIndicadoresTests(RegistroHTTPBase):
             self.assertTrue(self.panel().context["indicadores"]["caja"]["fuera_fecha"])
         self.assertIn("no-store", respuesta["Cache-Control"])
         self.assertEqual(self.client.post(reverse("core:dashboard")).status_code, 405)
+
+    def test_requisitos_documentales_no_aparecen_en_menu_de_direccion(self):
+        self.assertNotContains(self.panel(self.direccion), "Requisitos documentales")
+        self.assertContains(self.panel(self.coordinacion), "Requisitos documentales")
+
+    def test_recaudacion_de_hoy_incluye_inscripcion_mensualidad_y_evento(self):
+        asegurar_jornada_pruebas(actor=self.direccion)
+        registro = self.registrar(nombres="Cobros diarios ficticios")
+        inscripcion = self.pago(registro, str(registro.costo_inscripcion))
+        mensualidad = self.mes(registro)
+        permisos = Permission.objects.filter(
+            content_type__app_label="usuarios", codename__in=(
+                "crear_eventos", "publicar_eventos", "registrar_participacion_evento",
+            ),
+        )
+        self.coordinacion.user_permissions.add(*permisos)
+        evento = evento_services.guardar(actor=self.coordinacion, datos={
+            "nombre": "Actividad ficticia", "descripcion": "Solo pruebas",
+            "ciclo": registro.ciclo_escolar, "fecha_evento": None,
+            "fecha_limite": date(2027, 3, 10), "monto": "50.00",
+            "modalidad": "ESTUDIANTE", "alcance": "GENERAL", "voluntaria": True,
+            "fundamento": "Verificación ficticia", "observaciones": "",
+        })
+        vista = evento_services.preview(actor=self.coordinacion, evento=evento)
+        evento_services.publicar(actor=self.coordinacion, evento=evento, token=vista["token"], confirmado=True)
+        solicitud = evento.solicitudes.get()
+        evento_services.participacion(actor=self.coordinacion, solicitud=solicitud, estado="ACEPTADA", motivo="Prueba ficticia")
+        habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.caja.pk, habilitada=True, tipo_cobro="EVENTO", permitir_anulaciones=True)
+        cajero = get_user_model().objects.get(pk=self.caja.pk)
+        pago_evento, _ = evento_services.cobrar(actor=cajero, solicitud=solicitud, monto="50.00", token=uuid.uuid4(), confirmado=True)
+        importe_hoy = dict(self.panel(cajero).context["indicadores"]["finanzas"]["resumen"])["Mi recaudación de hoy"]
+        self.assertEqual(importe_hoy, inscripcion.monto + mensualidad.monto + pago_evento.monto)

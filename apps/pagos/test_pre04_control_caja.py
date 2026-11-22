@@ -361,36 +361,23 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
             self.assertRedirects(respuesta, url_estado)
             self.assertNotContains(self.client.get(url_estado), "Comprobantes bancarios pendientes")
 
-    def test_retiro_independiente_pide_solo_datos_operativos_y_conserva_limite(self):
+    def test_retiro_independiente_no_admite_consulta_ni_post(self):
         jornada = self.abrir("2500.00")
         self.client.force_login(self.cajero)
         url = reverse("pagos:caja_retiro", args=[jornada.pk])
-        consulta = self.client.get(url)
-        form = consulta.context["form"]
-        self.assertEqual(set(form.fields), {
-            "token_operacion", "monto", "destinatario", "observaciones", "confirmado",
-        })
-        self.assertContains(consulta, "Entidad financiera")
-        self.assertNotContains(consulta, "Motivo del depósito")
-        datos = {
-            "token_operacion": form["token_operacion"].value(), "monto": "1500.00",
-            "destinatario": "Banco ficticio", "observaciones": "Depósito de prueba",
-            "confirmado": "on",
-        }
-        self.assertEqual(self.client.post(url, datos).status_code, 302)
-        self.assertEqual(self.client.post(url, datos).status_code, 302)
-        retiro = MovimientoCaja.objects.get()
-        self.assertEqual((retiro.referencia_retiro, retiro.motivo_retiro),
-                         ("", "Retiro bancario independiente"))
-        self.assertEqual(resumen_jornada(actor=self.direccion, jornada=jornada)["efectivo_esperado"],
-                         Decimal("1000.00"))
-        limite = self.client.get(url).context["form"]
-        rechazo = self.client.post(url, {
-            **datos, "token_operacion": limite["token_operacion"].value(), "monto": "500.01",
-        })
-        self.assertEqual(rechazo.status_code, 200)
-        self.assertContains(rechazo, "deben permanecer Q500.00")
-        self.assertEqual(MovimientoCaja.objects.count(), 1)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {"monto": "1500.00"}).status_code, 404)
+        estado = self.client.get(reverse("pagos:caja_estado"))
+        self.assertNotContains(estado, "Registrar retiro")
+        self.assertContains(estado, "Corte diario")
+        self.assertContains(estado, "Mis cobros de hoy")
+        self.assertContains(estado, "Efectivo esperado en Caja General (caja compartida)")
+        self.assertContains(estado, "Ver detalle de caja")
+        self.client.force_login(self.direccion)
+        direccion = self.client.get(reverse("pagos:caja_estado"))
+        self.assertContains(direccion, "Ingresos de la jornada")
+        self.assertNotContains(direccion, "Ver detalle de caja")
+        self.assertFalse(MovimientoCaja.objects.exists())
 
     def test_corte_integrado_revierte_si_retiro_vulnera_fondo(self):
         jornada = self.abrir("2500.00")
@@ -569,15 +556,12 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
                 token_operacion=uuid.uuid4(), confirmado=True)
         self.client.force_login(self.cajero)
         url = reverse("pagos:caja_retiro", args=[jornada.pk])
-        formulario = self.client.get(url).context["form"]
-        self.assertNotIn("tipo", formulario.fields)
+        self.assertEqual(self.client.get(url).status_code, 404)
         respuesta = self.client.post(url, {
-            "token_operacion": formulario["token_operacion"].value(),
             "tipo": "PROVEEDOR", "monto": "100.00", "destinatario": "Proveedor ficticio",
             "motivo": "Intento manipulado", "confirmado": "on",
         })
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, "campos no permitidos")
+        self.assertEqual(respuesta.status_code, 404)
         self.assertFalse(MovimientoCaja.objects.exists())
         models.QuerySet(model=MovimientoCaja).bulk_create([MovimientoCaja(
             jornada=jornada, tipo_retiro="PROVEEDOR", token_retiro=uuid.uuid4(),
@@ -745,13 +729,11 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.assertContains(respuesta, "Realizar arqueo de cierre")
         self.assertContains(respuesta, reverse("pagos:caja_arqueo", args=[jornada.pk]))
         retiro_url = reverse("pagos:caja_retiro", args=[jornada.pk])
-        formulario = self.client.get(retiro_url)
-        self.assertContains(formulario, "Máximo disponible para retiro: Q0.00")
-        self.assertContains(formulario, "Registrar retiro")
+        self.assertEqual(self.client.get(retiro_url).status_code, 404)
         corte_url = reverse("pagos:caja_corte", args=[jornada.pk])
         self.assertContains(self.client.get(corte_url), "Corte diario de caja")
         self.client.force_login(self.coordinacion)
-        self.assertEqual(self.client.get(retiro_url).status_code, 403)
+        self.assertEqual(self.client.get(retiro_url).status_code, 404)
 
     def test_reporte_periodo_ordinario_con_ingreso_y_retiro(self):
         primera = self.abrir("2500.00")

@@ -7,7 +7,8 @@ from django.urls import reverse
 from .constants import SCHOOL_YEAR
 from .modules import DASHBOARD_MODULES
 from .permissions import can_access_module, has_institutional_permission, is_active_authenticated
-from apps.usuarios.personal_policy import puede_administrar_personal
+from apps.usuarios.personal_policy import autoridad_personal, puede_administrar_personal
+from apps.core.role_catalog import DIRECTION
 from apps.correcciones.models import Notificacion
 from apps.correcciones.policy import es_autoridad, puede_solicitar
 from apps.pagos.mensual_models import NotificacionMensualidad
@@ -58,6 +59,7 @@ def dashboard_context(request):
         "puede_ver_caja": puede_consultar_caja(request.user),
         "puede_consultar_documentacion": puede_consultar_documentacion(request.user),
         "puede_configurar_documentacion": puede_configurar_requisitos(request.user),
+        "es_direccion_institucional": autoridad_personal(request.user) == DIRECTION,
         "notificaciones_no_leidas": Notificacion.objects.filter(
             destinatario=request.user, leida=False,
         ).count() + NotificacionMensualidad.objects.filter(

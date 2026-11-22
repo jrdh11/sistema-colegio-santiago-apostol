@@ -4,6 +4,11 @@
 .caja-summary dt { color: var(--csa-muted); font-size: .8125rem; font-weight: 400; margin-bottom: .375rem; }
 .caja-summary dd { color: var(--csa-midnight); font-size: 1.125rem; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 .caja-summary-main dd { font-size: 1.375rem; }
+.caja-summary-operativa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.caja-summary-secondary { margin-top: .75rem; gap: .75rem; }
+.caja-summary-secondary dd { font-size: 1rem; }
+.caja-summary-detail { margin-top: .75rem; }
+.caja-summary-detail > summary { cursor: pointer; color: var(--csa-midnight); font-weight: 600; }
 .caja-summary dd.caja-last-operation { font-size: .9375rem; font-weight: 400; }
 .caja-reconciliation { padding-top: 1.25rem; margin-top: 1.25rem; border-top: 1px solid var(--csa-border); }
 .caja-summary-note { margin: 1rem 0 0; }

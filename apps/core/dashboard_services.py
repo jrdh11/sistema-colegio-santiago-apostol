@@ -1,6 +1,7 @@
 """Indicadores del panel existente; autorización antes de consultar cada ámbito."""
 
 from urllib.parse import urlencode
+from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -13,7 +14,7 @@ from django.utils import timezone
 from apps.academico.models import CicloEscolar
 from apps.inscripciones.reportes import FiltrosReporteForm, consulta_reporte, graficos_inscritos, puede_consultar_reportes, resumen_reporte
 from apps.pagos.anulacion_models import ReversionPago
-from apps.pagos.caja_models import ArqueoCaja, JornadaCaja
+from apps.pagos.caja_models import ArqueoCaja, JornadaCaja, MovimientoCaja
 from apps.pagos.caja_policy import puede_consultar_caja
 from apps.pagos.caja_services import jornadas_visibles
 from apps.pagos.custodia_models import OperacionConteoCaja
@@ -111,6 +112,14 @@ def _accesos(actor, ciclo, financiero, finanzas_visibles, caja_visible):
     return accesos
 
 
+def _recaudacion_propia_hoy(actor):
+    # La reversión administrativa no retira efectivo: las entradas físicas
+    # siguen siendo cobros recibidos, sin sumar retiros ni fondo inicial.
+    return MovimientoCaja.objects.filter(
+        recibido_por_id=actor.pk, jornada__fecha_operativa=timezone.localdate(), tipo_retiro="",
+    ).aggregate(total=Sum("monto"))["total"] or Decimal("0.00")
+
+
 def indicadores_dashboard(*, actor, parametros):
     actual = get_user_model().objects.filter(pk=getattr(actor, "pk", None)).first()
     # El docente, la cuenta técnica y cuentas sin alcance conservan su panel previo.
@@ -128,10 +137,14 @@ def indicadores_dashboard(*, actor, parametros):
     caja = _caja(actual)
     resultado = {"form": form, "ciclo": ciclo, "sin_ciclos": not ciclos, "caja": caja,
                  "accesos": _accesos(actual, ciclo, financiero, finanzas_visibles, caja is not None)}
+    if finanzas_visibles and not financiero:
+        resultado["finanzas"] = {
+            "propia": True, "resumen": [("Mi recaudación de hoy", _recaudacion_propia_hoy(actual))],
+        }
     if ciclo is None:
         return resultado
     resultado["academico"], resultado["documentacion"], resultado["graficos"] = _academico(actual, ciclo)
-    if finanzas_visibles:
+    if financiero:
         try:
             finanzas = resumen_financiero_ciclo(actor=actual, ciclo=ciclo, propio=not financiero)
         except ValidationError as error:
@@ -150,6 +163,6 @@ def indicadores_dashboard(*, actor, parametros):
             if recaudacion.get("Mora"):
                 resultado["finanzas"]["tarjetas"].append(("Mora recibida",recaudacion["Mora"]))
             if financiero:
-                resultado["finanzas"]["tarjetas"] += [("Saldo de inscripción", finanzas["saldo_inscripcion"]), ("Saldo mensual habilitado", finanzas["saldo_mensualidades"])]
-                resultado["finanzas"]["resumen"] += [("Saldo de inscripción", finanzas["saldo_inscripcion"]), ("Saldo mensual habilitado", finanzas["saldo_mensualidades"])]
+                resultado["finanzas"]["tarjetas"].append(("Mensualidades pendientes", finanzas["saldo_mensualidades"]))
+                resultado["finanzas"]["resumen"].append(("Mensualidades pendientes", finanzas["saldo_mensualidades"]))
     return resultado
