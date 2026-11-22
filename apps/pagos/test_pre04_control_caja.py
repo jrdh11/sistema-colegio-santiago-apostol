@@ -129,6 +129,12 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         self.client.force_login(self.direccion)
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
+        with self.assertRaises(PermissionDenied):
+            registrar_evidencia_deposito(
+                actor=self.direccion, movimiento=retiro.identificador, numero_boleta="AJENA-2",
+                fecha_deposito=jornada.fecha_operativa, monto_depositado="1000.00",
+                token_operacion=uuid.uuid4(), confirmado=True,
+            )
         self.client.force_login(self.cajero)
         forma = self.client.get(url).context["form"]
         self.assertTrue(forma.fields["fondo_inicial"].disabled)
@@ -265,8 +271,8 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
             self.assertEqual(respuesta.status_code, 302, respuesta.context["form"].errors if respuesta.context else "")
             self.assertRedirects(respuesta, reverse("pagos:caja_estado"))
             pendiente = self.client.get(reverse("pagos:caja_estado"))
-            self.assertContains(pendiente, "Comprobantes bancarios pendientes")
-            self.assertContains(pendiente, "Aún no consta un depósito comprobado")
+            self.assertContains(pendiente, "Mis depósitos pendientes")
+            self.assertContains(pendiente, "Registrar evidencia bancaria")
             self.assertEqual(self.client.post(url, datos).status_code, 302)
             cambio = self.client.post(url, {**datos, "monto_retiro": "1900.00"})
             self.assertEqual(cambio.status_code, 200)
@@ -277,6 +283,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
                          (Decimal("2500.00"), Decimal("2500.00"), Decimal("0.00")))
         self.assertEqual((retiro.tipo_retiro, retiro.monto, retiro.recibido_por_id),
                          ("DEPOSITO", Decimal("2000.00"), self.cajero.pk))
+        self.assertEqual(corte.registrado_por_id, retiro.recibido_por_id)
         self.assertIn(str(corte.identificador), retiro.motivo_retiro)
         self.assertEqual(datos_corte(jornada)["saldo_actual"], Decimal("500.00"))
         self.assertEqual(EvidenciaDepositoCaja.objects.count(), 0)
@@ -347,7 +354,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
             estado = self.client.get(url_estado)
             self.assertContains(estado, url_evidencia)
             self.client.force_login(self.direccion)
-            self.assertContains(self.client.get(url_estado), url_evidencia)
+            self.assertNotContains(self.client.get(url_estado), url_evidencia)
             self.client.force_login(self.coordinacion)
             self.assertEqual(self.client.get(url_estado).status_code, 403)
             self.client.force_login(self.cajero)
@@ -359,7 +366,7 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
                 "monto_depositado": "2000.00", "confirmado": "on",
             })
             self.assertRedirects(respuesta, url_estado)
-            self.assertNotContains(self.client.get(url_estado), "Comprobantes bancarios pendientes")
+            self.assertNotContains(self.client.get(url_estado), "Mis depósitos pendientes")
 
     def test_retiro_independiente_no_admite_consulta_ni_post(self):
         jornada = self.abrir("2500.00")
@@ -625,6 +632,71 @@ class ControlCajaPRE04Tests(RegistroHTTPBase):
         habilitar_caja_personal(actor=self.direccion, objetivo_pk=self.cajero.pk,
                                 habilitada=False, tipo_cobro="INSCRIPCION")
         self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_evidencia_solo_del_responsable_e_historial_supervisado(self):
+        jornada = self.abrir()
+        retiro, _ = registrar_retiro(
+            actor=self.cajero, jornada=jornada, tipo="DEPOSITO", monto="1000.00",
+            destinatario="Acredicom R.L.", referencia="", motivo="Retiro ficticio",
+            token_operacion=uuid.uuid4(), confirmado=True,
+        )
+        otro = get_user_model().objects.create_user(username="pre04_ficticio_otro_cajero")
+        otro.groups.add(Group.objects.get(name=SECRETARIAT))
+        habilitar_caja_personal(actor=self.direccion, objetivo_pk=otro.pk,
+                                habilitada=True, tipo_cobro="INSCRIPCION")
+        url = reverse("pagos:caja_deposito_evidencia", args=[retiro.identificador])
+        historial = reverse("pagos:caja_historial_depositos")
+        self.client.force_login(otro)
+        self.assertNotContains(self.client.get(reverse("pagos:caja_estado")), "Mis depósitos pendientes")
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
+        self.assertEqual(self.client.get(historial).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("pagos:caja_estado")), historial)
+        with self.assertRaises(PermissionDenied):
+            registrar_evidencia_deposito(
+                actor=otro, movimiento=retiro.identificador, numero_boleta="AJENA-1",
+                fecha_deposito=jornada.fecha_operativa, monto_depositado="1000.00",
+                token_operacion=uuid.uuid4(), confirmado=True,
+            )
+
+        self.client.force_login(self.direccion)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("pagos:caja_estado")), "Mis depósitos pendientes")
+        self.assertContains(self.client.get(reverse("pagos:caja_estado")), historial)
+        consulta = self.client.get(historial)
+        self.assertContains(consulta, "Acredicom R.L.")
+        self.assertContains(consulta, "Pendiente")
+        self.assertNotContains(consulta, url)
+        self.assertEqual(consulta.context["page_obj"].paginator.per_page, 25)
+
+        self.coordinacion.user_permissions.add(Permission.objects.get(codename="aprobar_cierre_caja"))
+        self.client.force_login(self.coordinacion)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {"confirmado": "on"}).status_code, 403)
+        self.assertContains(self.client.get(historial), "Acredicom R.L.")
+        self.assertContains(self.client.get(reverse("pagos:caja_estado")), historial)
+
+        self.client.force_login(self.cajero)
+        self.assertContains(self.client.get(reverse("pagos:caja_estado")), "Mis depósitos pendientes")
+        formulario = self.client.get(url).context["form"]
+        datos = {
+            "token_operacion": formulario["token_operacion"].value(),
+            "numero_boleta": "PROPIA-1", "fecha_deposito": jornada.fecha_operativa.isoformat(),
+            "monto_depositado": "1000.00", "confirmado": "on",
+        }
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        cambio = self.client.post(url, {**datos, "numero_boleta": "ALTERADA-1"})
+        self.assertContains(cambio, "ya tiene evidencia registrada")
+        self.assertEqual(EvidenciaDepositoCaja.objects.filter(movimiento=retiro).count(), 1)
+        self.assertEqual(EvidenciaDepositoCaja.objects.get(movimiento=retiro).numero_boleta, "PROPIA-1")
+        self.assertNotContains(self.client.get(reverse("pagos:caja_estado")), "Mis depósitos pendientes")
+        self.client.force_login(self.direccion)
+        comprobados = self.client.get(historial, {"estado": "COMPROBADO", "responsable": str(self.cajero.pk)})
+        self.assertContains(comprobados, "PROPIA-1")
+        self.assertEqual(self.client.get(historial, {"estado": "PENDIENTE"}).context["page_obj"].paginator.count, 0)
+        self.assertEqual(self.client.get(historial, {"desde": (jornada.fecha_operativa + timedelta(days=1)).isoformat()}).context["page_obj"].paginator.count, 0)
 
     def test_cierre_supervisado_separado_y_bloqueo(self):
         jornada = self.abrir("500.00")

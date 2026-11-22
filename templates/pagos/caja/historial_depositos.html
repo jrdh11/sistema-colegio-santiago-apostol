@@ -1,0 +1,24 @@
+{% extends "pagos/caja/base.html" %}
+{% block title %}Historial de depósitos{% endblock %}
+{% block enrollment_content %}
+<header class="enrollment-heading"><div><a class="enrollment-back" href="{% url 'pagos:caja_estado' %}">Volver a caja</a><h2>Historial de depósitos</h2></div></header>
+<form method="get" class="enrollment-panel caja-filters">
+  <div class="enrollment-form-grid">{% for field in filtros %}{% include "inscripciones/includes/campo.html" %}{% endfor %}</div>
+  <div class="enrollment-actions caja-form-actions"><button class="enrollment-button enrollment-button-secondary" type="submit">Filtrar</button><a class="enrollment-link" href="{% url 'pagos:caja_historial_depositos' %}">Limpiar filtros</a></div>
+  {% if filtros.non_field_errors %}<div class="enrollment-field-error" role="alert">{{ filtros.non_field_errors }}</div>{% endif %}
+</form>
+<section class="enrollment-panel enrollment-records">
+  {% if page_obj %}<div class="table-responsive"><table class="enrollment-table payment-table">
+    <thead><tr><th scope="col">Retiro</th><th scope="col">Jornada</th><th scope="col">Responsable</th><th scope="col">Importe</th><th scope="col">Entidad financiera</th><th scope="col">Estado y evidencia</th></tr></thead>
+    <tbody>{% for registro in page_obj %}<tr>
+      <td data-label="Retiro">{{ registro.fecha|date:"d/m/Y H:i" }}</td>
+      <td data-label="Jornada">{{ registro.jornada.fecha_operativa|date:"d/m/Y" }} · {{ registro.jornada.secuencia }}</td>
+      <td data-label="Responsable">{{ registro.recibido_por.get_full_name|default:registro.recibido_por.username }}</td>
+      <td data-label="Importe">Q{{ registro.monto|floatformat:"2u" }}</td>
+      <td data-label="Entidad financiera">{{ registro.destinatario_retiro }}</td>
+      <td data-label="Estado y evidencia">{% if registro.evidencia_deposito %}Comprobado · Depósito {{ registro.evidencia_deposito.fecha_deposito|date:"d/m/Y" }}{% if registro.evidencia_deposito.numero_boleta %} · Boleta {{ registro.evidencia_deposito.numero_boleta }}{% endif %}{% if registro.evidencia_deposito.referencia_bancaria %} · Referencia {{ registro.evidencia_deposito.referencia_bancaria }}{% endif %} · Registrado por {{ registro.evidencia_deposito.registrado_por.username }} el {{ registro.evidencia_deposito.fecha_registro|date:"d/m/Y H:i" }}{% else %}Pendiente{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="enrollment-empty">No hay depósitos para los filtros seleccionados.</p>{% endif %}
+  {% include "inscripciones/includes/paginacion.html" %}
+</section>
+{% endblock %}

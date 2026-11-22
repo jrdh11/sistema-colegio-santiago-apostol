@@ -1,0 +1,19 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Auditoría técnica{% endblock %}
+{% block topbar_title %}Auditoría técnica{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><h2 class="h4 mb-0">Auditoría técnica</h2><span class="text-muted small">Consulta de registros existentes</span></div>
+<form method="get" class="card shadow-sm mb-3"><div class="card-body"><div class="row g-3">
+  {% for field in filtros %}<div class="col-12 col-sm-6 col-xl"><label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<div class="text-danger small" role="alert">{{ error }}</div>{% endfor %}</div>{% endfor %}
+</div><div class="d-flex gap-2 mt-3"><button type="submit" class="btn btn-primary">Filtrar</button><a href="{% url 'core:auditoria_tecnica' %}" class="btn btn-outline-secondary">Limpiar filtros</a></div></div></form>
+<section class="card shadow-sm" aria-label="Registros de auditoría"><div class="card-body">
+  {% if page_obj %}<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th scope="col">Fecha y hora</th><th scope="col">Operación</th><th scope="col">Referencia</th><th scope="col">Importe</th><th scope="col">Responsable</th><th scope="col">Estado</th><th scope="col">Jornada</th><th scope="col">Aprobador</th><th scope="col">Detalle</th></tr></thead><tbody>
+    {% for fila in filas %}<tr><td>{{ fila.fecha|date:"d/m/Y H:i" }}</td><td>{{ fila.tipo }}</td><td>{{ fila.referencia }}</td><td class="text-nowrap">{{ fila.importe }}</td><td>{{ fila.responsable.username|default:"—" }}</td><td>{{ fila.estado }}</td><td>{% if fila.jornada %}{{ fila.jornada.fecha_operativa|date:"d/m/Y" }} · {{ fila.jornada.secuencia }}{% else %}—{% endif %}</td><td>{{ fila.aprobador.username|default:"—" }}</td><td><a href="{% url 'core:auditoria_detalle' tipo_actual fila.pk %}">Ver detalle</a></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="mb-0 text-muted">No hay registros para los filtros indicados.</p>{% endif %}
+</div></section>
+{% if page_obj and page_obj.paginator.num_pages > 1 %}<nav class="d-flex align-items-center gap-3 mt-3" aria-label="Páginas de auditoría">
+  {% if page_obj.has_previous %}<a href="?{{ pagination_query }}&amp;page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+  <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?{{ pagination_query }}&amp;page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

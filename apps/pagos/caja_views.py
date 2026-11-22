@@ -22,7 +22,7 @@ from apps.core.permissions import active_login_required
 from .caja_forms import (
     AperturaCajaForm, ArqueoCierreUnificadoForm, CompletarSolicitudCierreForm,
     CierreCajaForm, FiltrosCajaForm, RangoCajaForm,
-    DecisionCierreForm, CancelarCierreForm, CorteCajaForm,
+    DecisionCierreForm, CancelarCierreForm, CorteCajaForm, FiltrosDepositosForm,
     EvidenciaDepositoForm, AutorizacionFondoForm,
 )
 from .caja_models import ArqueoCaja, JornadaCaja, MovimientoCaja
@@ -144,10 +144,8 @@ def estado(request):
         retiros = retiros.filter(recibido_por=request.user)
     depositos_pendientes = MovimientoCaja.objects.filter(
         tipo_retiro=MovimientoCaja.TipoRetiro.DEPOSITO,
-        evidencia_deposito__isnull=True,
-    ).select_related("jornada").order_by("-fecha", "-pk")
-    if not consulta_global:
-        depositos_pendientes = depositos_pendientes.filter(recibido_por=request.user) if puede_abrir_caja(request.user) else MovimientoCaja.objects.none()
+        evidencia_deposito__isnull=True, recibido_por=request.user,
+    ).select_related("jornada").order_by("-fecha", "-pk") if (puede_abrir_caja(request.user) or consulta_global) else MovimientoCaja.objects.none()
     operaciones_caja = list(operaciones_visibles(request.user, jornada=jornada).select_related("iniciado_por", "receptor").order_by("-fecha_inicio")[:20]) if jornada else []
     entrega_pendiente = OperacionConteoCaja.objects.filter(jornada=jornada, tipo="ENTREGA", estado__in=("BORRADOR", "PENDIENTE"), vence_en__gt=timezone.now()).only("vence_en", "iniciado_por_id", "receptor_id", "identificador").first() if jornada else None
     corte_pendiente = datos_corte(jornada) if jornada and jornada.estado == "ABIERTA" and jornada.fecha_operativa == timezone.localdate() and puede_abrir_caja(request.user) else None
@@ -560,7 +558,7 @@ def deposito(request, identificador):
     if not puede_abrir_caja(request.user) and not es_direccion_caja(request.user):
         raise PermissionDenied
     retiro_registrado = get_object_or_404(MovimientoCaja, identificador=identificador, tipo_retiro="DEPOSITO")
-    if retiro_registrado.recibido_por_id != request.user.pk and not es_direccion_caja(request.user):
+    if retiro_registrado.recibido_por_id != request.user.pk:
         raise PermissionDenied
     form = EvidenciaDepositoForm(request.POST if request.method == "POST" else None,
                                  initial={"token_operacion": _emitir_token(request, "DEPOSITO", retiro_registrado.jornada)} if request.method == "GET" else None)
@@ -581,6 +579,40 @@ def deposito(request, identificador):
     return render(request, "pagos/caja/accion.html", _context(request, jornada=retiro_registrado.jornada,
                   retiro_registrado=retiro_registrado,
                   form=form, titulo="Registrar evidencia del depósito", boton="Confirmar evidencia"))
+
+
+@active_login_required
+@never_cache
+@require_GET
+def historial_depositos(request):
+    if not (es_direccion_caja(request.user) or puede_aprobar_cierre(request.user)):
+        raise PermissionDenied
+    retiros = MovimientoCaja.objects.filter(tipo_retiro=MovimientoCaja.TipoRetiro.DEPOSITO)
+    responsables = get_user_model().objects.filter(
+        movimientos_caja_recibidos__tipo_retiro=MovimientoCaja.TipoRetiro.DEPOSITO,
+    ).distinct().order_by("username")
+    filtros = FiltrosDepositosForm(request.GET, responsables=responsables)
+    if filtros.is_valid():
+        datos = filtros.cleaned_data
+        if datos["desde"]:
+            retiros = retiros.filter(fecha__date__gte=datos["desde"])
+        if datos["hasta"]:
+            retiros = retiros.filter(fecha__date__lte=datos["hasta"])
+        if datos["responsable"]:
+            retiros = retiros.filter(recibido_por_id=datos["responsable"])
+        if datos["estado"]:
+            retiros = retiros.filter(evidencia_deposito__isnull=datos["estado"] == "PENDIENTE")
+    else:
+        retiros = retiros.none()
+    retiros = retiros.select_related(
+        "jornada", "recibido_por", "evidencia_deposito", "evidencia_deposito__registrado_por",
+    ).order_by("-fecha", "-pk")
+    parametros = request.GET.copy()
+    parametros.pop("page", None)
+    return render(request, "pagos/caja/historial_depositos.html", _context(
+        request, filtros=filtros, page_obj=Paginator(retiros, 25).get_page(request.GET.get("page")),
+        pagination_query=parametros.urlencode(),
+    ))
 
 
 @active_login_required

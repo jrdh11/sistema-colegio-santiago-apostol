@@ -21,5 +21,6 @@ urlpatterns = [
     path("caja/jornada/<int:pk>/resolver/", views.resolver_cierre, name="caja_resolver_cierre"),
     path("caja/jornada/<int:pk>/cancelar-cierre/", views.cancelar_cierre, name="caja_cancelar_cierre"),
     path("caja/deposito/<uuid:identificador>/evidencia/", views.deposito, name="caja_deposito_evidencia"),
+    path("caja/depositos/historial/", views.historial_depositos, name="caja_historial_depositos"),
     path("caja/jornada/<int:pk>/reporte/", views.reporte, name="caja_reporte"),
 ]

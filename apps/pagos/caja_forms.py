@@ -299,6 +299,28 @@ class FiltrosCajaForm(FormularioMensual):
         return datos
 
 
+class FiltrosDepositosForm(FormularioMensual):
+    desde = forms.DateField(label="Desde", widget=forms.DateInput(attrs={"type": "date"}), required=False)
+    hasta = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type": "date"}), required=False)
+    responsable = forms.ChoiceField(label="Responsable", required=False)
+    estado = forms.ChoiceField(label="Estado", required=False, choices=(
+        ("", "Todos"), ("PENDIENTE", "Pendiente"), ("COMPROBADO", "Comprobado"),
+    ))
+
+    def __init__(self, *args, responsables=(), **kwargs):
+        forms.Form.__init__(self, *args, **kwargs)
+        self.fields["responsable"].choices = [("", "Todos")] + [
+            (str(usuario.pk), usuario.get_full_name() or usuario.username) for usuario in responsables
+        ]
+        _estilizar(self)
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("desde") and datos.get("hasta") and datos["desde"] > datos["hasta"]:
+            self.add_error("hasta", "La fecha final no puede ser anterior a la fecha inicial.")
+        return datos
+
+
 class RangoCajaForm(FormularioMensual):
     desde = forms.DateField(label="Desde", widget=forms.DateInput(attrs={"type": "date"}))
     hasta = forms.DateField(label="Hasta", widget=forms.DateInput(attrs={"type": "date"}))

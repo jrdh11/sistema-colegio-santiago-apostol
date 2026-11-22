@@ -13,8 +13,7 @@
         {% if registro.evidencia_deposito.numero_boleta and registro.evidencia_deposito.referencia_bancaria %} · {{ registro.evidencia_deposito.referencia_bancaria }}{% endif %}
       {% else %}
         Depósito pendiente de comprobante
-        {% if es_direccion_caja %}<a href="{% url 'pagos:caja_deposito_evidencia' registro.identificador %}">Registrar evidencia</a>
-        {% elif puede_abrir_caja and registro.recibido_por_id == request.user.pk %}<a href="{% url 'pagos:caja_deposito_evidencia' registro.identificador %}">Registrar evidencia</a>{% endif %}
+        {% if registro.recibido_por_id == request.user.pk %}{% if puede_abrir_caja or es_direccion_caja %}<a href="{% url 'pagos:caja_deposito_evidencia' registro.identificador %}">Registrar evidencia</a>{% endif %}{% endif %}
       {% endif %}
     </li>
     {% endif %}{% endfor %}

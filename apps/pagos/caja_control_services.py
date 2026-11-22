@@ -96,12 +96,12 @@ def registrar_evidencia_deposito(*, actor, movimiento, numero_boleta, fecha_depo
         retiro = MovimientoCaja.objects.select_for_update().filter(identificador=movimiento, tipo_retiro="DEPOSITO").first()
         if retiro is None:
             raise ValidationError("El retiro bancario no existe.")
+        if retiro.recibido_por_id != actor.pk:
+            raise PermissionDenied
         if monto_depositado != retiro.monto:
             raise ValidationError("El monto depositado debe coincidir exactamente con el retiro registrado.")
         if fecha_deposito < timezone.localtime(retiro.fecha).date():
             raise ValidationError("La fecha de depósito no puede preceder la salida de caja.")
-        if retiro.recibido_por_id != actor.pk and not es_direccion_caja(actor):
-            raise PermissionDenied
         anterior = EvidenciaDepositoCaja.objects.filter(movimiento=retiro).first()
         if anterior:
             if (anterior.token_operacion, anterior.numero_boleta, anterior.monto_depositado,

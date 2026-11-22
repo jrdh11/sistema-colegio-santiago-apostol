@@ -1,0 +1,19 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Detalle de auditoría{% endblock %}
+{% block topbar_title %}Auditoría técnica{% endblock %}
+{% block content %}
+<a href="{% url 'core:auditoria_tecnica' %}?tipo={{ tipo_actual }}" class="d-inline-block mb-3">Volver al historial</a>
+<section class="card shadow-sm" aria-labelledby="audit-detail-title"><div class="card-body">
+  <h2 id="audit-detail-title" class="h4 mb-3">{{ fila.tipo }}</h2>
+  <dl class="row mb-0">
+    <dt class="col-sm-4">Fecha y hora</dt><dd class="col-sm-8">{{ fila.fecha|date:"d/m/Y H:i" }}</dd>
+    <dt class="col-sm-4">Referencia o identificador</dt><dd class="col-sm-8">{{ fila.referencia }}</dd>
+    <dt class="col-sm-4">Importe</dt><dd class="col-sm-8">{{ fila.importe }}</dd>
+    <dt class="col-sm-4">Responsable</dt><dd class="col-sm-8">{{ fila.responsable.username|default:"—" }}</dd>
+    <dt class="col-sm-4">Estado</dt><dd class="col-sm-8">{{ fila.estado }}</dd>
+    <dt class="col-sm-4">Jornada</dt><dd class="col-sm-8">{% if fila.jornada %}{{ fila.jornada.fecha_operativa|date:"d/m/Y" }} · {{ fila.jornada.secuencia }}{% else %}—{% endif %}</dd>
+    {% if fila.aprobador %}<dt class="col-sm-4">Supervisor o aprobador</dt><dd class="col-sm-8">{{ fila.aprobador.username }}</dd>{% endif %}
+    {% for etiqueta, valor in fila.detalles %}<dt class="col-sm-4">{{ etiqueta }}</dt><dd class="col-sm-8">{{ valor|default:"—" }}</dd>{% endfor %}
+  </dl>
+</div></section>
+{% endblock %}
