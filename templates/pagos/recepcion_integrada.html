@@ -1,7 +1,7 @@
 {% extends "pagos/base.html" %}
 {% load static %}
 {% block title %}Recepción {{ pago.referencia }}{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis05-20261121">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis06b-20261121">{% endblock %}
 {% block enrollment_content %}
 <div class="enrollment-actions receipt-actions">
   {% if puede_consultar_inscripciones %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>{% endif %}

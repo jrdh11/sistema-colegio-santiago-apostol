@@ -8,8 +8,13 @@
 .pre03-copy .institution-document-logo-frame{display:block;width:36mm;height:34mm;overflow:hidden;grid-column:1;grid-row:1 / span 4}
 .pre03-copy .institution-document-logo-frame .institution-document-logo{display:block;width:52mm;height:auto;max-width:none;max-height:none;margin-left:-7mm}
 .pre03-copy .institution-document-heading:has(.institution-document-logo)>:not(.institution-document-logo):not(.institution-document-logo-frame){grid-column:2}
-.pre03-inscripcion .institution-document-heading:has(.institution-document-logo){align-items:center;justify-items:center;text-align:center}
+.pre03-inscripcion .pre03-copy .institution-document-heading{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pre03-inscripcion .institution-receipt-lockup{display:flex;align-items:center;justify-content:center;gap:5mm;width:fit-content;max-width:100%}
+.pre03-inscripcion .institution-receipt-text{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
 .pre03-inscripcion .institution-document-heading .institution-receipt-contact{align-items:center;text-align:center}
+.pre03-inscripcion .pre03-copy .institution-document-logo{width:27mm;height:27mm;max-width:27mm;max-height:27mm;object-fit:contain;align-self:center;justify-self:center}
+.pre03-inscripcion .pre03-copy .institution-document-logo-frame{width:27mm;height:25.5mm;align-self:center;justify-self:center}
+.pre03-inscripcion .pre03-copy .institution-document-logo-frame .institution-document-logo{width:39mm;height:auto;max-width:none;max-height:none;margin-left:-5.25mm}
 .pre03-copy .institution-document-name{font-size:1rem;line-height:1.15;margin:0}
 .pre03-copy .institution-receipt-contact{display:flex;flex-direction:column;gap:0;font-size:.7rem;line-height:1.18;color:#101E3B}
 .pre03-copy .institution-document-subtitle{font-size:.7rem;margin:0}
@@ -33,6 +38,7 @@
 .pre03-corte::before{content:"✂";position:absolute;left:0;top:-.65rem;background:#fff;padding-right:.2rem}
 .pre03-corte::after{content:"Cortar aquí";position:absolute;left:50%;transform:translateX(-50%);top:-.55rem;background:#fff;padding:0 .3rem;white-space:nowrap}
 @media(max-width:600px){.pre03-hoja{width:100%;box-shadow:none}.pre03-copy{min-height:0;padding:1rem .65rem;gap:.35rem}.pre03-identidad{grid-template-columns:1fr}.pre03-copy .institution-document-heading:has(.institution-document-logo){grid-template-columns:95px minmax(0,1fr)}.pre03-copy .institution-document-logo{width:95px;height:95px;max-width:95px;max-height:95px}.pre03-copy .institution-document-logo-frame{width:95px;height:90px}.pre03-copy .institution-document-logo-frame .institution-document-logo{width:138px;height:auto;max-width:none;max-height:none;margin-left:-18px}.pre03-copy .institution-document-name{font-size:.9rem}}
+@media(max-width:600px){.pre03-inscripcion .institution-receipt-lockup{gap:4mm}.pre03-inscripcion .pre03-copy .institution-document-logo{width:71px;height:71px;max-width:71px;max-height:71px}.pre03-inscripcion .pre03-copy .institution-document-logo-frame{width:71px;height:67.5px}.pre03-inscripcion .pre03-copy .institution-document-logo-frame .institution-document-logo{width:103.5px;height:auto;max-width:none;max-height:none;margin-left:-13.5px}}
 @page{size:letter portrait;margin:10mm}
 @media print{
   .pre03-hoja{width:190mm;max-width:100%;margin:0;box-shadow:none;break-inside:avoid}
@@ -41,6 +47,9 @@
   .pre03-copy .institution-document-logo{width:33mm;height:33mm;max-width:33mm;max-height:33mm}
   .pre03-copy .institution-document-logo-frame{width:33mm;height:31mm}
   .pre03-copy .institution-document-logo-frame .institution-document-logo{width:49mm;height:auto;max-width:none;max-height:none;margin-left:-6.5mm}
+  .pre03-inscripcion .pre03-copy .institution-document-logo{width:25mm;height:25mm;max-width:25mm;max-height:25mm}
+  .pre03-inscripcion .pre03-copy .institution-document-logo-frame{width:25mm;height:23.25mm}
+  .pre03-inscripcion .pre03-copy .institution-document-logo-frame .institution-document-logo{width:36.75mm;height:auto;max-width:none;max-height:none;margin-left:-4.875mm}
   .pre03-copy .institution-document-name{font-size:11pt}
   .pre03-copy .institution-receipt-contact{font-size:7.2pt;line-height:1.15}
   .pre03-identidad,.pre03-conceptos{font-size:7.2pt}

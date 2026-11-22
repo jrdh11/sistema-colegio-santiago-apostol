@@ -1,6 +1,8 @@
 {% load static %}
 <header class="institution-document-heading{% if clase %} {{ clase }}{% endif %}">
+  {% if membrete_inscripcion %}<div class="institution-receipt-lockup">{% endif %}
   {% if identidad.logo_url %}<img class="institution-document-logo" src="{{ identidad.logo_url }}" alt="" decoding="sync" fetchpriority="high">{% elif membrete_compacto %}<span class="institution-document-logo-frame"><img class="institution-document-logo" src="{% static 'core/img/membrete-escudo-2026.png' %}" alt="" decoding="sync" fetchpriority="high"></span>{% endif %}
+  {% if membrete_inscripcion %}<div class="institution-receipt-text">{% endif %}
   <h2 class="institution-document-name" id="{{ titulo_id|default:'receipt-title' }}">{{ identidad.nombre|default:"Colegio Santiago Apóstol" }}</h2>
   {% if membrete_comprobante %}<div class="institution-receipt-contact">
     <span>2ª. Ave. 3-15, zona 1, Tejutla, San Marcos.</span>
@@ -9,4 +11,5 @@
   </div>{% endif %}
   {% if subtitulo %}<p class="institution-document-subtitle">{{ subtitulo }}</p>{% endif %}
   {% if referencia %}<span class="payment-reference institution-document-reference">{{ referencia }}</span>{% endif %}
+  {% if membrete_inscripcion %}</div></div>{% endif %}
 </header>
