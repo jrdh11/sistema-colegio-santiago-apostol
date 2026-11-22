@@ -1,7 +1,7 @@
 {% extends "pagos/base.html" %}
 {% load static %}
 {% block title %}Recepción {{ pago.referencia }}{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis04-20261121">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'pagos/css/recepcion-media-carta.css' %}?v=csavis05-20261121">{% endblock %}
 {% block enrollment_content %}
 <div class="enrollment-actions receipt-actions">
   {% if puede_consultar_inscripciones %}<a class="enrollment-back" href="{% url 'inscripciones:ficha' inscripcion.pk %}">Volver al expediente</a>{% endif %}
@@ -9,7 +9,7 @@
   {% if puede_imprimir_convenio %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:convenio' inscripcion.pk %}">Imprimir convenio</a>{% endif %}
   <button type="button" class="enrollment-button enrollment-button-secondary" data-print-receipt>Imprimir comprobante</button>
 </div>
-<div class="pre03-hoja">
+<div class="pre03-hoja pre03-inscripcion">
   {% include "pagos/includes/copia_recepcion.html" with copia_titulo="Estudiante" copia_id="recibo-familia" copia_familia=True %}
   <div class="pre03-corte" aria-hidden="true"></div>
   {% include "pagos/includes/copia_recepcion.html" with copia_titulo="Colegio" copia_id="recibo-colegio" copia_familia=False %}

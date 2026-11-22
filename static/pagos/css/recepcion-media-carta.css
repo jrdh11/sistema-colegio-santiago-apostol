@@ -8,6 +8,8 @@
 .pre03-copy .institution-document-logo-frame{display:block;width:36mm;height:34mm;overflow:hidden;grid-column:1;grid-row:1 / span 4}
 .pre03-copy .institution-document-logo-frame .institution-document-logo{display:block;width:52mm;height:auto;max-width:none;max-height:none;margin-left:-7mm}
 .pre03-copy .institution-document-heading:has(.institution-document-logo)>:not(.institution-document-logo):not(.institution-document-logo-frame){grid-column:2}
+.pre03-inscripcion .institution-document-heading:has(.institution-document-logo){align-items:center;justify-items:center;text-align:center}
+.pre03-inscripcion .institution-document-heading .institution-receipt-contact{align-items:center;text-align:center}
 .pre03-copy .institution-document-name{font-size:1rem;line-height:1.15;margin:0}
 .pre03-copy .institution-receipt-contact{display:flex;flex-direction:column;gap:0;font-size:.7rem;line-height:1.18;color:#101E3B}
 .pre03-copy .institution-document-subtitle{font-size:.7rem;margin:0}

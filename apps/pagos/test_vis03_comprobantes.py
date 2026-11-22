@@ -47,7 +47,7 @@ class ComprobantesMembreteTests(SimpleTestCase):
         reimpresion = self.renderizar(plantilla, True, credenciales=None)
         for html in (estudiante, colegio, reimpresion):
             for texto in ("Colegio Santiago Apóstol", "2ª. Ave. 3-15", "7760-0199 / 7760-0425",
-                          "cosantatejutla2014@gmail.com", "5606-2969", "Comprobante de recepción",
+                          "cosantatejutla2014@gmail.com", "5606-2969", "Comprobante de inscripción",
                           "FICTICIO-REC-001", "Q365.00", "PREPRIMARIA · PRIMARIA · BÁSICO · DIVERSIFICADO"):
                 self.assertIn(texto, html)
         self.assertIn("pre03-acceso-sistema", estudiante)
@@ -67,6 +67,8 @@ class ComprobantesMembreteTests(SimpleTestCase):
                 self.assertIn("Colegio Santiago Apóstol", html)
                 self.assertIn("2ª. Ave. 3-15", html)
                 self.assertIn("5606-2969", html)
+                self.assertIn("Comprobante de recepción", html)
+                self.assertNotIn("Comprobante de inscripción", html)
                 self.assertIn("Mensualidad Enero", html)
                 self.assertIn("Q240.00", html)
                 self.assertIn("pre03-pie-institucional", html)
