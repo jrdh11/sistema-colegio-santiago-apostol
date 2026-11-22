@@ -3,16 +3,17 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Case, CharField, Count, Exists, OuterRef, Q, Value, When
+from django.db.models import Case, CharField, Count, Exists, OuterRef, Prefetch, Q, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast, Coalesce
 
 from apps.core.constants import SCHOOL_YEAR
-from apps.academico.models import CicloEscolar
+from apps.academico.models import Carrera, CicloEscolar, Grado, Jornada, NivelEducativo
 from apps.core.permissions import has_institutional_permission, is_active_authenticated
 from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION, SECRETARIAT
 from apps.documentacion.models import DocumentoInscripcion, ListaDocumental
 from apps.pagos.models import PagoInscripcion
+from apps.estudiantes.models import EstudianteEncargado
 
 from .forms import FiltrosInscripcionForm
 from .models import Inscripcion
@@ -42,6 +43,85 @@ def exigir_reportes(actor):
     if actual is None or not puede_consultar_reportes(actual):
         raise PermissionDenied
     return actual
+
+
+def exigir_reporte_encargados(actor):
+    actual = exigir_reportes(actor)
+    if not actual.groups.filter(name__in=(DIRECTION, ACADEMIC_COORDINATION)).exists():
+        raise PermissionDenied
+    return actual
+
+
+class FiltrosEncargadosForm(forms.Form):
+    q = forms.CharField(label="Nombre o apellidos", required=False, max_length=120)
+    telefono = forms.CharField(label="Teléfono", required=False, max_length=8)
+    ciclo_escolar = forms.ModelChoiceField(label="Ciclo escolar", queryset=CicloEscolar.objects.all())
+    jornada = forms.ModelChoiceField(label="Jornada", queryset=Jornada.objects.all(), required=False)
+    nivel = forms.ModelChoiceField(label="Nivel", queryset=NivelEducativo.objects.all(), required=False)
+    grado = forms.ModelChoiceField(label="Grado", queryset=Grado.objects.all(), required=False)
+    carrera = forms.ModelChoiceField(label="Carrera", queryset=Carrera.objects.all(), required=False)
+    parentesco = forms.ChoiceField(label="Parentesco", required=False,
+        choices=(("", "Todos"), *EstudianteEncargado.Parentesco.choices))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in self.fields.values():
+            campo.widget.attrs["class"] = "form-select" if isinstance(campo, (forms.ModelChoiceField, forms.ChoiceField)) else "form-control"
+
+    def clean(self):
+        datos = super().clean()
+        if self.is_bound and (set(self.data) - set(self.fields) - {"page"}
+                              or any(len(self.data.getlist(nombre)) != 1 for nombre in self.data)):
+            raise ValidationError("Los filtros contienen parámetros desconocidos o repetidos.")
+        return datos
+
+
+def parametros_encargados(parametros):
+    valores = parametros.copy()
+    if "ciclo_escolar" not in valores:
+        ciclo = CicloEscolar.objects.filter(anio=SCHOOL_YEAR).first() or CicloEscolar.objects.filter(activo=True).order_by("-anio").first()
+        if ciclo:
+            valores["ciclo_escolar"] = str(ciclo.pk)
+    return valores
+
+
+def consulta_encargados(*, actor, filtros):
+    exigir_reporte_encargados(actor)
+    if not filtros.is_valid():
+        return EstudianteEncargado.objects.none()
+    datos = filtros.cleaned_data
+    ciclo = datos["ciclo_escolar"]
+    inscripciones = Inscripcion.objects.filter(ciclo_escolar=ciclo).exclude(estado="ANULADO").select_related(
+        "ciclo_escolar", "oferta__grado", "oferta__nivel", "oferta__carrera", "oferta__jornada")
+    filtros_matricula = {
+        "estudiante__inscripciones__ciclo_escolar": ciclo,
+        "estudiante__inscripciones__estado__in": ("INSCRITO", "RETIRADO", "PREINSCRITO"),
+    }
+    for campo in ("jornada", "nivel", "grado", "carrera"):
+        if datos[campo]:
+            filtros_matricula[f"estudiante__inscripciones__oferta__{campo}"] = datos[campo]
+    registros = EstudianteEncargado.objects.filter(**filtros_matricula)
+    if datos["q"]:
+        registros = registros.filter(Q(encargado__nombre_completo__icontains=datos["q"])
+                                    | Q(encargado__nombres__icontains=datos["q"])
+                                    | Q(encargado__apellidos__icontains=datos["q"]))
+    if datos["telefono"]:
+        registros = registros.filter(Q(encargado__telefono__icontains=datos["telefono"])
+                                    | Q(encargado__telefono_alternativo__icontains=datos["telefono"]))
+    if datos["parentesco"]:
+        registros = registros.filter(parentesco=datos["parentesco"])
+    return registros.select_related("encargado", "estudiante").prefetch_related(
+        Prefetch("estudiante__inscripciones", queryset=inscripciones, to_attr="inscripciones_reporte")
+    ).distinct().order_by("encargado__nombre_completo", "encargado_id", "estudiante__apellidos", "estudiante_id")
+
+
+def fila_encargados(relacion):
+    inscripcion = relacion.estudiante.inscripciones_reporte[0]
+    oferta = inscripcion.oferta
+    return (relacion.encargado.nombre_completo, relacion.encargado.telefono,
+            relacion.descripcion_parentesco, relacion.estudiante.nombre_completo,
+            oferta.grado.nombre, oferta.carrera.nombre if oferta.carrera_id else oferta.nivel.nombre,
+            oferta.jornada.nombre, inscripcion.ciclo_escolar.anio, relacion.principal)
 
 
 class FiltrosReporteForm(FiltrosInscripcionForm):

@@ -9,7 +9,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.utils import get_column_letter
 
-from .reportes import COLUMNAS, fila_reporte
+from .reportes import COLUMNAS, fila_encargados, fila_reporte
 
 
 def _valor(celda, valor):
@@ -83,6 +83,54 @@ def exportar_excel(*, registros, resumen, filtros, generado, nombre_colegio):
     hoja.sheet_properties.pageSetUpPr.fitToPage = True
     hoja.print_area = f"A1:I{max(7, hoja.max_row)}"
     hoja.oddFooter.center.text = "Página &P de &N"
+    salida = BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def exportar_excel_encargados(*, registros, total_encargados, filtros, generado, nombre_colegio):
+    if registros.count() > 1048570:
+        raise ValidationError("El reporte supera la capacidad de Excel. Acota los filtros.")
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = "Padres y encargados"
+    hoja.sheet_view.showGridLines = False
+    encabezados = ("Padre o encargado", "Teléfono", "Parentesco", "Estudiante", "Grado",
+                   "Nivel o carrera", "Jornada", "Ciclo escolar", "Principal")
+    hoja.merge_cells("A1:I1")
+    _valor(hoja["A1"], nombre_colegio)
+    hoja["A1"].font = Font(name="Calibri", size=16, bold=True, color="101E3B")
+    hoja.merge_cells("A2:I2")
+    _valor(hoja["A2"], "Padres y encargados")
+    hoja["A2"].font = Font(name="Calibri", size=12, bold=True, color="101E3B")
+    _valor(hoja["A3"], "Generado")
+    _valor(hoja["B3"], generado.replace(tzinfo=None))
+    hoja["B3"].number_format = "dd/mm/yyyy hh:mm"
+    _valor(hoja["D3"], "Encargados distintos")
+    _valor(hoja["E3"], total_encargados)
+    hoja.merge_cells("A4:I4")
+    _valor(hoja["A4"], "Filtros: " + (" · ".join(filtros) or "Todos"))
+    hoja["A4"].alignment = Alignment(wrap_text=True)
+    hoja.row_dimensions[4].height = 36
+    for columna, (titulo, ancho) in enumerate(zip(encabezados, (30, 15, 18, 30, 19, 35, 19, 15, 14)), 1):
+        hoja.column_dimensions[get_column_letter(columna)].width = ancho
+        celda = hoja.cell(5, columna)
+        _valor(celda, titulo)
+        celda.fill = PatternFill("solid", fgColor="101E3B")
+        celda.font = Font(name="Calibri", bold=True, color="FFFFFF")
+    for numero, relacion in enumerate(registros.iterator(chunk_size=500), 6):
+        nombre, telefono, parentesco, estudiante, grado, nivel, jornada, ciclo, principal = fila_encargados(relacion)
+        for columna, valor in enumerate((nombre, telefono, parentesco, estudiante, grado, nivel,
+                                        jornada, ciclo, "Sí" if principal else "No"), 1):
+            celda = hoja.cell(numero, columna)
+            _valor(celda, valor)
+            celda.font = Font(name="Calibri", size=11, color="101E3B")
+            if numero % 2 == 0:
+                celda.fill = PatternFill("solid", fgColor="F5F7FA")
+    hoja.freeze_panes = "D6"
+    hoja.auto_filter.ref = f"A5:I{max(5, hoja.max_row)}"
+    hoja.page_setup.orientation = "landscape"
+    hoja.page_setup.paperSize = hoja.PAPERSIZE_LETTER
     salida = BytesIO()
     libro.save(salida)
     return salida.getvalue()

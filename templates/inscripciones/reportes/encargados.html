@@ -1,0 +1,31 @@
+{% extends "inscripciones/reportes/base.html" %}
+{% block title %}Padres y encargados{% endblock %}
+{% block topbar_title %}Padres y encargados{% endblock %}
+{% block enrollment_content %}
+{% include "includes/modulos_tabs.html" with grupo_modulos="reportes" pestana_seccion="encargados" %}
+<header class="enrollment-heading"><div><h2>Padres y encargados</h2><span class="enrollment-cycle">Consulta académica</span></div><div class="enrollment-actions">{% if filtros.is_valid %}<a class="enrollment-button enrollment-button-secondary" href="{% url 'inscripciones:reportes_encargados_excel' %}?{{ export_query }}">Exportar Excel</a>{% endif %}</div></header>
+<section class="enrollment-panel enrollment-filter-panel" aria-label="Filtros de padres y encargados">
+  <form method="get" action="{% url 'inscripciones:reportes_encargados' %}" class="enrollment-filter-form report-filter-form">
+    {% include "pagos/mensualidades/includes/errores.html" with form=filtros %}
+    <div class="report-filter-row report-filter-first">
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.q %}</div>
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.telefono %}</div>
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.ciclo_escolar %}</div>
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.parentesco %}</div>
+    </div>
+    <div class="report-filter-row report-filter-second">
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.jornada %}</div>
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.nivel %}</div>
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.grado %}</div>
+      <div>{% include "inscripciones/includes/campo.html" with field=filtros.carrera %}</div>
+    </div>
+    <div class="enrollment-actions"><button class="enrollment-button enrollment-button-primary" type="submit">Buscar</button><a class="enrollment-button enrollment-button-quiet" href="{% url 'inscripciones:reportes_encargados' %}">Limpiar</a></div>
+  </form>
+</section>
+<section class="enrollment-panel enrollment-records"><div class="section-heading"><h3 class="section-title">Resultados</h3><span class="field-help">{{ total_encargados }} encargados distintos</span></div>
+  {% if filas %}<div class="table-responsive"><table class="enrollment-table payment-table"><thead><tr><th>Padre o encargado</th><th>Teléfono</th><th>Parentesco</th><th>Estudiante</th><th>Grado</th><th>Nivel o carrera</th><th>Jornada</th><th>Ciclo escolar</th><th>Principal</th></tr></thead><tbody>
+  {% for fila in filas %}<tr><td data-label="Padre o encargado">{{ fila.0 }}</td><td data-label="Teléfono">{{ fila.1 }}</td><td data-label="Parentesco">{{ fila.2 }}</td><td data-label="Estudiante">{{ fila.3 }}</td><td data-label="Grado">{{ fila.4 }}</td><td data-label="Nivel o carrera">{{ fila.5 }}</td><td data-label="Jornada">{{ fila.6 }}</td><td data-label="Ciclo escolar">{{ fila.7 }}</td><td data-label="Principal">{% if fila.8 %}Sí{% else %}No{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="enrollment-empty">No hay encargados para los filtros seleccionados.</p>{% endif %}
+  {% include "inscripciones/includes/paginacion.html" %}
+</section>
+{% endblock %}

@@ -14,6 +14,7 @@
 {% elif grupo_modulos == 'reportes' %}
 <nav class="module-tabs" aria-label="Reportes">
   {% if puede_ver_reportes_inscripciones %}<a href="{% url 'inscripciones:reportes' %}{% if reportes_tabs_query %}?{{ reportes_tabs_query }}{% endif %}"{% if pestana_seccion == 'inscripciones' %} aria-current="page"{% endif %}>Inscripciones</a>{% endif %}
+  {% if puede_ver_reportes_encargados %}<a href="{% url 'inscripciones:reportes_encargados' %}{% if reportes_tabs_query %}?{{ reportes_tabs_query }}{% endif %}"{% if pestana_seccion == 'encargados' %} aria-current="page"{% endif %}>Padres y encargados</a>{% endif %}
   {% if puede_ver_reportes_financieros %}<a href="{% url 'pagos:finanzas_inicio' %}{% if reportes_tabs_query %}?{{ reportes_tabs_query }}{% endif %}"{% if pestana_seccion == 'financieros' %} aria-current="page"{% endif %}>Financieros</a>{% endif %}
 </nav>
 {% endif %}

@@ -14,8 +14,8 @@ from apps.core.identidad_services import obtener_identidad
 from apps.core.permissions import active_login_required
 from apps.academico.models import OfertaAcademica
 
-from .reportes import COLUMNAS, FiltrosReporteForm, consulta_reporte, exigir_reportes, fila_reporte, filtros_utilizados, graficos_inscritos, parametros_reporte, resumen_reporte
-from .reportes_excel import exportar_excel
+from .reportes import COLUMNAS, FiltrosReporteForm, FiltrosEncargadosForm, consulta_encargados, consulta_reporte, exigir_reporte_encargados, exigir_reportes, fila_encargados, fila_reporte, filtros_utilizados, graficos_inscritos, parametros_encargados, parametros_reporte, resumen_reporte
+from .reportes_excel import exportar_excel, exportar_excel_encargados
 
 
 @active_login_required
@@ -68,3 +68,39 @@ def reporte(request, formato="pantalla"):
         if vista == "resumen":
             contexto["graficos"] = graficos_inscritos(registros)
         return render(request, "inscripciones/reportes/listado.html", contexto)
+
+
+@active_login_required
+@never_cache
+@require_GET
+def reporte_encargados(request, formato="pantalla"):
+    exigir_reporte_encargados(request.user)
+    filtros = FiltrosEncargadosForm(parametros_encargados(request.GET))
+    if formato == "excel" and not filtros.is_valid():
+        return HttpResponse("Revisa los filtros antes de exportar.", status=400, content_type="text/plain; charset=utf-8")
+    registros = consulta_encargados(actor=request.user, filtros=filtros)
+    total_encargados = registros.order_by().values("encargado_id").distinct().count()
+    parametros = filtros.data.copy()
+    parametros.pop("page", None)
+    query = parametros.urlencode()
+    if formato == "excel":
+        try:
+            contenido = exportar_excel_encargados(
+                registros=registros, total_encargados=total_encargados,
+                filtros=[f"{campo.label}: {filtros.cleaned_data[nombre]}" for nombre, campo in filtros.fields.items()
+                         if filtros.cleaned_data.get(nombre) not in (None, "")],
+                generado=timezone.localtime(), nombre_colegio=obtener_identidad().nombre,
+            )
+        except ValidationError as error:
+            return HttpResponse(" ".join(error.messages), status=400, content_type="text/plain; charset=utf-8")
+        respuesta = HttpResponse(contenido, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        respuesta["Content-Disposition"] = f'attachment; filename="padres-encargados-{timezone.localtime():%Y%m%d-%H%M%S}.xlsx"'
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        return respuesta
+    pagina = Paginator(registros, 25).get_page(request.GET.get("page"))
+    return render(request, "inscripciones/reportes/encargados.html", {
+        **dashboard_context(request), "modulo_actual": "reportes_inscripciones", "filtros": filtros,
+        "filas": [fila_encargados(registro) for registro in pagina], "page_obj": pagina,
+        "total_encargados": total_encargados, "pagination_query": query,
+        "export_query": query,
+    })

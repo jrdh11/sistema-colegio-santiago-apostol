@@ -8,7 +8,7 @@ from .constants import SCHOOL_YEAR
 from .modules import DASHBOARD_MODULES
 from .permissions import can_access_module, has_institutional_permission, is_active_authenticated
 from apps.usuarios.personal_policy import autoridad_personal, puede_administrar_personal
-from apps.core.role_catalog import DIRECTION
+from apps.core.role_catalog import ACADEMIC_COORDINATION, DIRECTION
 from apps.correcciones.models import Notificacion
 from apps.correcciones.policy import es_autoridad, puede_solicitar
 from apps.pagos.mensual_models import NotificacionMensualidad
@@ -36,6 +36,7 @@ def dashboard_context(request):
             if module.key == "estado-cuenta" and accessible else reverse(module.url_name) if accessible else None,
         })
     inscripciones = puede_consultar_reportes(request.user)
+    encargados = bool(inscripciones and request.user.groups.filter(name__in=(DIRECTION, ACADEMIC_COORDINATION)).exists())
     correcciones = bool(
         has_institutional_permission(request.user, "usuarios.consultar_inscripciones")
         and (puede_solicitar(request.user) or es_autoridad(request.user))
@@ -50,6 +51,7 @@ def dashboard_context(request):
     return {
         "puede_ver_eventos": eventos, "modules": modules, "school_year": SCHOOL_YEAR,
         "puede_ver_reportes_inscripciones": inscripciones,
+        "puede_ver_reportes_encargados": encargados,
         "puede_ver_reportes_financieros": finanzas,
         "puede_ver_estado_cuenta": cuenta,
         "puede_administrar_usuarios": puede_administrar_personal(request.user, "consultar"),
