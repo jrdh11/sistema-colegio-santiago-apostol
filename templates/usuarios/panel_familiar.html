@@ -2,20 +2,9 @@
 {% load static %}
 {% block title %}Mi panel{% endblock %}
 {% block body_class %}family-panel-body{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'usuarios/css/panel_familiar.css' %}?v=csa-family-01">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'usuarios/css/panel_familiar.css' %}?v=csa-aj14">{% endblock %}
 {% block layout %}
-<header class="family-header">
-  <div class="container family-header-inner">
-    <div class="family-brand">{% include "includes/brand.html" %}</div>
-    <nav class="family-account-actions" aria-label="Opciones de cuenta">
-      <a href="{% url 'usuarios:mi_password' %}" class="family-account-link">Cambiar contraseña</a>
-      <form method="post" action="{% url 'usuarios:logout' %}" class="m-0">
-        {% csrf_token %}
-        <button type="submit" class="family-logout">Cerrar sesión</button>
-      </form>
-    </nav>
-  </div>
-</header>
+{% include "usuarios/includes/cabecera_familiar.html" %}
 
 <main id="main-content" class="container family-main" tabindex="-1">
   {% include "includes/messages.html" %}
@@ -33,21 +22,30 @@
   </section>
 
   <section class="family-records" aria-labelledby="family-records-title">
-    <h2 id="family-records-title">Expedientes vinculados</h2>
-    {% if estudiantes %}
+    <h2 id="family-records-title">Mis estudiantes</h2>
+    {% if tarjetas %}
       <div class="row row-cols-1 row-cols-md-2 g-3">
-        {% for estudiante in estudiantes %}
+        {% for tarjeta in tarjetas %}
           <div class="col">
             <article class="family-record-card h-100">
               <p class="family-record-label">Estudiante</p>
-              <h3>{{ estudiante.nombre_completo }}</h3>
-              <a class="btn family-record-button" href="{% url 'usuarios:detalle_familiar' estudiante.numero_expediente %}">Ver expediente</a>
+              <h3>{{ tarjeta.estudiante.nombre_completo }}</h3>
+              {% if tarjeta.inscripcion %}
+                <dl class="family-academic-list">
+                  <div><dt>Grado</dt><dd>{{ tarjeta.inscripcion.oferta.grado.nombre }}</dd></div>
+                  <div><dt>Nivel</dt><dd>{{ tarjeta.inscripcion.oferta.nivel.nombre }}</dd></div>
+                  {% if tarjeta.inscripcion.oferta.carrera %}<div><dt>Carrera</dt><dd>{{ tarjeta.inscripcion.oferta.carrera.nombre }}</dd></div>{% endif %}
+                  <div><dt>Jornada</dt><dd>{{ tarjeta.inscripcion.oferta.jornada.nombre }}</dd></div>
+                  <div><dt>Ciclo escolar</dt><dd>{{ tarjeta.inscripcion.ciclo_escolar.anio }}</dd></div>
+                </dl>
+              {% else %}<p class="family-no-enrollment">No se encontró una inscripción activa para este ciclo escolar ({{ ciclo_configurado }}).</p>{% endif %}
+              <a class="btn family-record-button" href="{% url 'usuarios:detalle_familiar' tarjeta.estudiante.numero_expediente %}">Ver información</a>
             </article>
           </div>
         {% endfor %}
       </div>
     {% else %}
-      <p class="family-empty">Sin expedientes vinculados.</p>
+      <p class="family-empty">No hay estudiantes vinculados a tu cuenta.</p>
     {% endif %}
   </section>
 </main>

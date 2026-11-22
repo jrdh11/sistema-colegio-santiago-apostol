@@ -1,10 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Mi expediente{% endblock %}
+{% load static %}
+{% block title %}Bienvenida estudiantil{% endblock %}
+{% block body_class %}family-panel-body{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'usuarios/css/panel_familiar.css' %}?v=csa-aj14">{% endblock %}
 {% block layout %}
-<main id="main-content" class="container py-4">
-  <a href="{% url 'core:dashboard' %}">Volver al panel</a>
-  <h1>{{ estudiante.nombre_completo }}</h1>
-  <p>Expediente {{ estudiante.codigo_expediente }}</p>
-  <p>Los módulos académicos familiares se habilitarán por separado.</p>
+{% include "usuarios/includes/cabecera_familiar.html" %}
+<main id="main-content" class="container family-main family-individual" tabindex="-1">
+  {% include "includes/messages.html" %}
+  {% if contexto == 'FAMILIA' %}<a class="family-back-link" href="{% url 'core:dashboard' %}">← Volver a mis estudiantes</a>{% endif %}
+  <section class="family-welcome" aria-labelledby="family-welcome-title">
+    <p class="family-eyebrow">Tu espacio en el Colegio Santiago Apóstol</p>
+    <h1 id="family-welcome-title">{% if contexto == 'ESTUDIANTE' %}¡Hola, {{ estudiante.nombres }}!{% else %}Bienvenido a la información de {{ estudiante.nombres }}{% endif %}</h1>
+    <p class="family-student-name">{{ estudiante.nombre_completo }}</p>
+  </section>
+  <section class="family-detail-card" aria-labelledby="family-academic-title">
+    <div class="family-detail-heading"><p class="family-eyebrow">Ciclo escolar {{ ciclo_configurado }}</p><h2 id="family-academic-title">Información académica</h2></div>
+    {% if inscripcion %}
+      <dl class="family-academic-list family-academic-detail">
+        <div><dt>Grado</dt><dd>{{ inscripcion.oferta.grado.nombre }}</dd></div>
+        <div><dt>Nivel educativo</dt><dd>{{ inscripcion.oferta.nivel.nombre }}</dd></div>
+        {% if inscripcion.oferta.carrera %}<div><dt>Carrera</dt><dd>{{ inscripcion.oferta.carrera.nombre }}</dd></div>{% endif %}
+        <div><dt>Jornada</dt><dd>{{ inscripcion.oferta.jornada.nombre }}</dd></div>
+        <div><dt>Ciclo escolar</dt><dd>{{ inscripcion.ciclo_escolar.anio }}</dd></div>
+        <div><dt>Estado de inscripción</dt><dd>{{ inscripcion.get_estado_display }}</dd></div>
+      </dl>
+    {% else %}<p class="family-no-enrollment">No se encontró una inscripción activa para este ciclo escolar.</p>{% endif %}
+  </section>
 </main>
 {% endblock %}

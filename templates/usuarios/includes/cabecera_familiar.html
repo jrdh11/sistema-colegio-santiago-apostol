@@ -1,0 +1,12 @@
+<header class="family-header">
+  <div class="container family-header-inner">
+    <div class="family-brand">{% include "includes/brand.html" %}</div>
+    <nav class="family-account-actions" aria-label="Opciones de cuenta">
+      <a href="{% url 'usuarios:mi_password' %}" class="family-account-link">Cambiar contraseña</a>
+      <form method="post" action="{% url 'usuarios:logout' %}" class="m-0">
+        {% csrf_token %}
+        <button type="submit" class="family-logout">Cerrar sesión</button>
+      </form>
+    </nav>
+  </div>
+</header>

@@ -167,11 +167,84 @@
 }
 
 .family-record-card h3 {
-  margin: 0 0 1.75rem;
+  margin: 0 0 1rem;
   font-size: 1.2rem;
   font-weight: 650;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.family-academic-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem 1rem;
+  width: 100%;
+  margin: 0 0 1.5rem;
+}
+
+.family-academic-list div {
+  min-width: 0;
+}
+
+.family-academic-list dt {
+  color: #59677c;
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.family-academic-list dd {
+  margin: .15rem 0 0;
+  color: var(--csa-midnight);
+  font-size: .98rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.family-no-enrollment {
+  margin: .25rem 0 1.5rem;
+  color: #59677c;
+}
+
+.family-individual {
+  max-width: 64rem;
+}
+
+.family-back-link {
+  display: inline-block;
+  margin-bottom: 1.25rem;
+  color: var(--csa-midnight);
+  font-weight: 600;
+}
+
+.family-back-link:hover {
+  color: #263c68;
+}
+
+.family-student-name {
+  margin: .6rem 0 0;
+  color: #59677c;
+  font-size: 1.05rem;
+}
+
+.family-detail-card {
+  margin-top: 1.25rem;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  border: 1px solid var(--csa-border);
+  border-radius: .875rem;
+  background: var(--csa-white);
+  box-shadow: 0 10px 28px rgba(16, 30, 59, .055);
+}
+
+.family-detail-heading h2 {
+  margin: 0 0 1.5rem;
+  color: var(--csa-midnight);
+  font-size: 1.35rem;
+}
+
+.family-academic-detail {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0;
+  gap: 1.25rem 1.5rem;
 }
 
 .family-record-button {
@@ -228,5 +301,16 @@
 
   .family-record-button {
     width: 100%;
+  }
+
+  .family-academic-list,
+  .family-academic-detail {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 576px) and (max-width: 767.98px) {
+  .family-academic-detail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

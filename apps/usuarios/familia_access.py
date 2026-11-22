@@ -1,13 +1,17 @@
 """El contexto familiar restringe rutas en servidor; la sesión nunca asigna permisos."""
 
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.core.permissions import active_login_required, has_institutional_permission
+from apps.core.constants import SCHOOL_YEAR
 from apps.core.role_catalog import TEACHER
 from apps.estudiantes.models import EstudianteEncargado
+from apps.inscripciones.models import Inscripcion
+from apps.pagos.models import PagoInscripcion
 
 from .models import CuentaEncargado, CuentaEstudiante
 
@@ -30,6 +34,22 @@ def estudiantes_autorizados(usuario):
     if perfil is None:
         return EstudianteEncargado.objects.none()
     return EstudianteEncargado.objects.filter(encargado=perfil.encargado).select_related("estudiante")
+
+
+def inscripciones_vigentes(estudiantes):
+    """Solo matrículas formales con pago vigente del ciclo institucional configurado."""
+    ids = [estudiante.pk for estudiante in estudiantes]
+    if not ids:
+        return {}
+    pago_vigente = PagoInscripcion.objects.filter(
+        inscripcion_id=OuterRef("pk"), estado="CONFIRMADO", reversion__isnull=True,
+    )
+    registros = Inscripcion.objects.filter(
+        estudiante_id__in=ids, ciclo_escolar__anio=SCHOOL_YEAR, estado=Inscripcion.Estado.INSCRITO,
+    ).annotate(_pago_vigente=Exists(pago_vigente)).filter(_pago_vigente=True).select_related(
+        "oferta__grado", "oferta__nivel", "oferta__jornada", "oferta__carrera", "ciclo_escolar",
+    )
+    return {registro.estudiante_id: registro for registro in registros}
 
 
 @active_login_required
@@ -60,4 +80,8 @@ def detalle_familiar(request, expediente):
         raise PermissionDenied
     if estudiante is None:
         raise PermissionDenied
-    return render(request, "usuarios/expediente_familiar.html", {"estudiante": estudiante, "contexto": contexto})
+    return render(request, "usuarios/expediente_familiar.html", {
+        "estudiante": estudiante, "contexto": contexto,
+        "inscripcion": inscripciones_vigentes([estudiante]).get(estudiante.pk),
+        "ciclo_configurado": SCHOOL_YEAR,
+    })

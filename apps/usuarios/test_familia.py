@@ -3,12 +3,14 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import models
 from django.test import Client
 from django.urls import reverse
 
 from apps.core.role_catalog import DIRECTION, SECRETARIAT, TEACHER
 from apps.inscripciones.test_http import RegistroHTTPBase
 from apps.inscripciones.models import Inscripcion
+from apps.estudiantes.models import EstudianteEncargado
 from apps.pagos.caja_models import MovimientoCaja
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
@@ -82,6 +84,68 @@ class CuentasFamiliaresTests(RegistroHTTPBase):
             self.assertEqual(cliente.get(reverse("inscripciones:ficha", args=[registro.pk])).status_code, 403)
         import uuid
         self.assertEqual(cliente.get(reverse("usuarios:detalle_familiar", args=[uuid.uuid4()])).status_code, 403)
+
+    def test_portal_familiar_y_estudiante_directo_con_matricula_vigente(self):
+        _, _, primera = self._inscribir(nombres="Primera alumna ficticia")
+        _, _, segunda = self._inscribir(nombres="Segundo alumno ficticio",
+                                      encargado_nombres="Otro responsable", encargado_telefono="55556677")
+        _, _, ajeno = self._inscribir(nombres="Alumno ajeno ficticio",
+                                    encargado_nombres="Tercer responsable", encargado_telefono="55558899")
+        encargado = primera.estudiante.encargado_principal.encargado
+        EstudianteEncargado.objects.create(estudiante=segunda.estudiante, encargado=encargado, parentesco="TIO")
+        padre = CuentaEncargado.objects.get(encargado=encargado).usuario
+        alumno = CuentaEstudiante.objects.get(estudiante=primera.estudiante).usuario
+        for usuario in (padre, alumno):
+            usuario.debe_cambiar_password = False
+            usuario.save(update_fields=["debe_cambiar_password"])
+        self.client.force_login(padre)
+        panel = self.client.get(reverse("core:dashboard"))
+        self.assertTemplateUsed(panel, "usuarios/panel_familiar.html")
+        self.assertContains(panel, primera.estudiante.nombre_completo)
+        self.assertContains(panel, segunda.estudiante.nombre_completo)
+        self.assertNotContains(panel, ajeno.estudiante.nombre_completo)
+        self.assertContains(panel, "Ver información", count=2)
+        self.assertContains(panel, primera.oferta.grado.nombre)
+        self.assertContains(panel, "2027")
+        detalle = self.client.get(reverse("usuarios:detalle_familiar", args=[segunda.estudiante.numero_expediente]))
+        self.assertContains(detalle, segunda.estudiante.nombre_completo)
+        self.assertContains(detalle, "Volver a mis estudiantes")
+        self.assertEqual(self.client.get(reverse("usuarios:detalle_familiar", args=[ajeno.estudiante.numero_expediente])).status_code, 403)
+        self.client.force_login(alumno)
+        inicio = self.client.get(reverse("core:dashboard"))
+        self.assertTemplateUsed(inicio, "usuarios/expediente_familiar.html")
+        self.assertContains(inicio, primera.estudiante.nombre_completo)
+        self.assertContains(inicio, primera.oferta.nivel.nombre)
+        self.assertContains(inicio, primera.oferta.jornada.nombre)
+        self.assertContains(inicio, "Estado de inscripción")
+        self.assertNotContains(inicio, "Ver expediente")
+        self.assertNotContains(inicio, "Expedientes vinculados")
+        self.assertNotContains(inicio, segunda.estudiante.nombre_completo)
+        self.assertEqual(self.client.get(reverse("usuarios:detalle_familiar", args=[segunda.estudiante.numero_expediente])).status_code, 403)
+
+    def test_portal_no_presenta_matriculas_sin_vigencia(self):
+        _, _, registro = self._inscribir(nombres="Alumna sin vigencia ficticia")
+        historico = self.registrar(nombres="Estudiante histórico ficticio",
+                                  encargado_nombres="Responsable histórico")
+        encargado = registro.estudiante.encargado_principal.encargado
+        EstudianteEncargado.objects.create(estudiante=historico.estudiante, encargado=encargado, parentesco="TIO")
+        padre = CuentaEncargado.objects.get(encargado=encargado).usuario
+        padre.debe_cambiar_password = False
+        padre.save(update_fields=["debe_cambiar_password"])
+        self.client.force_login(padre)
+        panel = self.client.get(reverse("core:dashboard"))
+        self.assertContains(panel, historico.estudiante.nombre_completo)
+        self.assertContains(panel, "No se encontró una inscripción activa para este ciclo escolar")
+        alumno = CuentaEstudiante.objects.get(estudiante=registro.estudiante).usuario
+        alumno.debe_cambiar_password = False
+        alumno.save(update_fields=["debe_cambiar_password"])
+        self.client.force_login(alumno)
+        for estado in (Inscripcion.Estado.ANULADO, Inscripcion.Estado.RETIRADO):
+            models.QuerySet(model=Inscripcion).filter(pk=registro.pk).update(estado=estado)
+            respuesta = self.client.get(reverse("core:dashboard"))
+            self.assertContains(respuesta, "No se encontró una inscripción activa para este ciclo escolar")
+            self.assertNotContains(respuesta, "Estado de inscripción")
+            self.assertNotContains(respuesta, registro.oferta.grado.nombre)
 
     def test_docente_vinculado_cambia_contexto_sin_privilegios_nuevos(self):
         _, _, registro = self._inscribir()
