@@ -1,0 +1,11 @@
+[Unit]
+Description=Respaldo diario de CSA producción a las 02:30 de Guatemala
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 America/Guatemala
+Persistent=true
+AccuracySec=1min
+Unit=csa-prod-backup.service
+
+[Install]
+WantedBy=timers.target
