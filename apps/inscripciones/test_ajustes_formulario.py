@@ -92,6 +92,9 @@ class AjustesFormularioTests(RegistroHTTPBase):
         self.assertContains(previa,'Por verificar en archivo')
         desconocidos=self.client.get(reverse('inscripciones:documentacion_previa'),{'oferta':self.primaria.pk})
         self.assertContains(desconocidos,'Pendiente de definir requisito')
+        ciclo = self.primaria.ciclo_escolar
+        ciclo.fecha_limite_ordinaria = date(2027, 3, 31)
+        ciclo.save(update_fields=['fecha_limite_ordinaria'])
         with patch('apps.inscripciones.ingreso.fecha_local',return_value=date(2027,4,1)):
             raw.update(accion_registro='PAGO',confirmar_cobro='on',modalidad_pago='TOTAL',estudia_en_colegio='',establecimiento_origen='',tipo_establecimiento='')
             tardio=InscripcionPagoForm(raw,actor=self.caja)

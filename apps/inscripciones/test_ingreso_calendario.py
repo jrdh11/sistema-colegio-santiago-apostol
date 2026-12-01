@@ -6,7 +6,7 @@ import uuid
 
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models
 from django.test import Client
@@ -20,7 +20,7 @@ from apps.pagos.models import PagoInscripcion
 from apps.pagos.testing_historico import pago_inscripcion_historico as confirmar_pago
 from apps.pagos.testing import asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
-from .forms import PreinscripcionForm
+from .forms import InscripcionPagoForm, PreinscripcionForm
 from .ingreso import fecha_local, validar_formalizacion
 from .models import Inscripcion
 from apps.pagos.testing_historico import preinscripcion_historica as registrar_preinscripcion
@@ -52,6 +52,73 @@ class IngresoCalendarioTests(RegistroHTTPBase):
         asegurar_jornada_pruebas(actor=self.caja)
         return confirmar_pago(actor=self.caja, inscripcion=registro, monto=Decimal(monto),
                               token_operacion=uuid.uuid4(), confirmado=True)[0]
+
+    def test_enlace_calendario_solo_direccion_autorizada_y_ciclo_existente(self):
+        url = reverse("inscripciones:listado")
+        enlace = reverse("inscripciones:calendario", args=[self.oferta.ciclo_escolar_id])
+        self.client.force_login(self.direccion)
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, f'href="{enlace}"')
+        grupo = Group.objects.get(name="Dirección")
+        permiso = Permission.objects.get(content_type__app_label="usuarios", codename="formalizar_inscripciones")
+        grupo.permissions.remove(permiso)
+        self.assertNotContains(self.client.get(url), "Configurar calendario de inscripciones")
+        grupo.permissions.add(permiso)
+        self.client.force_login(self.caja)
+        self.assertNotContains(self.client.get(url), "Configurar calendario de inscripciones")
+        CicloEscolar.objects.filter(pk=self.oferta.ciclo_escolar_id).update(anio=2099)
+        self.client.force_login(self.direccion)
+        self.assertNotContains(self.client.get(url), "Configurar calendario de inscripciones")
+
+    def test_formulario_y_formalizacion_usan_fecha_vigente_del_ciclo(self):
+        ciclo = self.oferta.ciclo_escolar
+        registro = self.registrar_datos()
+        datos = self.datos(nombres="Otra persona ficticia", token_registro=uuid.uuid4(), accion_registro="REVISION")
+
+        def comprobar(hoy, permitido):
+            with patch("apps.inscripciones.ingreso.fecha_local", return_value=hoy):
+                form = InscripcionPagoForm(datos, actor=self.caja)
+                self.assertEqual(form.is_valid(), permitido, form.errors)
+                if permitido:
+                    validar_formalizacion(registro, hoy=hoy)
+                else:
+                    self.assertIn("fecha límite", str(form.errors))
+                    with self.assertRaisesRegex(ValidationError, "fecha límite"):
+                        validar_formalizacion(registro, hoy=hoy)
+
+        self.assertFalse(ciclo.calendario_validado)
+        comprobar(date(2027, 3, 30), True)
+        comprobar(date(2027, 3, 31), True)
+        comprobar(date(2027, 4, 1), False)
+
+        self.client.force_login(self.direccion)
+        url = reverse("inscripciones:calendario", args=[ciclo.pk])
+        version = self.client.get(url).context["form"]["version"].value()
+        self.assertEqual(self.client.post(url, {
+            "version": version, "fecha_limite_ordinaria": "2027-04-15", "fecha_limite_traslado": "",
+            "referencia_calendario": "", "motivo": "Ajuste ficticio de calendario pendiente de validación",
+        }).status_code, 302)
+        ciclo.refresh_from_db()
+        self.assertFalse(ciclo.calendario_validado)
+        comprobar(date(2027, 4, 1), True)
+        comprobar(date(2027, 4, 15), True)
+        comprobar(date(2027, 4, 16), False)
+        with patch("apps.inscripciones.ingreso.fecha_local", return_value=date(2027, 4, 16)):
+            manipulado = InscripcionPagoForm({**datos, "fecha_limite_ordinaria": "2027-12-31"}, actor=self.caja)
+            self.assertFalse(manipulado.is_valid())
+            self.assertIn("fecha límite", str(manipulado.errors))
+
+        traslado = self.datos(oferta=self.primaria, nombres="Traslado ficticio", token_registro=uuid.uuid4(), accion_registro="REVISION",
+            es_traslado="on", estudia_en_colegio="", establecimiento_origen="Escuela ficticia",
+            tipo_establecimiento="PRIVADO", inicio_ciclo_en_origen="on", fecha_traslado="2027-04-10")
+        with patch("apps.inscripciones.ingreso.fecha_local", return_value=date(2027, 4, 16)):
+            form = InscripcionPagoForm(traslado, actor=self.caja)
+            self.assertFalse(form.is_valid())  # La verificación del traslado continúa siendo obligatoria.
+            self.assertEqual(form.cleaned_data["tipo_ingreso"], "TRASLADO")
+            self.assertNotIn("fecha límite de inscripción ordinaria", str(form.errors))
+        CicloEscolar.objects.filter(pk=ciclo.pk).update(fecha_limite_ordinaria=None)
+        comprobar(date(2027, 5, 1), True)
 
     def test_clasificacion_explicita_y_antecedentes_sin_inferir_expediente(self):
         escenarios = (
