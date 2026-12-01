@@ -411,8 +411,10 @@ class InscripcionPagoForm(PreinscripcionForm):
             self.add_error('fotografia', 'Selecciona nuevamente la fotografía revisada antes de confirmar.')
         from .ingreso import fecha_local
         oferta = datos.get('oferta')
-        if oferta and fecha_local() > date(oferta.ciclo_escolar.anio, 3, 31) and datos.get('tipo_ingreso') != 'TRASLADO':
-            self.add_error(None, 'Después del 31 de marzo se requiere un traslado válido con verificación administrativa previa.')
+        if oferta and datos.get('tipo_ingreso') != 'TRASLADO':
+            limite = CicloEscolar.objects.values_list('fecha_limite_ordinaria', flat=True).get(pk=oferta.ciclo_escolar_id)
+            if limite and fecha_local() > limite:
+                self.add_error(None, 'La fecha límite de inscripción ordinaria ha vencido. Solo puede formalizarse un traslado válido y verificado.')
         return datos
 
     def clean_documentos_confirmados(self):

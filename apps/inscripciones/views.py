@@ -15,6 +15,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from apps.core.context import dashboard_context
+from apps.core.constants import SCHOOL_YEAR
 from apps.core.permissions import has_institutional_permission, institutional_permission_required
 from apps.estudiantes.models import Estudiante
 from apps.documentacion.policy import puede_registrar_documentacion
@@ -135,8 +136,12 @@ def listado(request):
         registros = registros.none()
     cuentas = {item["estado"]: item["total"] for item in registros.order_by().values("estado").annotate(total=Count("pk"))}
     page_obj = Paginator(registros, 25).get_page(request.GET.get("page"))
+    calendario_ciclo_id = None
+    if puede_configurar(request.user):
+        calendario_ciclo_id = CicloEscolar.objects.filter(anio=SCHOOL_YEAR).values_list("pk", flat=True).first()
     return render(request, "inscripciones/listado.html", _context(
         request, page_obj=page_obj, filtros=filtros, total_registros=page_obj.paginator.count,
+        calendario_ciclo_id=calendario_ciclo_id,
         conteos={"retirados": cuentas.get(Inscripcion.Estado.RETIRADO, 0), "preinscritos": cuentas.get(Inscripcion.Estado.PREINSCRITO, 0), "inscritos": cuentas.get(Inscripcion.Estado.INSCRITO, 0)},
         pagination_query=_pagination_query(request),
     ))
