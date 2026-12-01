@@ -103,7 +103,8 @@ def _datos(inscripcion):
     entrada, salida = horario_vigente(inscripcion.ciclo_escolar, nivel)
     grado = inscripcion.oferta.grado.nombre
     if inscripcion.oferta.carrera_id:
-        grado += f" de {inscripcion.oferta.carrera.nombre}"
+        enlace = " de la carrera " if nivel.codigo == "diversificado" else " de "
+        grado += f"{enlace}{inscripcion.oferta.carrera.nombre}"
     return {"encargado_id": relacion.encargado_id, "encargado_nombre": relacion.encargado.nombre_completo,
             "encargado_cui": relacion.encargado.cui, "estudiante_nombre": inscripcion.estudiante.nombre_completo,
             "grado_carrera": grado, "nivel_codigo": nivel.codigo,
