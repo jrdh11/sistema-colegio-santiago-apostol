@@ -2,7 +2,8 @@
 
 from datetime import date, time
 from decimal import Decimal
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 from zipfile import ZipFile
 from io import BytesIO
 from xml.etree import ElementTree
@@ -10,7 +11,7 @@ from xml.etree import ElementTree
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.test import Client
+from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
 from apps.academico.horarios import guardar_horario, horario_vigente
@@ -20,10 +21,51 @@ from apps.estudiantes.models import Encargado, Estudiante
 from apps.pagos.testing import asegurar_caja_general_pruebas, asegurar_jornada_pruebas
 from apps.usuarios.personal_services import habilitar_caja_personal
 
-from .convenios import emitir_convenio, registrar_cui_existente
+from .convenios import _datos, emitir_convenio, registrar_cui_existente
 from .convenios_documento import preparar_docx, validar_importes_modelo
 from .models import ConvenioEscolar, Inscripcion
 from .test_http import RegistroHTTPBase
+
+
+class RedaccionConvenio2027Tests(SimpleTestCase):
+    def test_grado_por_nivel_y_horario_predeterminado_diversificado(self):
+        self.assertEqual(HORARIOS_INICIALES_2027["diversificado"], (time(13, 20), time(18)))
+        encargados = MagicMock()
+        encargados.select_related.return_value.filter.return_value.first.return_value = SimpleNamespace(
+            encargado_id=1, encargado=SimpleNamespace(cui="1234567890123", nombre_completo="Encargado Ficticio"))
+        estudiante = SimpleNamespace(nombre_completo="Estudiante Ficticio", encargados=encargados)
+        ciclo = SimpleNamespace(anio=2027)
+        with patch("apps.inscripciones.convenios.PagoInscripcion.objects.filter") as pagos, \
+                patch("apps.academico.horarios.HorarioAcademico.objects.filter") as horarios:
+            pagos.return_value.exists.return_value = True
+            horarios.return_value.first.return_value = None
+            for nivel_codigo in HORARIOS_INICIALES_2027:
+                with self.subTest(nivel=nivel_codigo):
+                    oferta = SimpleNamespace(nivel=SimpleNamespace(codigo=nivel_codigo),
+                        grado=SimpleNamespace(nombre="Cuarto"), carrera_id=None, carrera=None)
+                    if nivel_codigo == "diversificado":
+                        oferta.carrera_id = 1
+                        oferta.carrera = SimpleNamespace(nombre="Perito Contador")
+                    inscripcion = SimpleNamespace(ciclo_escolar=ciclo, estado=Inscripcion.Estado.INSCRITO,
+                        estudiante=estudiante, oferta=oferta)
+                    datos = _datos(inscripcion)
+                    esperado = "Cuarto de la carrera Perito Contador" if nivel_codigo == "diversificado" else "Cuarto"
+                    self.assertEqual(datos["grado_carrera"], esperado)
+                    self.assertEqual((datos["entrada"], datos["salida"]), HORARIOS_INICIALES_2027[nivel_codigo])
+                    if nivel_codigo == "diversificado":
+                        docx, _ = preparar_docx(nivel_codigo=nivel_codigo, fecha=date(2027, 1, 15),
+                            encargado="Encargado Ficticio", cui="1234567890123",
+                            estudiante="Estudiante Ficticio", grado=datos["grado_carrera"],
+                            horario=(datos["entrada"], datos["salida"]))
+                        with ZipFile(BytesIO(docx)) as archivo:
+                            raiz = ElementTree.fromstring(archivo.read("word/document.xml"))
+                        texto = "".join(n.text or "" for n in raiz.iter()
+                                        if n.tag == "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")
+                        self.assertIn("grado de Cuarto de la carrera Perito Contador", texto)
+            horarios.return_value.first.return_value = SimpleNamespace(entrada=time(13, 25), salida=time(18))
+            datos_con_horario = _datos(inscripcion)
+            self.assertEqual((datos_con_horario["entrada"], datos_con_horario["salida"]),
+                             (time(13, 25), time(18)))
 
 
 class ConveniosYHorariosFicticiosTests(RegistroHTTPBase):

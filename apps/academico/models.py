@@ -135,7 +135,7 @@ HORARIOS_INICIALES_2027 = {
     "preprimaria": (time(7, 50), time(12, 0)),
     "primaria": (time(7, 20), time(12, 10)),
     "basico": (time(7, 20), time(12, 20)),
-    "diversificado": (time(13, 30), time(18, 0)),
+    "diversificado": (time(13, 20), time(18, 0)),
 }
 
 
