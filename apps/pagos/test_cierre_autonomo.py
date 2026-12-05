@@ -171,10 +171,20 @@ class CierreAutonomoTests(RegistroHTTPBase):
                 arqueo_revisado=original.identificador, solicitud=solicitud.identificador,
                 motivo_fuera_fecha=datos["motivo_fuera_fecha"])
         self.coordinacion.user_permissions.add(Permission.objects.get(codename="aprobar_cierre_caja"))
+        with self.assertRaises(ValidationError):
+            cerrar_caja(actor=self.coordinacion, jornada=antigua, confirmado=True,
+                arqueo_revisado=original.identificador, solicitud=solicitud.identificador,
+                motivo_fuera_fecha=datos["motivo_fuera_fecha"])
+        motivo_aprobacion = "Coordinación verificó la jornada anterior antes de aprobarla"
         cerrar_caja(actor=self.coordinacion, jornada=antigua, confirmado=True,
             arqueo_revisado=original.identificador, solicitud=solicitud.identificador,
-            motivo_fuera_fecha=datos["motivo_fuera_fecha"])
+            motivo_fuera_fecha=datos["motivo_fuera_fecha"],
+            motivo_aprobacion_fuera_fecha=motivo_aprobacion)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.motivo_fuera_fecha, datos["motivo_fuera_fecha"])
+        self.assertEqual(solicitud.motivo_decision, motivo_aprobacion)
         antigua.refresh_from_db(); self.assertFalse(antigua.cierre_autonomo)
+        self.assertEqual(antigua.motivo_fuera_fecha, datos["motivo_fuera_fecha"])
         self.assertGreaterEqual(antigua.fecha_cierre, ahora); self.assertEqual(antigua.arqueo_cierre.contado_por_id, self.direccion.pk)
         self.assertEqual(antigua.cerrada_por_id, self.coordinacion.pk); self.assertEqual(ArqueoCaja.objects.filter(pk=original.pk).values().get(), anterior)
         self.assertEqual(JornadaCaja.objects.filter(pk=historica.pk).values().get(), fila_cerrada)

@@ -199,6 +199,11 @@ class CierreCajaForm(FormularioMensual):
 
 
 class DecisionCierreForm(FormularioMensual):
+    motivo_aprobacion_fuera_fecha = forms.CharField(
+        label="Motivo de aprobación fuera de fecha",
+        max_length=2000, required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
     token_operacion = forms.UUIDField(widget=forms.HiddenInput)
     decision = forms.ChoiceField(choices=(("APROBAR", "Aprobar cierre"), ("RECHAZAR", "Rechazar cierre")))
     motivo = forms.CharField(label="Motivo del rechazo", max_length=2000, required=False,

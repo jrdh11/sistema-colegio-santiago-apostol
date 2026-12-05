@@ -578,11 +578,14 @@ def rechazar_cierre_caja(*, actor, solicitud, motivo, confirmado):
         return actual
 
 
-def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, observaciones="", motivo_fuera_fecha="", arqueo_revisado=None, solicitud=None):
+def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, observaciones="", motivo_fuera_fecha="", arqueo_revisado=None, solicitud=None, motivo_aprobacion_fuera_fecha=""):
     if confirmado is not True or not isinstance(confirmar_incidencias, bool):
         raise ValidationError("Confirma expresamente el cierre de la Caja General.")
     observaciones = _texto(observaciones)
     motivo_fuera_fecha = _texto(motivo_fuera_fecha)
+    motivo_aprobacion_fuera_fecha = _texto(motivo_aprobacion_fuera_fecha)
+    if len(motivo_aprobacion_fuera_fecha) > 2000:
+        raise ValidationError("La justificacion supera los 2000 caracteres.")
     revision = None if arqueo_revisado is None else _token_validado(arqueo_revisado)
     with _transaccion_caja():
         actor = _actor_actual(actor, puede_aprobar_cierre)
@@ -621,8 +624,11 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         if (ultimo.diferencia != CERO or resumen["por_conciliar"] > CERO) and (confirmar_incidencias is not True or not observaciones):
             raise ValidationError("Confirma y justifica las diferencias o importes pendientes de conciliación antes de cerrar.")
         fecha = timezone.now()
-        if actual.fecha_operativa != timezone.localtime(fecha).date() and not motivo_fuera_fecha:
+        fuera_fecha = actual.fecha_operativa != timezone.localtime(fecha).date()
+        if fuera_fecha and not motivo_aprobacion_fuera_fecha:
             raise ValidationError("Justifica el cierre de una jornada correspondiente a otra fecha.")
+        if not fuera_fecha:
+            motivo_aprobacion_fuera_fecha = ""
         snapshot = {
             **resumen, "version": 3, "modalidad_cierre": "SUPERVISADO", "fecha_cierre": fecha.isoformat(),
             "solicitado_por_id": peticion.solicitado_por_id, "solicitado_por": _nombre(peticion.solicitado_por),
@@ -643,14 +649,14 @@ def cerrar_caja(*, actor, jornada, confirmado, confirmar_incidencias=False, obse
         cantidad = models.QuerySet(model=JornadaCaja).filter(pk=actual.pk, estado="EN_ARQUEO").update(
             estado=actual.Estado.CERRADA, cerrada_por_id=actor.pk, fecha_cierre=fecha,
             arqueo_cierre_id=ultimo.pk, confirmar_incidencias=confirmar_incidencias,
-            observaciones_cierre=observaciones, motivo_fuera_fecha=motivo_fuera_fecha,
+            observaciones_cierre=observaciones, motivo_fuera_fecha=motivo_fuera_fecha or motivo_aprobacion_fuera_fecha,
             resumen_cierre=_serializar(snapshot),
         )
         if cantidad != 1:
             raise ValidationError("La jornada cambió durante el cierre.")
         models.QuerySet(model=SolicitudCierreCaja).filter(pk=peticion.pk, estado="PENDIENTE").update(
             estado="APROBADA", decidido_por=actor, fecha_decision=fecha,
-            motivo_decision="Cierre revisado y aprobado por supervisor autorizado.",
+            motivo_decision=motivo_aprobacion_fuera_fecha or "Cierre revisado y aprobado por supervisor autorizado.",
         )
         actual.refresh_from_db()
         return actual

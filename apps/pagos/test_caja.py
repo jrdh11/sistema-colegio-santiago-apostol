@@ -55,16 +55,71 @@ class CajaCompartidaTests(RegistroHTTPBase):
     def contar(self, jornada, monto, actor=None, observaciones=""):
         return registrar_arqueo(actor=actor or self.caja, jornada=jornada, desglose=cantidades_para_arqueo_pruebas(monto), token_operacion=uuid.uuid4(), confirmado=True, observaciones=observaciones)[0]
 
-    def cerrar(self, jornada, **extra):
+    def cerrar(self, jornada, *, motivo_aprobacion_fuera_fecha="", **extra):
         extra.setdefault("arqueo_revisado", ArqueoCaja.objects.filter(jornada=jornada).order_by("-version").values_list("identificador", flat=True).first())
         if JornadaCaja.objects.get(pk=jornada.pk).estado == "CERRADA":
             solicitud = SolicitudCierreCaja.objects.get(jornada=jornada, estado="APROBADA")
             return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
-                               solicitud=solicitud.identificador, **extra)
+                               solicitud=solicitud.identificador, motivo_aprobacion_fuera_fecha=motivo_aprobacion_fuera_fecha, **extra)
         solicitud, _ = solicitar_cierre_caja(actor=self.caja, jornada=jornada,
             confirmado=True, token_operacion=uuid.uuid4(), **extra)
         return cerrar_caja(actor=self.direccion, jornada=jornada, confirmado=True,
-                           solicitud=solicitud.identificador, **extra)
+                           solicitud=solicitud.identificador, motivo_aprobacion_fuera_fecha=motivo_aprobacion_fuera_fecha, **extra)
+
+
+    def test_aprobacion_diferida_csa_prod34(self):
+        jornada = self.abrir()
+        arqueo = self.contar(jornada, "50")
+        solicitud, _ = solicitar_cierre_caja(
+            actor=self.caja, jornada=jornada,
+            confirmado=True, token_operacion=uuid.uuid4(),
+            arqueo_revisado=arqueo.identificador,
+        )
+
+        fecha_original = solicitud.fecha_solicitud
+        motivo_original = solicitud.motivo_fuera_fecha
+        movimientos = MovimientoCaja.objects.count()
+
+        self.client.force_login(self.direccion)
+        ruta = reverse("pagos:caja_resolver_cierre", args=[jornada.pk])
+        motivo = "Supervisor disponible al dia siguiente."
+
+        with patch("django.utils.timezone.now",
+                   return_value=timezone.now() + timedelta(days=1)):
+
+            tablero = self.client.get(reverse("pagos:caja_estado"))
+            self.assertContains(tablero, 'name="motivo_aprobacion_fuera_fecha"')
+
+            respuesta = self.client.post(ruta, {
+                "token_operacion": tablero.context["token_supervision"],
+                "decision": "APROBAR",
+            })
+            self.assertEqual(respuesta.status_code, 200)
+
+            solicitud.refresh_from_db()
+            self.assertEqual(solicitud.estado, "PENDIENTE")
+
+            revision = self.client.get(ruta)
+            self.assertContains(revision, 'name="motivo_aprobacion_fuera_fecha"')
+
+            respuesta = self.client.post(ruta, {
+                "token_operacion": revision.context["form"]["token_operacion"].value(),
+                "decision": "APROBAR",
+                "motivo_aprobacion_fuera_fecha": motivo,
+            })
+            self.assertEqual(respuesta.status_code, 302)
+
+        solicitud.refresh_from_db()
+        jornada.refresh_from_db()
+
+        self.assertEqual(solicitud.estado, "APROBADA")
+        self.assertEqual(jornada.estado, "CERRADA")
+        self.assertEqual(solicitud.fecha_solicitud, fecha_original)
+        self.assertEqual(solicitud.motivo_fuera_fecha, motivo_original)
+        self.assertEqual(solicitud.motivo_decision, motivo)
+        self.assertEqual(solicitud.decidido_por_id, self.direccion.pk)
+        self.assertEqual(jornada.arqueo_cierre_id, arqueo.pk)
+        self.assertEqual(MovimientoCaja.objects.count(), movimientos)
 
     def anular(self, pago):
         solicitud, _ = crear_solicitud_anulacion(actor=self.caja, pago=pago, motivo="Registro ficticio por error", token_operacion=uuid.uuid4())
@@ -152,7 +207,7 @@ class CajaCompartidaTests(RegistroHTTPBase):
             self.contar(jornada, "300")
             with self.assertRaises(ValidationError):
                 self.cerrar(jornada)
-            cerrada = self.cerrar(jornada, motivo_fuera_fecha="Resolución institucional de jornada anterior")
+            cerrada = self.cerrar(jornada, motivo_fuera_fecha="Resolución institucional de jornada anterior", motivo_aprobacion_fuera_fecha="Aprobacion diferida de prueba")
             self.assertGreater(timezone.localtime(cerrada.fecha_cierre).date(), jornada.fecha_operativa)
             self.assertEqual(self.abrir(fondo="300").fecha_operativa, timezone.localdate())
         pago.refresh_from_db()
