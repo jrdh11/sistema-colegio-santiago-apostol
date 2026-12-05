@@ -454,7 +454,8 @@ def resolver_cierre(request, pk):
                     cerrar_caja(actor=request.user, jornada=jornada, confirmado=True,
                                 solicitud=solicitud.identificador, arqueo_revisado=solicitud.arqueo.identificador,
                                 confirmar_incidencias=solicitud.confirmar_incidencias,
-                                observaciones=solicitud.observaciones, motivo_fuera_fecha=solicitud.motivo_fuera_fecha)
+                                observaciones=solicitud.observaciones, motivo_fuera_fecha=solicitud.motivo_fuera_fecha,
+                        motivo_aprobacion_fuera_fecha=form.cleaned_data["motivo_aprobacion_fuera_fecha"])
                 else:
                     rechazar_cierre_caja(actor=request.user, solicitud=solicitud.identificador,
                                          motivo=form.cleaned_data["motivo"], confirmado=True)
@@ -464,7 +465,8 @@ def resolver_cierre(request, pk):
                 messages.success(request, "Decisión de cierre registrada.")
                 return redirect("pagos:caja_estado")
     return render(request, "pagos/caja/decision.html", _context(request, jornada=jornada, solicitud=solicitud,
-                  resumen=resumen_jornada(actor=request.user, jornada=jornada, supervision=True), form=form))
+                  resumen=resumen_jornada(actor=request.user, jornada=jornada, supervision=True), form=form,
+                fuera_fecha=jornada.fecha_operativa != timezone.localdate()))
 
 
 @active_login_required
